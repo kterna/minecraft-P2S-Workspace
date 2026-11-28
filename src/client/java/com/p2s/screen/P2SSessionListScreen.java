@@ -33,7 +33,7 @@ public class P2SSessionListScreen extends P2SScreenBase {
     private final List<Button> loadButtons = new ArrayList<>();
     private final List<Button> deleteButtons = new ArrayList<>();
     private int scroll = 0;
-    private Component statusText = Component.empty();
+    private Component statusText = P2SI18n.empty();
     private String statusColor = "muted";
     private String projectId = "";
     private String projectName = "";
@@ -51,7 +51,7 @@ public class P2SSessionListScreen extends P2SScreenBase {
         sessions = projectId == null || projectId.isBlank()
                 ? new ArrayList<>()
                 : SessionPersistence.listSessions(projectId);
-        statusText = projectId == null || projectId.isBlank() ? P2SI18n.tr("screen.p2s.sessions.status.open_project_first") : Component.empty();
+        statusText = projectId == null || projectId.isBlank() ? P2SI18n.tr("screen.p2s.sessions.status.open_project_first") : P2SI18n.empty();
         statusColor = projectId == null || projectId.isBlank() ? "warning" : "muted";
 
         clearWidgets();
@@ -68,7 +68,7 @@ public class P2SSessionListScreen extends P2SScreenBase {
             int rowY = top + i * (ROW_HEIGHT + 2);
             final int row = i;
 
-            Button rowBtn = P2SFlatButton.themed(Component.empty(), btn -> {})
+            Button rowBtn = P2SFlatButton.themed(P2SI18n.empty(), btn -> {})
                     .bounds(left, rowY, listWidth, ROW_HEIGHT)
                     .build();
             rowBtn.active = false;
@@ -142,7 +142,7 @@ public class P2SSessionListScreen extends P2SScreenBase {
                 deleteBtn.visible = true;
                 deleteBtn.active = true;
             } else {
-                rowBtn.setMessage(Component.empty());
+                rowBtn.setMessage(P2SI18n.empty());
                 rowBtn.visible = false;
                 loadBtn.visible = false;
                 loadBtn.active = false;

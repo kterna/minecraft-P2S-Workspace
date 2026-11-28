@@ -135,4 +135,8 @@ public abstract class P2SScreenBase extends Screen {
     protected final boolean p2sSuperMouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
+
+    protected final void p2sRebuildWidgets() {
+        rebuildWidgets();
+    }
 }

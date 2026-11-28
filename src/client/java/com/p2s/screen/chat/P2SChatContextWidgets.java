@@ -332,7 +332,7 @@ public final class P2SChatContextWidgets {
                     row2Y,
                     row2ButtonWidth,
                     config.inputHeight(),
-                    Component.literal("<D"),
+                    P2SI18n.lit("<D"),
                     btn -> config.onNavigateDiffPrev().run(),
                     P2SFlatButton.Variant.MUTED
             ));
@@ -343,7 +343,7 @@ public final class P2SChatContextWidgets {
                     row2Y,
                     row2ButtonWidth,
                     config.inputHeight(),
-                    Component.literal("D>"),
+                    P2SI18n.lit("D>"),
                     btn -> config.onNavigateDiffNext().run(),
                     P2SFlatButton.Variant.MUTED
             ));

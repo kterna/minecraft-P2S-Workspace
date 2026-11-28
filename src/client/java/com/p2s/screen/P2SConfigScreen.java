@@ -31,7 +31,7 @@ public class P2SConfigScreen extends P2SScreenBase {
 
     private final Screen parent;
     private Tab currentTab = Tab.GENERAL;
-    private Component statusText = Component.empty();
+    private Component statusText = P2SI18n.empty();
     private String statusColor = "muted";
     private Button themeButton;
     private P2STheme displayedTheme;
@@ -90,7 +90,7 @@ public class P2SConfigScreen extends P2SScreenBase {
     @Override
     protected void init() {
         super.init();
-        statusText = Component.empty();
+        statusText = P2SI18n.empty();
 
         int panelWidth = Math.min(760, this.width - 24);
         int left = (this.width - panelWidth) / 2;
@@ -113,7 +113,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         }
 
         int themeWidth = Math.min(168, left + panelWidth - tabX);
-        themeButton = addRenderableWidget(P2SFlatButton.themed(Component.empty(), btn -> cycleTheme())
+        themeButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.empty(), btn -> cycleTheme())
                 .bounds(left + panelWidth - themeWidth, tabY, themeWidth, 20).build());
         displayedTheme = null;
         updateThemeLabel();
@@ -146,7 +146,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         displayedTheme = theme;
         Component label = P2SI18n.tr("screen.p2s.config.appearance", theme.name());
         themeButton.setMessage(font.width(label) + 8 <= themeButton.getWidth()
-                ? label : Component.literal(theme.name()));
+                ? label : P2SI18n.lit(theme.name()));
         P2SWidgetCompat.setTooltip(themeButton, P2SI18n.tr("screen.p2s.config.appearance_hint", theme.name(), theme.id()));
     }
 
@@ -161,8 +161,8 @@ public class P2SConfigScreen extends P2SScreenBase {
     private void switchTab(Tab tab) {
         if (tab == currentTab) return;
         currentTab = tab;
-        statusText = Component.empty();
-        rebuildWidgets();
+        statusText = P2SI18n.empty();
+        p2sRebuildWidgets();
     }
 
     // ──────────────────────── General Tab ────────────────────────
@@ -234,9 +234,9 @@ public class P2SConfigScreen extends P2SScreenBase {
         addRenderableWidget(modelInput);
         protocol = P2SClientConfig.protocol();
         thinking = P2SClientConfig.thinking();
-        protocolButton = addRenderableWidget(P2SFlatButton.themed(Component.literal(protocol.label()), btn -> {
+        protocolButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.lit(protocol.label()), btn -> {
             protocol = protocol.next();
-            btn.setMessage(Component.literal(protocol.label()));
+            btn.setMessage(P2SI18n.lit(protocol.label()));
         }).bounds(left + 14 + column, y + 14, column, 20).build());
         thinkingButton = addRenderableWidget(P2SFlatButton.themed(thinkingLabel(), btn -> {
             thinking = ThinkingLevel.cycle(thinking);
@@ -326,7 +326,7 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private Component thinkingLabel() {
-        return thinking == null ? P2SI18n.tr("screen.p2s.config.llm.provider_default") : Component.literal(thinking.id());
+        return thinking == null ? P2SI18n.tr("screen.p2s.config.llm.provider_default") : P2SI18n.lit(thinking.id());
     }
 
     private Component toolCallLabel() {
@@ -413,7 +413,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         P2SClientConfig.resetLlmConfigDefaults(true);
         protocol = P2SClientConfig.protocol();
         thinking = P2SClientConfig.thinking();
-        protocolButton.setMessage(Component.literal(protocol.label()));
+        protocolButton.setMessage(P2SI18n.lit(protocol.label()));
         thinkingButton.setMessage(thinkingLabel());
         temperatureInput.setValue("");
         if (apiUrlInput != null) apiUrlInput.setValue(P2SClientConfig.getApiUrl());
@@ -466,7 +466,7 @@ public class P2SConfigScreen extends P2SScreenBase {
 
         for (int i = 0; i < VISIBLE_ROWS; i++) {
             final int row = i;
-            Button rowBtn = P2SFlatButton.themed(Component.empty(), btn -> selectRow(row))
+            Button rowBtn = P2SFlatButton.themed(P2SI18n.empty(), btn -> selectRow(row))
                     .bounds(rowX, rowY + i * (rowH + 2), listWidth, rowH)
                     .build();
             skillRowButtons.add(rowBtn);
@@ -559,11 +559,11 @@ public class P2SConfigScreen extends P2SScreenBase {
                 String selected = meta.id().equals(selectedId) ? ">" : " ";
                 String label = selected + marker + " " + meta.name();
                 P2SFlatButton.setSelected(btn, meta.id().equals(selectedId));
-                btn.setMessage(Component.literal(label));
+                btn.setMessage(P2SI18n.lit(label));
                 btn.visible = true;
                 btn.active = true;
             } else {
-                btn.setMessage(Component.literal(""));
+                btn.setMessage(P2SI18n.lit(""));
                 btn.visible = false;
                 btn.active = false;
             }
@@ -810,7 +810,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.skills.selected"), detailsX, detailsY, ThemePaint.color("text"), true);
         detailsY += this.font.lineHeight + 2;
         if (selected == null) {
-            ThemePaint.text(gfx, this.font, Component.literal("-"), detailsX, detailsY, ThemePaint.color("muted"), false);
+            ThemePaint.text(gfx, this.font, P2SI18n.lit("-"), detailsX, detailsY, ThemePaint.color("muted"), false);
         } else {
             ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.skills.id", selected.id()), detailsX, detailsY, ThemePaint.color("text"), false);
             detailsY += this.font.lineHeight + 2;

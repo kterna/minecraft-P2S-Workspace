@@ -115,7 +115,7 @@ public final class P2SWorkspaceExplorerComponent {
                     config.row2Y(),
                     actionWidth,
                     config.inputHeight(),
-                    Component.literal("×"),
+                    P2SI18n.lit("×"),
                     btn -> config.onCancelCreate().run(),
                     P2SFlatButton.Variant.MUTED
             ));
@@ -148,7 +148,7 @@ public final class P2SWorkspaceExplorerComponent {
                     config.row2Y(),
                     actionWidth,
                     config.inputHeight(),
-                    Component.literal("×"),
+                    P2SI18n.lit("×"),
                     btn -> config.onCancelRename().run(),
                     P2SFlatButton.Variant.MUTED
             ));

@@ -5,6 +5,7 @@ import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -154,5 +155,17 @@ public final class P2SGameCompat {
 
     public static long millis() {
         return Util.getMillis();
+    }
+
+    public static MutableComponent literal(String text) {
+        return Component.literal(text == null ? "" : text);
+    }
+
+    public static MutableComponent translatable(String key, Object... args) {
+        return Component.translatable(key, args);
+    }
+
+    public static MutableComponent emptyText() {
+        return Component.empty();
     }
 }

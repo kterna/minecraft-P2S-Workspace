@@ -45,7 +45,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
     private Button renameButton;
     private Button rollbackButton;
     private Button modeButton;
-    private Component statusText = Component.empty();
+    private Component statusText = P2SI18n.empty();
     private String statusColor = "muted";
     private String lastSignature = "";
 
@@ -87,7 +87,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
         for (int i = 0; i < visibleRows; i++) {
             int rowY = listTop + i * rowStep;
             final int row = i;
-            Button rowBtn = P2SFlatButton.themed(Component.empty(), btn -> selectCheckpoint(row))
+            Button rowBtn = P2SFlatButton.themed(P2SI18n.empty(), btn -> selectCheckpoint(row))
                     .bounds(left, rowY, panelWidth, ROW_HEIGHT)
                     .build();
             rowButtons.add(rowBtn);
@@ -153,11 +153,11 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
                 boolean isSelected = checkpoint.id() != null && checkpoint.id().equals(selectedId);
                 P2SFlatButton.setSelected(rowBtn, isSelected);
                 String prefix = isSelected ? "› " : "  ";
-                rowBtn.setMessage(Component.literal(prefix + label + "  [" + revision + "]"));
+                rowBtn.setMessage(P2SI18n.lit(prefix + label + "  [" + revision + "]"));
                 rowBtn.visible = true;
                 rowBtn.active = !isSelected;
             } else {
-                rowBtn.setMessage(Component.empty());
+                rowBtn.setMessage(P2SI18n.empty());
                 rowBtn.visible = false;
                 rowBtn.active = false;
             }

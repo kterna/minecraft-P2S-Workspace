@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.p2s.compat.P2SGameCompat;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -21,16 +22,24 @@ public final class P2SI18n {
     }
 
     public static MutableComponent tr(String key, Object... args) {
-        return Component.translatable(key, args);
+        return P2SGameCompat.translatable(key, args);
+    }
+
+    public static MutableComponent lit(String text) {
+        return P2SGameCompat.literal(text);
+    }
+
+    public static MutableComponent empty() {
+        return P2SGameCompat.emptyText();
     }
 
     public static Component literalOrEmpty(String text) {
-        return text == null || text.isBlank() ? Component.empty() : Component.literal(text);
+        return text == null || text.isBlank() ? empty() : lit(text);
     }
 
     public static Component resolve(String key, JsonElement args, String fallback) {
         if (key != null && !key.isBlank()) {
-            return Component.translatable(key, translationArgs(args));
+            return tr(key, translationArgs(args));
         }
         return literalOrEmpty(fallback);
     }
@@ -49,7 +58,7 @@ public final class P2SI18n {
 
     public static Component resolvePayload(JsonObject payload, String keyField, String argsField, String fallbackField) {
         if (payload == null) {
-            return Component.empty();
+            return empty();
         }
         String key = getString(payload, keyField);
         JsonElement args = payload.has(argsField) ? payload.get(argsField) : null;
@@ -175,7 +184,7 @@ public final class P2SI18n {
 
     public static Component checkpointLabelComponent(String label) {
         if (label == null || label.isBlank()) {
-            return Component.empty();
+            return empty();
         }
         String value = label.trim();
         if (value.equals("manual")) {
@@ -196,7 +205,7 @@ public final class P2SI18n {
         if (value.startsWith("rollback:")) {
             return tr("screen.p2s.chat.checkpoint.label.rollback", value.substring("rollback:".length()));
         }
-        return Component.literal(value);
+        return lit(value);
     }
 
     public static Component riskComponent(String risk) {

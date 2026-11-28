@@ -121,7 +121,7 @@ public final class P2SChatSessionWidgets {
                 config.inputY(),
                 inputWidth,
                 config.inputHeight(),
-                Component.empty()));
+                P2SI18n.empty()));
         input.setMaxLength(512);
         input.setValue(config.inputDraft() == null ? "" : config.inputDraft());
         com.p2s.compat.P2SWidgetCompat.setFocused(input, !config.contextEditorFocused());
@@ -132,7 +132,7 @@ public final class P2SChatSessionWidgets {
         choiceToggleButton.visible = false;
         choiceToggleButton.active = false;
 
-        Button sendButton = host.addButton(P2SFlatButton.themed(Component.literal(">"), btn -> config.onSendMessage().run())
+        Button sendButton = host.addButton(P2SFlatButton.themed(P2SI18n.lit(">"), btn -> config.onSendMessage().run())
                 .bounds(sendX, config.inputY(), config.buttonWidth(), config.inputHeight())
                 .build());
 
@@ -154,7 +154,7 @@ public final class P2SChatSessionWidgets {
                 .build());
         navX += 44;
 
-        Button infoButton = host.addButton(P2SFlatButton.themed(Component.literal("[i]"), btn -> config.onToggleInfo().run())
+        Button infoButton = host.addButton(P2SFlatButton.themed(P2SI18n.lit("[i]"), btn -> config.onToggleInfo().run())
                 .bounds(navX, topRowY, 32, config.inputHeight())
                 .build());
 
@@ -214,7 +214,7 @@ public final class P2SChatSessionWidgets {
         int closeButtonX = choicePopupX + choicePopupWidth - CHOICE_POPUP_PADDING - CHOICE_POPUP_CLOSE_SIZE;
         int closeButtonY = choicePopupY + CHOICE_POPUP_PADDING;
 
-        Button choicePopupCloseButton = host.addButton(P2SFlatButton.themed(Component.literal("X"), btn -> config.onCloseChoicePopup().run())
+        Button choicePopupCloseButton = host.addButton(P2SFlatButton.themed(P2SI18n.lit("X"), btn -> config.onCloseChoicePopup().run())
                 .bounds(closeButtonX, closeButtonY, CHOICE_POPUP_CLOSE_SIZE, CHOICE_POPUP_CLOSE_SIZE)
                 .build());
         choicePopupCloseButton.visible = config.choicePopupVisible();
@@ -224,7 +224,7 @@ public final class P2SChatSessionWidgets {
         int optionY = closeButtonY + CHOICE_POPUP_CLOSE_SIZE + 2 + promptHeight + 8;
         for (int i = 0; i < config.choiceButtonCount(); i++) {
             final int index = i;
-            Button choiceButton = host.addButton(P2SFlatButton.themed(Component.empty(), btn -> config.onSubmitChoice().accept(index))
+            Button choiceButton = host.addButton(P2SFlatButton.themed(P2SI18n.empty(), btn -> config.onSubmitChoice().accept(index))
                     .bounds(popupInnerX, optionY + i * (config.topButtonHeight() + CHOICE_POPUP_GAP), popupInnerWidth, config.topButtonHeight())
                     .build());
             choiceButton.visible = false;
@@ -235,7 +235,7 @@ public final class P2SChatSessionWidgets {
         int customY = optionY + optionAreaHeight + 8;
         int customInputWidth = popupInnerWidth - CHOICE_POPUP_SUBMIT_WIDTH - CHOICE_POPUP_GAP;
         EditBox choiceCustomInput = host.addEditBox(new P2SThemedEditBox(host.font(), popupInnerX, customY, customInputWidth,
-                config.inputHeight(), Component.empty()));
+                config.inputHeight(), P2SI18n.empty()));
         choiceCustomInput.setMaxLength(256);
         P2SWidgetCompat.setHint(choiceCustomInput, P2SI18n.tr("screen.p2s.chat.choice.custom_hint"));
         choiceCustomInput.setValue(config.choiceCustomDraft() == null ? "" : config.choiceCustomDraft());
@@ -250,7 +250,7 @@ public final class P2SChatSessionWidgets {
         int discardRowY = checkpointY + config.topButtonHeight() + 2;
         int discardInputWidth = actionWidth - config.buttonWidth() * 2 - 8;
         EditBox discardReasonInput = host.addEditBox(new P2SThemedEditBox(host.font(), rowStart, discardRowY, discardInputWidth,
-                config.inputHeight(), Component.empty()));
+                config.inputHeight(), P2SI18n.empty()));
         discardReasonInput.setMaxLength(256);
         P2SWidgetCompat.setHint(discardReasonInput, P2SI18n.tr("screen.p2s.chat.discard_reason_hint"));
         discardReasonInput.setValue(config.discardReasonDraft() == null ? "" : config.discardReasonDraft());
@@ -261,7 +261,7 @@ public final class P2SChatSessionWidgets {
                 .build());
         discardOkButton.visible = false;
 
-        Button discardCancelButton = host.addButton(P2SFlatButton.themed(Component.literal("X"), btn -> config.onExitDiscardMode().run())
+        Button discardCancelButton = host.addButton(P2SFlatButton.themed(P2SI18n.lit("X"), btn -> config.onExitDiscardMode().run())
                 .bounds(rowStart + discardInputWidth + config.buttonWidth() + 8, discardRowY, config.buttonWidth(), config.inputHeight())
                 .build());
         discardCancelButton.visible = false;

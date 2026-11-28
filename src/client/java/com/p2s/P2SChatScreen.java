@@ -198,7 +198,7 @@ public class P2SChatScreen extends P2SScreenBase {
     private final List<DiffViewLine> contextDiffLines = new ArrayList<>();
     private final List<Integer> contextDiffChangeRows = new ArrayList<>();
     private int contextDiffNavIndex = -1;
-    private Component contextStatus = Component.empty();
+    private Component contextStatus = P2SI18n.empty();
     private String contextStatusColor = "muted";
     private String inputDraft = "";
     private String discardReasonDraft = "";
@@ -520,7 +520,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 PADDING,
                 DOCK_TOGGLE_BUTTON_SIZE,
                 DOCK_TOGGLE_BUTTON_SIZE,
-                Component.literal(explorerPanelCollapsed ? ">" : "<"),
+                P2SI18n.lit(explorerPanelCollapsed ? ">" : "<"),
                 btn -> toggleExplorerPanel(),
                 P2SFlatButton.Variant.MUTED
         ));
@@ -533,7 +533,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 PADDING,
                 DOCK_TOGGLE_BUTTON_SIZE,
                 DOCK_TOGGLE_BUTTON_SIZE,
-                Component.literal(contextEditorCollapsed ? ">" : "<"),
+                P2SI18n.lit(contextEditorCollapsed ? ">" : "<"),
                 btn -> toggleContextEditor(),
                 P2SFlatButton.Variant.MUTED
         ));
@@ -544,7 +544,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 PADDING,
                 DOCK_TOGGLE_BUTTON_SIZE,
                 DOCK_TOGGLE_BUTTON_SIZE,
-                Component.literal(sessionPanelCollapsed ? "<" : ">"),
+                P2SI18n.lit(sessionPanelCollapsed ? "<" : ">"),
                 btn -> toggleSessionPanel(),
                 P2SFlatButton.Variant.MUTED
         ));
@@ -2524,7 +2524,7 @@ public class P2SChatScreen extends P2SScreenBase {
     }
 
     private void setContextStatus(Component text, String color) {
-        contextStatus = text == null ? Component.empty() : text;
+        contextStatus = text == null ? P2SI18n.empty() : text;
         contextStatusColor = color;
     }
 
@@ -3196,7 +3196,7 @@ public class P2SChatScreen extends P2SScreenBase {
         syncChoicePopupRequestState();
         refreshChoiceButtons();
         syncCheckpointNameDraftFromSelection();
-        if (checkpointModeButton != null) { checkpointModeButton.setMessage(Component.literal(modeLabel())); }
+        if (checkpointModeButton != null) { checkpointModeButton.setMessage(P2SI18n.lit(modeLabel())); }
         if (workspaceRenameMode) {
             String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
             if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
@@ -3236,7 +3236,7 @@ public class P2SChatScreen extends P2SScreenBase {
         updateApplyButtonCount();
         if (sendButton != null) {
             boolean stopMode = isStopMode();
-            Component label = Component.literal(stopMode ? "\u25A0" : ">");
+            Component label = P2SI18n.lit(stopMode ? "\u25A0" : ">");
             if (!label.getString().equals(sendButton.getMessage().getString())) {
                 sendButton.setMessage(label);
                 P2SWidgetCompat.setTooltip(sendButton, stopMode ? P2SI18n.tr("screen.p2s.chat.stop") : null);
@@ -3321,10 +3321,10 @@ public class P2SChatScreen extends P2SScreenBase {
             P2SFlatButton.setSelected(infoButton, infoOverlayVisible);
             int infoCount = countInfoSections(panelWidth - PADDING * 2);
             if (infoCount > 0) {
-                infoButton.setMessage(Component.literal("[i " + infoCount + "]"));
+                infoButton.setMessage(P2SI18n.lit("[i " + infoCount + "]"));
                 infoButton.active = true;
             } else {
-                infoButton.setMessage(Component.literal("[i]"));
+                infoButton.setMessage(P2SI18n.lit("[i]"));
                 infoButton.active = false;
             }
         }
@@ -3377,7 +3377,7 @@ public class P2SChatScreen extends P2SScreenBase {
             for (int i = 0; i < queuedContexts.size() && i < maxRows; i++) {
                 ContextSnippet snippet = queuedContexts.get(i);
                 String line = P2SI18n.tr("screen.p2s.chat.context.snippet", i + 1, snippet.label(), snippet.content().length()).getString();
-                List<FormattedCharSequence> wrapped = this.font.split(Component.literal(line), Math.max(100, panelX - PADDING * 3));
+                List<FormattedCharSequence> wrapped = this.font.split(P2SI18n.lit(line), Math.max(100, panelX - PADDING * 3));
                 for (FormattedCharSequence text : wrapped) {
                     ThemePaint.text(gfx, this.font, text, x, infoY, color("muted"), false);
                     infoY += this.font.lineHeight + 1;
@@ -3475,7 +3475,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 if (row.folder()) {
                     explorerHitAreas.add(new ExplorerHitArea(row.path(), true, false, rowLeft, rowTop, rowRight, rowBottom));
                     int arrowX = baseX;
-                    ThemePaint.text(gfx, this.font, row.collapsed() ? Component.literal("▸") : Component.literal("▾"), arrowX, textY, color("muted"), false);
+                    ThemePaint.text(gfx, this.font, row.collapsed() ? P2SI18n.lit("▸") : P2SI18n.lit("▾"), arrowX, textY, color("muted"), false);
                     explorerHitAreas.add(new ExplorerHitArea(row.path(), true, true, arrowX - 2, rowTop, arrowX + 10, rowBottom));
 
                     String meta = explorerFolderMeta(row);
@@ -3492,7 +3492,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 }
 
                 explorerHitAreas.add(new ExplorerHitArea(row.path(), false, false, rowLeft, rowTop, rowRight, rowBottom));
-                ThemePaint.text(gfx, this.font, Component.literal("•"), baseX + 1, textY, color(row.pending() ? "warning" : "faint"), false);
+                ThemePaint.text(gfx, this.font, P2SI18n.lit("•"), baseX + 1, textY, color(row.pending() ? "warning" : "faint"), false);
                 String badge = explorerFileBadge(row);
                 int badgeWidth = badge.isBlank() ? 0 : this.font.width(badge) + 10;
                 int labelX = baseX + 12;
@@ -4051,7 +4051,7 @@ public class P2SChatScreen extends P2SScreenBase {
     String streamingText = isStreaming ? ClientSessionState.getStreamingText() : null;
     if (isStreaming && streamingText != null && !streamingText.isBlank()) {
         String streamPrefix = P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT);
-        List<FormattedCharSequence> streamLines = this.font.split(Component.literal(streamPrefix + streamingText), contentWidth);
+        List<FormattedCharSequence> streamLines = this.font.split(P2SI18n.lit(streamPrefix + streamingText), contentWidth);
         for (int li = streamLines.size() - 1; li >= 0; li--) {
             y -= this.font.lineHeight + LINE_SPACING;
             if (y < messageTop) {
@@ -4089,7 +4089,7 @@ public class P2SChatScreen extends P2SScreenBase {
     if (ClientSessionState.isStreaming()) {
         String streamingText = ClientSessionState.getStreamingText();
         if (streamingText != null && !streamingText.isBlank()) {
-            int lines = this.font.split(Component.literal(P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT) + streamingText), contentWidth).size();
+            int lines = this.font.split(P2SI18n.lit(P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT) + streamingText), contentWidth).size();
             total += lines * (this.font.lineHeight + LINE_SPACING);
             total += LINE_SPACING;
         }
@@ -4113,7 +4113,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (isToolLogMessage(message)) {
             boolean expanded = message.id() != null && expandedToolLogIds.contains(message.id());
             String prefix = expanded ? "v " : "> ";
-            List<FormattedCharSequence> headerLines = this.font.split(Component.literal(prefix + message.text()), toolWidth);
+            List<FormattedCharSequence> headerLines = this.font.split(P2SI18n.lit(prefix + message.text()), toolWidth);
             List<FormattedCharSequence> detailLines = expanded ? wrapToolLogDetailLines(message.detail(), toolWidth) : List.of();
             int visualHeight = TOOL_LOG_PADDING_Y * 2 + headerLines.size() * lineStep;
             if (expanded && !detailLines.isEmpty()) {
@@ -4133,7 +4133,7 @@ public class P2SChatScreen extends P2SScreenBase {
         }
 
         String line = rolePrefix(message.role()) + message.text();
-        List<FormattedCharSequence> lines = this.font.split(Component.literal(line), plainWidth);
+        List<FormattedCharSequence> lines = this.font.split(P2SI18n.lit(line), plainWidth);
         int totalHeight = lines.size() * lineStep + LINE_SPACING;
         entries.add(new ChatRenderEntry(message, lines, List.of(), totalHeight, totalHeight - LINE_SPACING, false, false, false));
     }
@@ -4230,7 +4230,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (normalized.isBlank()) {
             continue;
         }
-        lines.addAll(this.font.split(Component.literal("  " + normalized), contentWidth));
+        lines.addAll(this.font.split(P2SI18n.lit("  " + normalized), contentWidth));
     }
     return lines;
 }
@@ -4364,7 +4364,7 @@ public class P2SChatScreen extends P2SScreenBase {
             if (line == null || line.isBlank()) {
                 continue;
             }
-            result.addAll(this.font.split(Component.literal(line), contentWidth));
+            result.addAll(this.font.split(P2SI18n.lit(line), contentWidth));
         }
         return result;
     }
@@ -4380,7 +4380,7 @@ public class P2SChatScreen extends P2SScreenBase {
         }
         List<FormattedCharSequence> result = new ArrayList<>();
         if (summary != null && !summary.isBlank()) {
-            result.addAll(this.font.split(Component.literal(summary), contentWidth));
+            result.addAll(this.font.split(P2SI18n.lit(summary), contentWidth));
         }
         if (detail != null && !detail.isBlank()) {
             String[] lines = detail.split("\\n");
@@ -4388,7 +4388,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 if (line == null || line.isBlank()) {
                     continue;
                 }
-                result.addAll(this.font.split(Component.literal(line), contentWidth));
+                result.addAll(this.font.split(P2SI18n.lit(line), contentWidth));
             }
         }
         int max = 12;
@@ -4403,7 +4403,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (choice == null || choice.prompt() == null || choice.prompt().isBlank()) {
             return List.of();
         }
-        return this.font.split(Component.literal(choice.prompt().trim()), contentWidth);
+        return this.font.split(P2SI18n.lit(choice.prompt().trim()), contentWidth);
     }
 
     private List<OverlayLine> getPlanLines(int contentWidth) {
@@ -4414,7 +4414,7 @@ public class P2SChatScreen extends P2SScreenBase {
         }
         List<OverlayLine> lines = new ArrayList<>();
         if (explanation != null && !explanation.isBlank()) {
-            addPlanLine(lines, Component.literal(explanation.trim()).withStyle(ChatFormatting.ITALIC), contentWidth, "muted");
+            addPlanLine(lines, P2SI18n.lit(explanation.trim()).withStyle(ChatFormatting.ITALIC), contentWidth, "muted");
         }
         if (items.isEmpty()) {
             return lines;
@@ -4423,7 +4423,7 @@ public class P2SChatScreen extends P2SScreenBase {
         for (int i = 0; i < limit; i++) {
             ClientSessionState.PlanItem item = items.get(i);
             String status = item.status() == null ? "pending" : item.status();
-            MutableComponent body = Component.literal(item.step());
+            MutableComponent body = P2SI18n.lit(item.step());
             String field;
             if ("completed".equals(status)) {
                 body = body.withStyle(ChatFormatting.STRIKETHROUGH);
@@ -4435,7 +4435,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 field = "tool-waiting";
             }
             String marker = "completed".equals(status) ? "✔ " : "□ ";
-            MutableComponent line = Component.literal(marker).append(body);
+            MutableComponent line = P2SI18n.lit(marker).append(body);
             addPlanLine(lines, line, contentWidth, field);
         }
         int more = items.size() - limit;
@@ -4464,10 +4464,10 @@ public class P2SChatScreen extends P2SScreenBase {
             ClientSessionState.CheckpointInfo cp = checkpoints.get(i);
             boolean isSelected = selected != null && cp.id().equals(selected.id());
             String marker = isSelected ? ">" : "-";
-            MutableComponent line = Component.literal(marker + " " + shortId(cp.id()) + " ")
+            MutableComponent line = P2SI18n.lit(marker + " " + shortId(cp.id()) + " ")
                     .append(P2SI18n.checkpointLabelComponent(cp.label()));
             if (cp.revision() != null && !cp.revision().isBlank()) {
-                line.append(Component.literal(" [" + cp.revision() + "]"));
+                line.append(P2SI18n.lit(" [" + cp.revision() + "]"));
             }
             lines.addAll(this.font.split(line, contentWidth));
         }
@@ -4629,7 +4629,7 @@ public class P2SChatScreen extends P2SScreenBase {
             choiceToggleButton.visible = hasChoice;
             choiceToggleButton.active = hasChoice;
             String askLabel = P2SI18n.tr("screen.p2s.chat.choice.ask").getString();
-            choiceToggleButton.setMessage(Component.literal(askLabel + (choicePopupVisible ? " ▲" : " ▼")));
+            choiceToggleButton.setMessage(P2SI18n.lit(askLabel + (choicePopupVisible ? " ▲" : " ▼")));
         }
 
         boolean showPopup = hasChoice && choicePopupVisible;
@@ -4639,11 +4639,11 @@ public class P2SChatScreen extends P2SScreenBase {
                 ClientSessionState.ChoiceOption option = options.get(i);
                 button.visible = true;
                 button.active = true;
-                button.setMessage(Component.literal(choiceButtonLabel(option)));
+                button.setMessage(P2SI18n.lit(choiceButtonLabel(option)));
             } else {
                 button.visible = false;
                 button.active = false;
-                button.setMessage(Component.empty());
+                button.setMessage(P2SI18n.empty());
             }
         }
 
@@ -4683,7 +4683,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (choice == null || choice.prompt() == null || choice.prompt().isBlank()) {
             return List.of();
         }
-        List<FormattedCharSequence> lines = this.font.split(Component.literal(choice.prompt().trim()), Math.max(40, contentWidth));
+        List<FormattedCharSequence> lines = this.font.split(P2SI18n.lit(choice.prompt().trim()), Math.max(40, contentWidth));
         int maxLines = 4;
         if (lines.size() <= maxLines) {
             return lines;

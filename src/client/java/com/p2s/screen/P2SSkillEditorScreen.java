@@ -35,7 +35,7 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
     private P2SMultiLineTextEditor bodyEditor;
 
     private String originalBody = "";
-    private Component statusText = Component.empty();
+    private Component statusText = P2SI18n.empty();
     private String statusColor = "muted";
 
     public P2SSkillEditorScreen(Screen parent, Mode mode, String skillId) {

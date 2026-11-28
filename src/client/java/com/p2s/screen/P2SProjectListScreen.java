@@ -49,7 +49,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
     private int scroll = 0;
     private int visibleRows = MAX_VISIBLE_ROWS;
     private boolean loading = false;
-    private Component statusText = Component.empty();
+    private Component statusText = P2SI18n.empty();
     private String statusColor = "muted";
 
     public P2SProjectListScreen(Screen parent) {
@@ -92,7 +92,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
             int rowY = listTop + i * (ROW_HEIGHT + 2);
             final int row = i;
 
-            Button rowBtn = P2SFlatButton.themed(Component.empty(), btn -> selectProject(row))
+            Button rowBtn = P2SFlatButton.themed(P2SI18n.empty(), btn -> selectProject(row))
                     .bounds(left, rowY, listWidth, ROW_HEIGHT)
                     .build();
             rowButtons.add(rowBtn);
@@ -203,7 +203,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                             }
                             statusText = result.has("warning_key") || result.has("warning")
                                     ? P2SI18n.resolvePayload(result, "warning_key", "warning_args", "warning")
-                                    : Component.empty();
+                                    : P2SI18n.empty();
                             statusColor = result.has("warning_key") || result.has("warning") ? "warning" : "muted";
                             refreshRows();
                         });
@@ -458,7 +458,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 openBtn.visible = true;
                 openBtn.active = !loading;
             } else {
-                rowBtn.setMessage(Component.empty());
+                rowBtn.setMessage(P2SI18n.empty());
                 rowBtn.visible = false;
                 rowBtn.active = false;
                 openBtn.visible = false;
