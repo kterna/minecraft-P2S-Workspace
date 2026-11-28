@@ -1,0 +1,71 @@
+package com.p2s.compat;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.platform.Window;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiComponent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.opengl.GL11;
+
+/** 2D UI graphics facade for MC 1.14.4 (Minecraft.window field, GlStateManager matrix, GL11 scissor). */
+public final class P2SGfx {
+    public P2SGfx() {
+    }
+
+    public void fill(int x1, int y1, int x2, int y2, int argb) {
+        GuiComponent.fill(x1, y1, x2, y2, argb);
+    }
+
+    public int drawString(Font font, String text, int x, int y, int argb, boolean shadow) {
+        String s = text == null ? "" : text;
+        return shadow ? font.drawShadow(s, x, y, argb) : font.draw(s, x, y, argb);
+    }
+
+    public int drawString(Font font, Component text, int x, int y, int argb, boolean shadow) {
+        return drawString(font, text == null ? "" : text.getColoredString(), x, y, argb, shadow);
+    }
+
+    public int drawString(Font font, P2STextLine text, int x, int y, int argb, boolean shadow) {
+        return drawString(font, text == null ? "" : text.unwrap(), x, y, argb, shadow);
+    }
+
+    public void enableScissor(int x1, int y1, int x2, int y2) {
+        Window window = Minecraft.getInstance().window;
+        if (window == null) {
+            return;
+        }
+        double scale = window.getGuiScale();
+        int sx = (int) Math.round(x1 * scale);
+        int sy = (int) Math.round(window.getHeight() - y2 * scale);
+        int sw = (int) Math.max(0L, Math.round((x2 - x1) * scale));
+        int sh = (int) Math.max(0L, Math.round((y2 - y1) * scale));
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(sx, sy, sw, sh);
+    }
+
+    public void disableScissor() {
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+    }
+
+    public void renderOutline(int x, int y, int width, int height, int argb) {
+        fill(x, y, x + width, y + 1, argb);
+        fill(x, y + height - 1, x + width, y + height, argb);
+        fill(x, y + 1, x + 1, y + height - 1, argb);
+        fill(x + width - 1, y + 1, x + width, y + height - 1, argb);
+    }
+
+    public void renderItem(ItemStack stack, int x, int y) {
+        Minecraft.getInstance().getItemRenderer().renderAndDecorateItem(stack, x, y);
+    }
+
+    public void pushPopupLayer() {
+        GlStateManager.pushMatrix();
+        GlStateManager.translatef(0f, 0f, 400f);
+    }
+
+    public void popPopupLayer() {
+        GlStateManager.popMatrix();
+    }
+}
