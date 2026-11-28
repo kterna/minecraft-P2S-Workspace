@@ -48,7 +48,7 @@ public final class P2SI18n {
         JsonElement parsed = null;
         if (argsJson != null && !argsJson.isBlank()) {
             try {
-                parsed = JsonParser.parseString(argsJson);
+                parsed = P2SJson.parse(argsJson);
             } catch (Exception ignored) {
                 parsed = null;
             }

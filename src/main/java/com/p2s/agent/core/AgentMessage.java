@@ -8,7 +8,7 @@ import java.util.List;
  * Transcript entries owned by the agent (pi: AgentMessage). They are provider-neutral;
  * the transport converts them to a wire format only at the request boundary.
  */
-public sealed interface AgentMessage permits AgentMessage.User, AgentMessage.Assistant, AgentMessage.ToolResult {
+public interface AgentMessage {
 
     long timestamp();
 

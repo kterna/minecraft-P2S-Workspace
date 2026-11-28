@@ -19,11 +19,11 @@ import static org.junit.jupiter.api.Assertions.*;
 class DiagnosticArchiveTest {
     @Test
     void masksSecretsAcrossJsonTextAndEntryNames() throws Exception {
-        JsonObject config = JsonParser.parseString("""
+        JsonObject config = P2SJson.parse("""
                 {"apiKey":"configured-secret","maxTokens":4096,"headers":{"Authorization":"Bearer other-secret"}}
                 """).getAsJsonObject();
         var archive = new DiagnosticArchive(config, "active-secret");
-        var snapshot = JsonParser.parseString("""
+        var snapshot = P2SJson.parse("""
                 {"content":"password=from-user, configured-secret other-secret active-secret","quoted":"He said \\"abc\\""}
                 """);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -35,12 +35,12 @@ class DiagnosticArchiveTest {
         }
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
             assertEquals("config.json", zip.getNextEntry().getName());
-            var safe = JsonParser.parseString(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            var safe = P2SJson.parse(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
             assertEquals("***", safe.get("apiKey").getAsString());
             assertEquals(4096, safe.get("maxTokens").getAsInt());
             assertEquals("***", safe.get("headers").getAsString());
             assertEquals("session.json", zip.getNextEntry().getName());
-            var json = JsonParser.parseString(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            var json = P2SJson.parse(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
             assertEquals("password=***, *** *** ***", json.get("content").getAsString());
             assertEquals("He said \"abc\"", json.get("quoted").getAsString());
             assertEquals("workspace/staged/_redacted_.toml", zip.getNextEntry().getName());
@@ -50,7 +50,7 @@ class DiagnosticArchiveTest {
 
     @Test
     void redactsConfiguredProviderCredentialsAndInlineLogHeaders() {
-        JsonObject config = JsonParser.parseString("""
+        JsonObject config = P2SJson.parse("""
                 {"llm":{"headers":{"X-Proxy-Custom":"opaque-proxy-value"},"providerOptions":{
                 "accessKeyId":"access-example","secretAccessKey":"secret-example","sessionToken":"session-example"}}}
                 """).getAsJsonObject();
@@ -69,7 +69,7 @@ class DiagnosticArchiveTest {
 
     @Test
     void removesArbitraryNestedHeaderValuesFromBothSessionEntriesAndKeepsVisibleErrors() throws Exception {
-        JsonObject snapshot = JsonParser.parseString("""
+        JsonObject snapshot = P2SJson.parse("""
                 {"llmHistory":[{"role":"assistant","tool_calls":[{"id":"a","function":{"name":"read"}}]},
                  {"role":"assistant","p2sRawAssistant":{"errorMessage":"upstream stream interrupted"}}],
                  "chatLog":[{"role":"assistant","text":"HTTP 400 temperature setting rejected","detail":""}]}
@@ -109,7 +109,7 @@ class DiagnosticArchiveTest {
 
     @Test
     void transcriptIncludesToolArgumentsResultsAndClientErrors() {
-        JsonObject session = JsonParser.parseString("""
+        JsonObject session = P2SJson.parse("""
                 {"llmHistory":[{"role":"user","content":"build"},{"role":"assistant","tool_calls":[
                     {"id":"a","function":{"name":"read","arguments":"house.toml"}}]},
                     {"role":"tool","tool_call_id":"a","content":"file contents"}],

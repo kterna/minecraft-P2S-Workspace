@@ -84,13 +84,13 @@ public final class ToolCallAssembler {
             return AgentMessage.ToolCall.valid(id, name, "{}", new JsonObject());
         }
         try {
-            JsonElement parsed = JsonParser.parseString(raw);
+            JsonElement parsed = com.p2s.P2SJson.parse(raw);
             if (parsed.isJsonObject()) {
                 return AgentMessage.ToolCall.valid(id, name, raw, parsed.getAsJsonObject());
             }
             if (parsed.isJsonPrimitive() && parsed.getAsJsonPrimitive().isString()) {
                 // Some providers double-encode arguments as a JSON string.
-                JsonElement inner = JsonParser.parseString(parsed.getAsString());
+                JsonElement inner = com.p2s.P2SJson.parse(parsed.getAsString());
                 if (inner.isJsonObject()) {
                     return AgentMessage.ToolCall.valid(id, name, parsed.getAsString(), inner.getAsJsonObject());
                 }

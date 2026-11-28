@@ -74,7 +74,7 @@ final class ClientDiagnostics {
         Path configDir = loader.getConfigDir();
         Path configPath = configDir.resolve("p2s_client.json");
         JsonObject config = Files.exists(configPath)
-                ? JsonParser.parseString(Files.readString(configPath)).getAsJsonObject() : new JsonObject();
+                ? P2SJson.parse(Files.readString(configPath)).getAsJsonObject() : new JsonObject();
         DiagnosticArchive archive = new DiagnosticArchive(config, P2SClientConfig.getApiKey());
         Path dir = Files.createDirectories(configDir.resolve("p2s_exports"));
         var metadata = loader.getModContainer("prompt2structure").orElseThrow().getMetadata();

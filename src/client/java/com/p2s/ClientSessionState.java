@@ -650,7 +650,7 @@ public final class ClientSessionState {
             return;
         }
         try {
-            JsonElement root = JsonParser.parseString(workspaceFilesJson);
+            JsonElement root = P2SJson.parse(workspaceFilesJson);
             if (!root.isJsonArray()) {
                 workspaceFileTomls.clear();
                 selectedWorkspacePath = "";
@@ -710,7 +710,7 @@ public final class ClientSessionState {
         checkpoints.clear();
         if (checkpointsJson != null && !checkpointsJson.isBlank()) {
             try {
-                JsonElement root = JsonParser.parseString(checkpointsJson);
+                JsonElement root = P2SJson.parse(checkpointsJson);
                 if (root.isJsonArray()) {
                     JsonArray arr = root.getAsJsonArray();
                     for (JsonElement element : arr) {

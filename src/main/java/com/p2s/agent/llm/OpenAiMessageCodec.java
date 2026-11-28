@@ -214,7 +214,7 @@ public final class OpenAiMessageCodec {
     static JsonObject parseToolContent(String text) {
         if (text != null && !text.isBlank()) {
             try {
-                JsonElement parsed = JsonParser.parseString(text);
+                JsonElement parsed = com.p2s.P2SJson.parse(text);
                 if (parsed.isJsonObject()) {
                     return parsed.getAsJsonObject();
                 }

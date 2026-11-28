@@ -130,7 +130,7 @@ public final class ClientToolBridge {
             if (!ok) {
                 throw new IllegalStateException(error == null ? "Tool bridge failed" : error);
             }
-            JsonObject payload = JsonParser.parseString(responseJson == null || responseJson.isBlank() ? "{}" : responseJson).getAsJsonObject();
+            JsonObject payload = P2SJson.parse(responseJson == null || responseJson.isBlank() ? "{}" : responseJson).getAsJsonObject();
             future.complete(payload);
         } catch (Exception ex) {
             future.completeExceptionally(ex);

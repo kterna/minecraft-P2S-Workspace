@@ -82,7 +82,7 @@ class VfsTest {
         String printed = WorkspaceDocs.print(document);
         assertEquals(WorkspaceDocs.parse(printed), document);
 
-        JsonArray actions = JsonParser.parseString("[{\"type\":\"points\",\"block\":\"minecraft:torch\",\"at\":[[1,1,1]]}]").getAsJsonArray();
+        JsonArray actions = com.p2s.P2SJson.parse("[{\"type\":\"points\",\"block\":\"minecraft:torch\",\"at\":[[1,1,1]]}]").getAsJsonArray();
         JsonObject appended = WorkspaceDocs.parse(WorkspaceDocs.setPart(printed, "walls", actions, true, null));
         assertEquals(2, appended.getAsJsonArray("parts").get(0).getAsJsonObject().getAsJsonArray("actions").size());
         JsonObject created = WorkspaceDocs.parse(WorkspaceDocs.setPart(printed, "lights", actions, false, 5));

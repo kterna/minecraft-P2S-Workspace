@@ -290,7 +290,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             }
             JsonObject chunk;
             try {
-                JsonElement parsed = JsonParser.parseString(payload);
+                JsonElement parsed = com.p2s.P2SJson.parse(payload);
                 if (!parsed.isJsonObject()) {
                     return true;
                 }

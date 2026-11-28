@@ -231,7 +231,7 @@ public final class ToolCatalogV2 {
         JsonObject function = new JsonObject();
         function.addProperty("name", name);
         function.addProperty("description", description.strip());
-        function.add("parameters", JsonParser.parseString(parametersJson).getAsJsonObject());
+        function.add("parameters", com.p2s.P2SJson.parse(parametersJson).getAsJsonObject());
         JsonObject declaration = new JsonObject();
         declaration.addProperty("type", "function");
         declaration.add("function", function);

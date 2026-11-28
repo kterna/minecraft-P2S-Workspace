@@ -158,7 +158,7 @@ public final class SessionPersistence {
             if (!Files.exists(INDEX_PATH)) {
                 return entries;
             }
-            JsonElement root = JsonParser.parseString(Files.readString(INDEX_PATH));
+            JsonElement root = com.p2s.P2SJson.parse(Files.readString(INDEX_PATH));
             if (!root.isJsonArray()) {
                 return entries;
             }
@@ -212,7 +212,7 @@ public final class SessionPersistence {
             if (!Files.exists(sessionFile)) {
                 return null;
             }
-            JsonObject root = JsonParser.parseString(Files.readString(sessionFile)).getAsJsonObject();
+            JsonObject root = com.p2s.P2SJson.parse(Files.readString(sessionFile)).getAsJsonObject();
 
             List<JsonObject> llmHistory = new ArrayList<>();
             if (root.has("llmHistory") && root.get("llmHistory").isJsonArray()) {

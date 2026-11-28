@@ -1,9 +1,5 @@
 package com.p2s;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -42,11 +38,7 @@ final class AgentPrompt {
     }
 
     private static String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException unsupported) {
-            throw new IllegalStateException(unsupported);
-        }
+        return P2SHex.sha256(value);
     }
 
     static String compose(boolean v2, String extra) {

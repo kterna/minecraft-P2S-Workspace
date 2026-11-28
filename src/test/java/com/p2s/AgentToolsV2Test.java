@@ -113,7 +113,7 @@ class AgentToolsV2Test {
         for (String profile : List.of("general-planner", "block-id-searcher", "patch-planner")) {
             try (var stream = getClass().getResourceAsStream("/p2s_default_profiles/" + profile + ".json")) {
                 assertNotNull(stream, profile);
-                JsonObject definition = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject definition = P2SJson.parse(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
                 Set<String> configured = new LinkedHashSet<>();
                 definition.getAsJsonArray("allowed_tools").forEach(entry -> configured.add(entry.getAsString()));
                 Set<String> expected = configured.stream().flatMap(name -> ToolCatalogV2.fromLegacy(name).stream())
@@ -129,7 +129,7 @@ class AgentToolsV2Test {
     }
 
     private static JsonObject call(AgentTool tool, String argsJson) throws Exception {
-        return tool.execute("id", com.google.gson.JsonParser.parseString(argsJson).getAsJsonObject(), AbortSignal.create()).content();
+        return tool.execute("id", P2SJson.parse(argsJson).getAsJsonObject(), AbortSignal.create()).content();
     }
 
     @Test

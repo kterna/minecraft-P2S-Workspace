@@ -1,7 +1,7 @@
 package com.p2s.agent.core;
 
 /** Incremental provider output (pi: AssistantMessageEvent). Final state arrives as an Assistant message. */
-public sealed interface AssistantMessageEvent {
+public interface AssistantMessageEvent {
     record TextDelta(String delta) implements AssistantMessageEvent {
     }
 

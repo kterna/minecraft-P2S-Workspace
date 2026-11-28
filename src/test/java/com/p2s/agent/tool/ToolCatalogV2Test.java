@@ -55,7 +55,7 @@ class ToolCatalogV2Test {
 
     @Test
     void extensionsJoinTheCatalogButCannotShadowBuiltins() {
-        JsonObject declaration = JsonParser.parseString(
+        JsonObject declaration = com.p2s.P2SJson.parse(
                 "{\"type\":\"function\",\"function\":{\"name\":\"measure_room\",\"description\":\"d\",\"parameters\":{\"type\":\"object\"}}}")
                 .getAsJsonObject();
         ToolExtensions.register("test-mod", declaration, Set.of(), (context, args) -> new JsonObject());
@@ -63,7 +63,7 @@ class ToolCatalogV2Test {
         assertEquals("measure_room", ToolCatalogV2.all().get(ToolCatalogV2.all().size() - 1).name());
         assertThrows(IllegalArgumentException.class, () -> ToolExtensions.register("test-mod", declaration, Set.of(),
                 (context, args) -> new JsonObject()));
-        JsonObject shadow = JsonParser.parseString(
+        JsonObject shadow = com.p2s.P2SJson.parse(
                 "{\"type\":\"function\",\"function\":{\"name\":\"read\",\"description\":\"d\"}}").getAsJsonObject();
         assertThrows(IllegalArgumentException.class, () -> ToolExtensions.register("test-mod", shadow, Set.of(),
                 (context, args) -> new JsonObject()));

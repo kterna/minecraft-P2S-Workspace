@@ -39,7 +39,7 @@ final class BridgeUploads {
     static void accept(UUID player, String chunkJson) {
         JsonObject chunk;
         try {
-            chunk = JsonParser.parseString(chunkJson == null ? "" : chunkJson).getAsJsonObject();
+            chunk = P2SJson.parse(chunkJson == null ? "" : chunkJson).getAsJsonObject();
         } catch (RuntimeException ex) {
             return;
         }

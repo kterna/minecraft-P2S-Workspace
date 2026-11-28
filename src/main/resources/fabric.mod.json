@@ -31,7 +31,7 @@
 		"fabricloader": ">=0.15.11",
 		"minecraft": "${mcDepends}",
 		"java": ">=${javaVersion}",
-		"fabric-api": "*"
+		"${fabricApiModId}": "*"
 	},
 	"suggests": {
 		"another-mod": "*"

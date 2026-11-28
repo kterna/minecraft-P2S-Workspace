@@ -90,7 +90,7 @@ class ToolWiringTest {
         for (String profile : List.of("general-planner", "block-id-searcher", "patch-planner")) {
             try (var input = getClass().getResourceAsStream("/p2s_default_profiles/" + profile + ".json")) {
                 assertNotNull(input, "Missing profile: " + profile);
-                JsonObject definition = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject definition = com.p2s.P2SJson.parse(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
                 for (var tool : definition.getAsJsonArray("allowed_tools")) {
                     String name = tool.getAsString();
                     if (ToolCatalog.find(name) != null) {

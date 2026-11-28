@@ -9,6 +9,8 @@ def targetJava = ((findProperty('java_version') ?: '21').toString()).toInteger()
 def mcDepends = (findProperty('mc_depends') ?: "~${project.minecraft_version}").toString()
 def mixinJavaLevel = (findProperty('mixin_java_level') ?: "JAVA_${targetJava >= 21 ? 21 : targetJava}").toString()
 def rhinoVersion = (findProperty('rhino_version') ?: '1.9.2').toString()
+def splitEnv = (findProperty('split_env_source_sets') ?: 'true').toString().toBoolean()
+def fabricApiModId = (findProperty('fabric_api_dep_id') ?: 'fabric-api').toString()
 
 base {
 	archivesName = "${project.archives_base_name}-mc${project.minecraft_version}"
@@ -35,12 +37,14 @@ repositories {
 }
 
 loom {
-	splitEnvironmentSourceSets()
+	if (splitEnv) {
+		splitEnvironmentSourceSets()
 
-	mods {
-		"${project.mod_id}" {
-			sourceSet sourceSets.main
-			sourceSet sourceSets.client
+		mods {
+			"${project.mod_id}" {
+				sourceSet sourceSets.main
+				sourceSet sourceSets.client
+			}
 		}
 	}
 }
@@ -92,18 +96,22 @@ compatSpecs.each { spec ->
 
 sourceSets {
 	main {
-		java.srcDirs = mainJavaDirs
-		resources.srcDirs = mainResDirs
+		java.srcDirs = splitEnv ? mainJavaDirs : (mainJavaDirs + clientJavaDirs)
+		resources.srcDirs = splitEnv ? mainResDirs : (mainResDirs + clientResDirs)
 	}
-	client {
-		java.srcDirs = clientJavaDirs
-		resources.srcDirs = clientResDirs
+	if (splitEnv) {
+		client {
+			java.srcDirs = clientJavaDirs
+			resources.srcDirs = clientResDirs
+		}
 	}
 	test {
 		java.srcDirs = [new File(sharedSrcRoot, 'test/java')]
 		resources.srcDirs = [new File(sharedSrcRoot, 'test/resources')]
-		compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
-		runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+		if (splitEnv) {
+			compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+			runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+		}
 	}
 }
 
@@ -143,6 +151,7 @@ def resourceExpandInputs = { Task task ->
 	task.inputs.property 'mcDepends', mcDepends
 	task.inputs.property 'javaVersion', targetJava.toString()
 	task.inputs.property 'mixinJavaLevel', mixinJavaLevel
+	task.inputs.property 'fabricApiModId', fabricApiModId
 
 	task.filesMatching(['fabric.mod.json', 'p2s.mixins.json', 'p2s.client.mixins.json']) {
 		expand(
@@ -150,7 +159,8 @@ def resourceExpandInputs = { Task task ->
 			'p2sCommit': task.inputs.properties.p2sCommit,
 			'mcDepends': task.inputs.properties.mcDepends,
 			'javaVersion': task.inputs.properties.javaVersion,
-			'mixinJavaLevel': task.inputs.properties.mixinJavaLevel
+			'mixinJavaLevel': task.inputs.properties.mixinJavaLevel,
+			'fabricApiModId': task.inputs.properties.fabricApiModId
 		)
 	}
 }
@@ -159,8 +169,10 @@ processResources {
 	resourceExpandInputs(delegate)
 }
 
-processClientResources {
-	resourceExpandInputs(delegate)
+if (splitEnv) {
+	processClientResources {
+		resourceExpandInputs(delegate)
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {

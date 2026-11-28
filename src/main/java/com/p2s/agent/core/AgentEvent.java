@@ -8,7 +8,7 @@ import java.util.List;
  * Lifecycle events emitted by the loop (pi: AgentEvent). Listeners run synchronously on the
  * loop thread, in order. {@link AgentEnd} is always the last event of a run.
  */
-public sealed interface AgentEvent {
+public interface AgentEvent {
     record AgentStart() implements AgentEvent {
     }
 

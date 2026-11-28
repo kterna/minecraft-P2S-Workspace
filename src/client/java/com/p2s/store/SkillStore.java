@@ -542,7 +542,7 @@ public final class SkillStore {
             return new ActiveIndex();
         }
         try {
-            JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            JsonObject root = com.p2s.P2SJson.parse(Files.readString(file)).getAsJsonObject();
             ActiveIndex idx = new ActiveIndex();
             idx.activeSkillId = root.has("activeSkillId") ? root.get("activeSkillId").getAsString() : "";
             idx.updatedAt = root.has("updatedAt") ? root.get("updatedAt").getAsLong() : 0L;

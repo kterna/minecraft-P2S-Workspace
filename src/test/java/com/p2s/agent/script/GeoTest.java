@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GeoTest {
     private static JsonObject o(String json) {
-        return JsonParser.parseString(json).getAsJsonObject();
+        return com.p2s.P2SJson.parse(json).getAsJsonObject();
     }
 
     /** Expands line/points actions back into voxels to check what a shape really places. */
@@ -65,12 +65,12 @@ class GeoTest {
 
     @Test
     void transformsMoveCoordinatesAndFacing() {
-        JsonArray stairs = JsonParser.parseString("[{\"type\":\"points\",\"block\":\"oak_stairs\",\"facing\":\"north\",\"at\":[[1,0,0]]}]")
+        JsonArray stairs = com.p2s.P2SJson.parse("[{\"type\":\"points\",\"block\":\"oak_stairs\",\"facing\":\"north\",\"at\":[[1,0,0]]}]")
                 .getAsJsonArray();
         JsonObject rotated = Geo.rotateY(stairs, 1, new int[]{0, 0, 0}).get(0).getAsJsonObject();
         assertEquals("east", rotated.get("facing").getAsString());
         assertEquals("[[0,0,1]]", rotated.get("at").toString());
-        JsonObject mirrored = Geo.mirror(JsonParser.parseString("[{\"type\":\"line\",\"block\":\"b\",\"facing\":\"east\",\"from\":[1,0,0],\"to\":[3,0,0]}]")
+        JsonObject mirrored = Geo.mirror(com.p2s.P2SJson.parse("[{\"type\":\"line\",\"block\":\"b\",\"facing\":\"east\",\"from\":[1,0,0],\"to\":[3,0,0]}]")
                 .getAsJsonArray(), "x", 5).get(0).getAsJsonObject();
         assertEquals("west", mirrored.get("facing").getAsString());
         assertEquals("[9,0,0]", mirrored.get("from").toString());
@@ -87,7 +87,7 @@ class GeoTest {
 
     @Test
     void fromVoxelsKeepsPerBlockGroups() {
-        JsonArray actions = Geo.fromVoxels(JsonParser.parseString("[[0,0,0],[1,0,0],[2,0,0],[5,0,0,\"gold_block\"]]").getAsJsonArray(), "stone");
+        JsonArray actions = Geo.fromVoxels(com.p2s.P2SJson.parse("[[0,0,0],[1,0,0],[2,0,0],[5,0,0,\"gold_block\"]]").getAsJsonArray(), "stone");
         assertEquals(2, actions.size());
         assertEquals("line", actions.get(0).getAsJsonObject().get("type").getAsString());
         assertEquals("gold_block", actions.get(1).getAsJsonObject().get("block").getAsString());

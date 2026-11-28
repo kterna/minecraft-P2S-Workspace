@@ -196,7 +196,7 @@ public final class ScriptSandbox {
             return base;
         }
         try {
-            JsonObject json = JsonParser.parseString(first.substring("// @options:".length())).getAsJsonObject();
+            JsonObject json = com.p2s.P2SJson.parse(first.substring("// @options:".length())).getAsJsonObject();
             long timeout = json.has("timeout_ms") ? json.get("timeout_ms").getAsLong() : base.timeoutMs();
             int output = json.has("max_output_chars") ? json.get("max_output_chars").getAsInt() : base.maxOutputChars();
             return new Options(Math.max(1_000, Math.min(120_000, timeout)), Math.max(1_000, Math.min(100_000, output)));
@@ -704,7 +704,7 @@ public final class ScriptSandbox {
             if (Undefined.isUndefined(json)) {
                 return com.google.gson.JsonNull.INSTANCE;
             }
-            return JsonParser.parseString(Context.toString(json));
+            return com.p2s.P2SJson.parse(Context.toString(json));
         }
 
         private JsonObject toJsonObject(Context cx, Scriptable scope, Object value) {

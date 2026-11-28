@@ -39,7 +39,7 @@ class ScriptSandboxTest {
 
             @Override
             public JsonObject declaration() {
-                return JsonParser.parseString("{\"type\":\"function\",\"function\":{\"name\":\"" + name
+                return com.p2s.P2SJson.parse("{\"type\":\"function\",\"function\":{\"name\":\"" + name
                         + "\",\"description\":\"test tool\"}}").getAsJsonObject();
             }
 

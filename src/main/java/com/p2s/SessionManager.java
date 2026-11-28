@@ -96,7 +96,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         JsonElement arguments = null;
         if (argumentsJson != null && !argumentsJson.isBlank()) {
             try {
-                arguments = JsonParser.parseString(argumentsJson);
+                arguments = P2SJson.parse(argumentsJson);
             } catch (Exception e) {
                 sendToolBridgeResponse(player, rid, false, null, "Invalid arguments JSON: " + e.getMessage());
                 return;
@@ -110,7 +110,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                 return;
             }
             try {
-                arguments = JsonParser.parseString(assembled);
+                arguments = P2SJson.parse(assembled);
             } catch (Exception e) {
                 sendToolBridgeResponse(player, rid, false, null, "Invalid uploaded arguments: " + e.getMessage());
                 return;
@@ -169,7 +169,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return null;
         }
 
-        JsonObject obj = normalizeArgsObject(payload == null ? null : JsonParser.parseString(payload.isBlank() ? "{}" : payload));
+        JsonObject obj = normalizeArgsObject(payload == null ? null : P2SJson.parse(payload.isBlank() ? "{}" : payload));
         String projectId = getString(obj, "projectId");
         String sessionId = getString(obj, "sessionId");
         String selectedPath = ProjectPersistence.normalizeWorkspacePath(getString(obj, "selectedWorkspacePath"));
@@ -1666,7 +1666,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                 if (raw == null || raw.isBlank()) {
                     return new JsonObject();
                 }
-                parsed = JsonParser.parseString(raw);
+                parsed = P2SJson.parse(raw);
             }
             return parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : new JsonObject();
         } catch (Exception ignored) {
@@ -1679,7 +1679,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return new JsonObject();
         }
         try {
-            return JsonParser.parseString(payload).getAsJsonObject();
+            return P2SJson.parse(payload).getAsJsonObject();
         } catch (Exception ignored) {
             return new JsonObject();
         }
@@ -1690,7 +1690,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return "";
         }
         try {
-            JsonObject obj = JsonParser.parseString(payload).getAsJsonObject();
+            JsonObject obj = P2SJson.parse(payload).getAsJsonObject();
             return ProjectPersistence.normalizeWorkspacePath(getString(obj, "path"));
         } catch (Exception ignored) {
             return ProjectPersistence.normalizeWorkspacePath(payload.trim());
@@ -1777,7 +1777,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                 if (raw == null || raw.isBlank()) {
                     return null;
                 }
-                parsed = JsonParser.parseString(raw);
+                parsed = P2SJson.parse(raw);
             }
             if (!parsed.isJsonObject()) {
                 return null;

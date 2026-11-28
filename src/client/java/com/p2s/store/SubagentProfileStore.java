@@ -144,10 +144,10 @@ public final class SubagentProfileStore {
             Set<String> oldHashes = OLD_TEMPLATES.get(fileName);
             if (oldHashes != null) {
                 byte[] bytes = text.replace("\r\n", "\n").strip().getBytes(StandardCharsets.UTF_8);
-                String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+                String hash = com.p2s.P2SHex.sha256(bytes);
                 if (oldHashes.contains(hash)) text = loadDefaultProfileTemplate(fileName);
             }
-            JsonObject root = JsonParser.parseString(text).getAsJsonObject();
+            JsonObject root = com.p2s.P2SJson.parse(text).getAsJsonObject();
             String fromFileName = stripJsonExt(file.getFileName().toString());
             String id = normalizeId(getString(root, "id", fromFileName));
             if (id.isBlank()) {

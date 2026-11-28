@@ -24,7 +24,7 @@ class OpenAiMessageCodecTest {
 
     private static List<JsonObject> legacy() {
         List<JsonObject> messages = new ArrayList<>();
-        JsonParser.parseString(LEGACY).getAsJsonArray().forEach(e -> messages.add(e.getAsJsonObject()));
+        com.p2s.P2SJson.parse(LEGACY).getAsJsonArray().forEach(e -> messages.add(e.getAsJsonObject()));
         return messages;
     }
 
@@ -49,7 +49,7 @@ class OpenAiMessageCodecTest {
                   {"role":"tool","content":"plain text result"}
                 ]""";
         List<JsonObject> wire = new ArrayList<>();
-        JsonParser.parseString(old).getAsJsonArray().forEach(e -> wire.add(e.getAsJsonObject()));
+        com.p2s.P2SJson.parse(old).getAsJsonArray().forEach(e -> wire.add(e.getAsJsonObject()));
         var decoded = OpenAiMessageCodec.fromWire(wire);
 
         assertEquals("multipart", ((AgentMessage.User) decoded.messages().get(0)).content());

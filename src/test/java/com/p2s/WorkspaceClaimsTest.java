@@ -14,9 +14,9 @@ class WorkspaceClaimsTest {
     @Test
     void overlappingClaimsAreAtomicAndRespectProjectAndOwner() throws Exception {
         WorkspaceClaims claims = new WorkspaceClaims();
-        List<String> files = WorkspaceClaims.parse(JsonParser.parseString("[\"/workspace/a\",\"workspace/./a\"]"));
+        List<String> files = WorkspaceClaims.parse(P2SJson.parse("[\"/workspace/a\",\"workspace/./a\"]"));
         assertEquals(List.of("workspace/a"), files);
-        assertThrows(VfsException.class, () -> WorkspaceClaims.parse(JsonParser.parseString("[\"skills/a\"]")));
+        assertThrows(VfsException.class, () -> WorkspaceClaims.parse(P2SJson.parse("[\"skills/a\"]")));
         claims.reserve("p", "worker", files);
         assertThrows(VfsException.class, () -> claims.reserve("p", "other", List.of("workspace/b", "workspace/a")));
         claims.reserve("p", "third", List.of("workspace/b"));

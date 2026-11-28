@@ -1,18 +1,17 @@
 package com.p2s.agent.llm;
 
+import com.p2s.P2SHex;
 import okhttp3.HttpUrl;
 import okhttp3.Request;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -20,7 +19,6 @@ import java.util.TreeMap;
 /** AWS Signature Version 4 for Bedrock Runtime POST requests. */
 final class BedrockSigner {
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
-    private static final HexFormat HEX = HexFormat.of();
 
     static void sign(Request.Builder request, HttpUrl url, byte[] payload, String region, String key, String secret,
                      String sessionToken, Instant time) {
@@ -50,14 +48,14 @@ final class BedrockSigner {
             byte[] dateKey = hmac(("AWS4" + secret).getBytes(StandardCharsets.UTF_8), date);
             byte[] signingKey = hmac(hmac(hmac(dateKey, region), "bedrock"), "aws4_request");
             request.header("Authorization", "AWS4-HMAC-SHA256 Credential=" + key + "/" + scope + ", SignedHeaders="
-                    + headerNames + ", Signature=" + HEX.formatHex(hmac(signingKey, toSign)));
+                    + headerNames + ", Signature=" + P2SHex.hex(hmac(signingKey, toSign)));
         } catch (GeneralSecurityException ex) {
             throw new IllegalStateException("Cannot sign Bedrock request", ex);
         }
     }
 
-    private static String sha256(byte[] value) throws GeneralSecurityException {
-        return HEX.formatHex(MessageDigest.getInstance("SHA-256").digest(value));
+    private static String sha256(byte[] value) {
+        return P2SHex.sha256(value);
     }
 
     private static byte[] hmac(byte[] key, String value) throws GeneralSecurityException {

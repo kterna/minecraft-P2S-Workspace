@@ -1085,7 +1085,7 @@ public final class ClientAgentManager {
                 if (raw == null || raw.isBlank()) {
                     return new JsonObject();
                 }
-                parsed = JsonParser.parseString(raw);
+                parsed = P2SJson.parse(raw);
             }
             if (parsed.isJsonObject()) {
                 return parsed.getAsJsonObject();

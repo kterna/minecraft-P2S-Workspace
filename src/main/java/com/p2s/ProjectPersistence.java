@@ -45,7 +45,7 @@ public final class ProjectPersistence {
             if (!Files.exists(INDEX_PATH)) {
                 return entries;
             }
-            JsonElement root = JsonParser.parseString(Files.readString(INDEX_PATH));
+            JsonElement root = P2SJson.parse(Files.readString(INDEX_PATH));
             if (!root.isJsonArray()) {
                 return entries;
             }

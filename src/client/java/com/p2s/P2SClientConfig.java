@@ -454,7 +454,7 @@ public final class P2SClientConfig {
         Map<String, List<String>> loadedFolders = new LinkedHashMap<>();
         try {
             if (Files.exists(CONFIG_PATH)) {
-                JsonObject root = JsonParser.parseString(Files.readString(CONFIG_PATH)).getAsJsonObject();
+                JsonObject root = P2SJson.parse(Files.readString(CONFIG_PATH)).getAsJsonObject();
                 if (root.get("theme") instanceof JsonPrimitive value && value.isString()) {
                     loadedTheme = value.getAsString();
                 }

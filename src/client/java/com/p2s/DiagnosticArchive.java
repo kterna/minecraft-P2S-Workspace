@@ -67,7 +67,7 @@ final class DiagnosticArchive {
         String trimmed = text.strip();
         if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
             try {
-                JsonElement parsed = JsonParser.parseString(trimmed);
+                JsonElement parsed = P2SJson.parse(trimmed);
                 if (parsed.isJsonObject() || parsed.isJsonArray()) {
                     JsonElement redacted = clean(parsed);
                     return redacted.equals(parsed) ? text : redacted.toString();
