@@ -42,7 +42,7 @@ public final class ClientToolBridge {
         PendingRequest pending = new PendingRequest(future,
                 () -> epoch == CONNECTION_EPOCH.get() && isActive.getAsBoolean());
         PENDING.put(requestId, pending);
-        future.orTimeout(20, TimeUnit.SECONDS).whenComplete((ignored, ex) -> PENDING.remove(requestId, pending));
+        P2SBackport.orTimeout(future, 20, TimeUnit.SECONDS).whenComplete((ignored, ex) -> PENDING.remove(requestId, pending));
 
         JsonObject payload = args == null ? new JsonObject() : args.deepCopy();
         if ("propose_patch".equals(toolName) || "stage_workspace_file".equals(toolName)) {
@@ -115,7 +115,7 @@ public final class ClientToolBridge {
     }
 
     public static void onToolResponse(String requestId, boolean ok, String responseJson, String error) {
-        if (requestId == null || requestId.isBlank()) {
+        if (requestId == null || P2SBackport.isBlank(requestId)) {
             return;
         }
         PendingRequest pending = PENDING.remove(requestId);
@@ -130,13 +130,46 @@ public final class ClientToolBridge {
             if (!ok) {
                 throw new IllegalStateException(error == null ? "Tool bridge failed" : error);
             }
-            JsonObject payload = P2SJson.parse(responseJson == null || responseJson.isBlank() ? "{}" : responseJson).getAsJsonObject();
+            JsonObject payload = P2SJson.parse(responseJson == null || P2SBackport.isBlank(responseJson) ? "{}" : responseJson).getAsJsonObject();
             future.complete(payload);
         } catch (Exception ex) {
             future.completeExceptionally(ex);
         }
     }
 
-    private record PendingRequest(CompletableFuture<JsonObject> future, BooleanSupplier isActive) {
+    private static final class PendingRequest {
+        private final CompletableFuture<JsonObject> future;
+        private final BooleanSupplier isActive;
+
+        private PendingRequest(CompletableFuture<JsonObject> future, BooleanSupplier isActive) {
+            this.future = future;
+            this.isActive = isActive;
+        }
+
+        public CompletableFuture<JsonObject> future() {
+            return future;
+        }
+
+        public BooleanSupplier isActive() {
+            return isActive;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PendingRequest)) return false;
+            PendingRequest other = (PendingRequest) o;
+            return java.util.Objects.equals(this.future, other.future) && java.util.Objects.equals(this.isActive, other.isActive);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(future, isActive);
+        }
+
+        @Override
+        public String toString() {
+            return "PendingRequest[future=" + this.future + ", isActive=" + this.isActive + "]";
+        }
     }
 }

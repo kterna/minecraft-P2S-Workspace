@@ -176,7 +176,7 @@ public final class P2SWorkspaceExplorerComponent {
                 renameInput,
                 renameOkButton,
                 renameCancelButton,
-                List.of(),
+                com.p2s.P2SBackport.listOf(),
                 config.leftX(),
                 listY,
                 config.explorerWidth(),
@@ -225,14 +225,14 @@ public final class P2SWorkspaceExplorerComponent {
 
     private static void insertFolder(FolderNode root, String folderPath) {
         String normalized = normalizeFolderPath(folderPath);
-        if (normalized.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(normalized)) {
             return;
         }
         String[] parts = normalized.split("/");
         FolderNode current = root;
         StringBuilder currentPath = new StringBuilder();
         for (String part : parts) {
-            if (part == null || part.isBlank()) {
+            if (part == null || com.p2s.P2SBackport.isBlank(part)) {
                 continue;
             }
             if (currentPath.length() > 0) {
@@ -246,7 +246,7 @@ public final class P2SWorkspaceExplorerComponent {
 
     private static void insertFile(FolderNode root, ClientSessionState.WorkspaceFileInfo file) {
         String normalizedPath = normalizeFolderPath(file.path());
-        if (normalizedPath.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(normalizedPath)) {
             return;
         }
         String[] parts = normalizedPath.split("/");
@@ -254,7 +254,7 @@ public final class P2SWorkspaceExplorerComponent {
         StringBuilder folderPath = new StringBuilder();
         for (int index = 0; index < parts.length - 1; index++) {
             String part = parts[index];
-            if (part == null || part.isBlank()) {
+            if (part == null || com.p2s.P2SBackport.isBlank(part)) {
                 continue;
             }
             if (folderPath.length() > 0) {
@@ -355,70 +355,400 @@ public final class P2SWorkspaceExplorerComponent {
         EditBox addEditBox(EditBox editBox);
     }
 
-    record Config(
-            int leftX,
-            int row1Y,
-            int row2Y,
-            int explorerWidth,
-            int inputHeight,
-            int contextFooterHeight,
-            boolean createMode,
-            boolean createFolderMode,
-            boolean renameMode,
-            String createDraft,
-            String renameDraft,
-            String selectedWorkspacePath,
-            String selectedFolderPath,
-            List<ClientSessionState.WorkspaceFileInfo> files,
-            List<String> folders,
-            Set<String> collapsedFolders,
-            Runnable onEnterCreateFileMode,
-            Runnable onEnterCreateFolderMode,
-            Runnable onEnterRename,
-            Runnable onDelete,
-            Consumer<String> onSwitch,
-            Consumer<String> onToggleFolder,
-            Runnable onConfirmCreate,
-            Runnable onCancelCreate,
-            Runnable onConfirmRename,
-            Runnable onCancelRename
-    ) {
+    static final class Config {
+        private final int leftX;
+        private final int row1Y;
+        private final int row2Y;
+        private final int explorerWidth;
+        private final int inputHeight;
+        private final int contextFooterHeight;
+        private final boolean createMode;
+        private final boolean createFolderMode;
+        private final boolean renameMode;
+        private final String createDraft;
+        private final String renameDraft;
+        private final String selectedWorkspacePath;
+        private final String selectedFolderPath;
+        private final List<ClientSessionState.WorkspaceFileInfo> files;
+        private final List<String> folders;
+        private final Set<String> collapsedFolders;
+        private final Runnable onEnterCreateFileMode;
+        private final Runnable onEnterCreateFolderMode;
+        private final Runnable onEnterRename;
+        private final Runnable onDelete;
+        private final Consumer<String> onSwitch;
+        private final Consumer<String> onToggleFolder;
+        private final Runnable onConfirmCreate;
+        private final Runnable onCancelCreate;
+        private final Runnable onConfirmRename;
+        private final Runnable onCancelRename;
+
+        public Config(int leftX, int row1Y, int row2Y, int explorerWidth, int inputHeight, int contextFooterHeight, boolean createMode, boolean createFolderMode, boolean renameMode, String createDraft, String renameDraft, String selectedWorkspacePath, String selectedFolderPath, List<ClientSessionState.WorkspaceFileInfo> files, List<String> folders, Set<String> collapsedFolders, Runnable onEnterCreateFileMode, Runnable onEnterCreateFolderMode, Runnable onEnterRename, Runnable onDelete, Consumer<String> onSwitch, Consumer<String> onToggleFolder, Runnable onConfirmCreate, Runnable onCancelCreate, Runnable onConfirmRename, Runnable onCancelRename) {
+            this.leftX = leftX;
+            this.row1Y = row1Y;
+            this.row2Y = row2Y;
+            this.explorerWidth = explorerWidth;
+            this.inputHeight = inputHeight;
+            this.contextFooterHeight = contextFooterHeight;
+            this.createMode = createMode;
+            this.createFolderMode = createFolderMode;
+            this.renameMode = renameMode;
+            this.createDraft = createDraft;
+            this.renameDraft = renameDraft;
+            this.selectedWorkspacePath = selectedWorkspacePath;
+            this.selectedFolderPath = selectedFolderPath;
+            this.files = files;
+            this.folders = folders;
+            this.collapsedFolders = collapsedFolders;
+            this.onEnterCreateFileMode = onEnterCreateFileMode;
+            this.onEnterCreateFolderMode = onEnterCreateFolderMode;
+            this.onEnterRename = onEnterRename;
+            this.onDelete = onDelete;
+            this.onSwitch = onSwitch;
+            this.onToggleFolder = onToggleFolder;
+            this.onConfirmCreate = onConfirmCreate;
+            this.onCancelCreate = onCancelCreate;
+            this.onConfirmRename = onConfirmRename;
+            this.onCancelRename = onCancelRename;
+        }
+
+        public int leftX() {
+            return leftX;
+        }
+
+        public int row1Y() {
+            return row1Y;
+        }
+
+        public int row2Y() {
+            return row2Y;
+        }
+
+        public int explorerWidth() {
+            return explorerWidth;
+        }
+
+        public int inputHeight() {
+            return inputHeight;
+        }
+
+        public int contextFooterHeight() {
+            return contextFooterHeight;
+        }
+
+        public boolean createMode() {
+            return createMode;
+        }
+
+        public boolean createFolderMode() {
+            return createFolderMode;
+        }
+
+        public boolean renameMode() {
+            return renameMode;
+        }
+
+        public String createDraft() {
+            return createDraft;
+        }
+
+        public String renameDraft() {
+            return renameDraft;
+        }
+
+        public String selectedWorkspacePath() {
+            return selectedWorkspacePath;
+        }
+
+        public String selectedFolderPath() {
+            return selectedFolderPath;
+        }
+
+        public List<ClientSessionState.WorkspaceFileInfo> files() {
+            return files;
+        }
+
+        public List<String> folders() {
+            return folders;
+        }
+
+        public Set<String> collapsedFolders() {
+            return collapsedFolders;
+        }
+
+        public Runnable onEnterCreateFileMode() {
+            return onEnterCreateFileMode;
+        }
+
+        public Runnable onEnterCreateFolderMode() {
+            return onEnterCreateFolderMode;
+        }
+
+        public Runnable onEnterRename() {
+            return onEnterRename;
+        }
+
+        public Runnable onDelete() {
+            return onDelete;
+        }
+
+        public Consumer<String> onSwitch() {
+            return onSwitch;
+        }
+
+        public Consumer<String> onToggleFolder() {
+            return onToggleFolder;
+        }
+
+        public Runnable onConfirmCreate() {
+            return onConfirmCreate;
+        }
+
+        public Runnable onCancelCreate() {
+            return onCancelCreate;
+        }
+
+        public Runnable onConfirmRename() {
+            return onConfirmRename;
+        }
+
+        public Runnable onCancelRename() {
+            return onCancelRename;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Config)) return false;
+            Config other = (Config) o;
+            return this.leftX == other.leftX && this.row1Y == other.row1Y && this.row2Y == other.row2Y && this.explorerWidth == other.explorerWidth && this.inputHeight == other.inputHeight && this.contextFooterHeight == other.contextFooterHeight && this.createMode == other.createMode && this.createFolderMode == other.createFolderMode && this.renameMode == other.renameMode && java.util.Objects.equals(this.createDraft, other.createDraft) && java.util.Objects.equals(this.renameDraft, other.renameDraft) && java.util.Objects.equals(this.selectedWorkspacePath, other.selectedWorkspacePath) && java.util.Objects.equals(this.selectedFolderPath, other.selectedFolderPath) && java.util.Objects.equals(this.files, other.files) && java.util.Objects.equals(this.folders, other.folders) && java.util.Objects.equals(this.collapsedFolders, other.collapsedFolders) && java.util.Objects.equals(this.onEnterCreateFileMode, other.onEnterCreateFileMode) && java.util.Objects.equals(this.onEnterCreateFolderMode, other.onEnterCreateFolderMode) && java.util.Objects.equals(this.onEnterRename, other.onEnterRename) && java.util.Objects.equals(this.onDelete, other.onDelete) && java.util.Objects.equals(this.onSwitch, other.onSwitch) && java.util.Objects.equals(this.onToggleFolder, other.onToggleFolder) && java.util.Objects.equals(this.onConfirmCreate, other.onConfirmCreate) && java.util.Objects.equals(this.onCancelCreate, other.onCancelCreate) && java.util.Objects.equals(this.onConfirmRename, other.onConfirmRename) && java.util.Objects.equals(this.onCancelRename, other.onCancelRename);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(leftX, row1Y, row2Y, explorerWidth, inputHeight, contextFooterHeight, createMode, createFolderMode, renameMode, createDraft, renameDraft, selectedWorkspacePath, selectedFolderPath, files, folders, collapsedFolders, onEnterCreateFileMode, onEnterCreateFolderMode, onEnterRename, onDelete, onSwitch, onToggleFolder, onConfirmCreate, onCancelCreate, onConfirmRename, onCancelRename);
+        }
+
+        @Override
+        public String toString() {
+            return "Config[leftX=" + this.leftX + ", row1Y=" + this.row1Y + ", row2Y=" + this.row2Y + ", explorerWidth=" + this.explorerWidth + ", inputHeight=" + this.inputHeight + ", contextFooterHeight=" + this.contextFooterHeight + ", createMode=" + this.createMode + ", createFolderMode=" + this.createFolderMode + ", renameMode=" + this.renameMode + ", createDraft=" + this.createDraft + ", renameDraft=" + this.renameDraft + ", selectedWorkspacePath=" + this.selectedWorkspacePath + ", selectedFolderPath=" + this.selectedFolderPath + ", files=" + this.files + ", folders=" + this.folders + ", collapsedFolders=" + this.collapsedFolders + ", onEnterCreateFileMode=" + this.onEnterCreateFileMode + ", onEnterCreateFolderMode=" + this.onEnterCreateFolderMode + ", onEnterRename=" + this.onEnterRename + ", onDelete=" + this.onDelete + ", onSwitch=" + this.onSwitch + ", onToggleFolder=" + this.onToggleFolder + ", onConfirmCreate=" + this.onConfirmCreate + ", onCancelCreate=" + this.onCancelCreate + ", onConfirmRename=" + this.onConfirmRename + ", onCancelRename=" + this.onCancelRename + "]";
+        }
     }
 
-    record BuildResult(
-            Button createFileButton,
-            Button createFolderButton,
-            Button renameButton,
-            Button deleteButton,
-            EditBox createInput,
-            Button createOkButton,
-            Button createCancelButton,
-            EditBox renameInput,
-            Button renameOkButton,
-            Button renameCancelButton,
-            List<Button> fileButtons,
-            int listX,
-            int listY,
-            int listWidth,
-            int listHeight,
-            int rowHeight,
-            int rowGap,
-            List<ExplorerRow> rows
-    ) {
+    static final class BuildResult {
+        private final Button createFileButton;
+        private final Button createFolderButton;
+        private final Button renameButton;
+        private final Button deleteButton;
+        private final EditBox createInput;
+        private final Button createOkButton;
+        private final Button createCancelButton;
+        private final EditBox renameInput;
+        private final Button renameOkButton;
+        private final Button renameCancelButton;
+        private final List<Button> fileButtons;
+        private final int listX;
+        private final int listY;
+        private final int listWidth;
+        private final int listHeight;
+        private final int rowHeight;
+        private final int rowGap;
+        private final List<ExplorerRow> rows;
+
+        public BuildResult(Button createFileButton, Button createFolderButton, Button renameButton, Button deleteButton, EditBox createInput, Button createOkButton, Button createCancelButton, EditBox renameInput, Button renameOkButton, Button renameCancelButton, List<Button> fileButtons, int listX, int listY, int listWidth, int listHeight, int rowHeight, int rowGap, List<ExplorerRow> rows) {
+            this.createFileButton = createFileButton;
+            this.createFolderButton = createFolderButton;
+            this.renameButton = renameButton;
+            this.deleteButton = deleteButton;
+            this.createInput = createInput;
+            this.createOkButton = createOkButton;
+            this.createCancelButton = createCancelButton;
+            this.renameInput = renameInput;
+            this.renameOkButton = renameOkButton;
+            this.renameCancelButton = renameCancelButton;
+            this.fileButtons = fileButtons;
+            this.listX = listX;
+            this.listY = listY;
+            this.listWidth = listWidth;
+            this.listHeight = listHeight;
+            this.rowHeight = rowHeight;
+            this.rowGap = rowGap;
+            this.rows = rows;
+        }
+
+        public Button createFileButton() {
+            return createFileButton;
+        }
+
+        public Button createFolderButton() {
+            return createFolderButton;
+        }
+
+        public Button renameButton() {
+            return renameButton;
+        }
+
+        public Button deleteButton() {
+            return deleteButton;
+        }
+
+        public EditBox createInput() {
+            return createInput;
+        }
+
+        public Button createOkButton() {
+            return createOkButton;
+        }
+
+        public Button createCancelButton() {
+            return createCancelButton;
+        }
+
+        public EditBox renameInput() {
+            return renameInput;
+        }
+
+        public Button renameOkButton() {
+            return renameOkButton;
+        }
+
+        public Button renameCancelButton() {
+            return renameCancelButton;
+        }
+
+        public List<Button> fileButtons() {
+            return fileButtons;
+        }
+
+        public int listX() {
+            return listX;
+        }
+
+        public int listY() {
+            return listY;
+        }
+
+        public int listWidth() {
+            return listWidth;
+        }
+
+        public int listHeight() {
+            return listHeight;
+        }
+
+        public int rowHeight() {
+            return rowHeight;
+        }
+
+        public int rowGap() {
+            return rowGap;
+        }
+
+        public List<ExplorerRow> rows() {
+            return rows;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof BuildResult)) return false;
+            BuildResult other = (BuildResult) o;
+            return java.util.Objects.equals(this.createFileButton, other.createFileButton) && java.util.Objects.equals(this.createFolderButton, other.createFolderButton) && java.util.Objects.equals(this.renameButton, other.renameButton) && java.util.Objects.equals(this.deleteButton, other.deleteButton) && java.util.Objects.equals(this.createInput, other.createInput) && java.util.Objects.equals(this.createOkButton, other.createOkButton) && java.util.Objects.equals(this.createCancelButton, other.createCancelButton) && java.util.Objects.equals(this.renameInput, other.renameInput) && java.util.Objects.equals(this.renameOkButton, other.renameOkButton) && java.util.Objects.equals(this.renameCancelButton, other.renameCancelButton) && java.util.Objects.equals(this.fileButtons, other.fileButtons) && this.listX == other.listX && this.listY == other.listY && this.listWidth == other.listWidth && this.listHeight == other.listHeight && this.rowHeight == other.rowHeight && this.rowGap == other.rowGap && java.util.Objects.equals(this.rows, other.rows);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(createFileButton, createFolderButton, renameButton, deleteButton, createInput, createOkButton, createCancelButton, renameInput, renameOkButton, renameCancelButton, fileButtons, listX, listY, listWidth, listHeight, rowHeight, rowGap, rows);
+        }
+
+        @Override
+        public String toString() {
+            return "BuildResult[createFileButton=" + this.createFileButton + ", createFolderButton=" + this.createFolderButton + ", renameButton=" + this.renameButton + ", deleteButton=" + this.deleteButton + ", createInput=" + this.createInput + ", createOkButton=" + this.createOkButton + ", createCancelButton=" + this.createCancelButton + ", renameInput=" + this.renameInput + ", renameOkButton=" + this.renameOkButton + ", renameCancelButton=" + this.renameCancelButton + ", fileButtons=" + this.fileButtons + ", listX=" + this.listX + ", listY=" + this.listY + ", listWidth=" + this.listWidth + ", listHeight=" + this.listHeight + ", rowHeight=" + this.rowHeight + ", rowGap=" + this.rowGap + ", rows=" + this.rows + "]";
+        }
     }
 
-    public record ExplorerRow(
-            String path,
-            String name,
-            int depth,
-            boolean folder,
-            boolean collapsed,
-            boolean selected,
-            boolean pending,
-            int changedBlocks,
-            int itemCount,
-            boolean placeholder
-    ) {
+    public static final class ExplorerRow {
+        private final String path;
+        private final String name;
+        private final int depth;
+        private final boolean folder;
+        private final boolean collapsed;
+        private final boolean selected;
+        private final boolean pending;
+        private final int changedBlocks;
+        private final int itemCount;
+        private final boolean placeholder;
+
+        public ExplorerRow(String path, String name, int depth, boolean folder, boolean collapsed, boolean selected, boolean pending, int changedBlocks, int itemCount, boolean placeholder) {
+            this.path = path;
+            this.name = name;
+            this.depth = depth;
+            this.folder = folder;
+            this.collapsed = collapsed;
+            this.selected = selected;
+            this.pending = pending;
+            this.changedBlocks = changedBlocks;
+            this.itemCount = itemCount;
+            this.placeholder = placeholder;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public int depth() {
+            return depth;
+        }
+
+        public boolean folder() {
+            return folder;
+        }
+
+        public boolean collapsed() {
+            return collapsed;
+        }
+
+        public boolean selected() {
+            return selected;
+        }
+
+        public boolean pending() {
+            return pending;
+        }
+
+        public int changedBlocks() {
+            return changedBlocks;
+        }
+
+        public int itemCount() {
+            return itemCount;
+        }
+
+        public boolean placeholder() {
+            return placeholder;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ExplorerRow)) return false;
+            ExplorerRow other = (ExplorerRow) o;
+            return java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.name, other.name) && this.depth == other.depth && this.folder == other.folder && this.collapsed == other.collapsed && this.selected == other.selected && this.pending == other.pending && this.changedBlocks == other.changedBlocks && this.itemCount == other.itemCount && this.placeholder == other.placeholder;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, name, depth, folder, collapsed, selected, pending, changedBlocks, itemCount, placeholder);
+        }
+
+        @Override
+        public String toString() {
+            return "ExplorerRow[path=" + this.path + ", name=" + this.name + ", depth=" + this.depth + ", folder=" + this.folder + ", collapsed=" + this.collapsed + ", selected=" + this.selected + ", pending=" + this.pending + ", changedBlocks=" + this.changedBlocks + ", itemCount=" + this.itemCount + ", placeholder=" + this.placeholder + "]";
+        }
     }
 
     private static final class FolderNode {

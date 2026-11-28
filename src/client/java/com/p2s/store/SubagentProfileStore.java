@@ -23,43 +23,13 @@ public final class SubagentProfileStore {
             .resolve("p2s_skills")
             .resolve(".agent");
     private static final String DEFAULT_PROFILE_TEMPLATE_ROOT = "/p2s_default_profiles";
-    private static final List<String> DEFAULT_PROFILE_TEMPLATE_FILES = List.of(
-            "general-planner.json",
-            "block-id-searcher.json",
-            "patch-planner.json"
-    );
+    private static final List<String> DEFAULT_PROFILE_TEMPLATE_FILES = com.p2s.P2SBackport.listOf("general-planner.json", "block-id-searcher.json", "patch-planner.json");
     // SHA-256 of previously shipped, unmodified templates (normalized line endings).
     // Load the current template in memory for these only; never overwrite player-edited files.
-    private static final java.util.Map<String, Set<String>> OLD_TEMPLATES = java.util.Map.of(
-            "general-planner.json", Set.of(
-                    "15bd6efae967f3541f028407facd0a7636fa7b5263b7d6630db9bf32f7a49dc3",
-                    "88511741d3082715d88a6c58312196a4c55468dca41028fb45c92c7ea66fd42d",
-                    "bb72d3a9a51157274b16b7e740beb1ad822225f6ec01b07f1b0f7d130249cf2c"),
-            "patch-planner.json", Set.of(
-                    "6cb2c1ac83e77bf55842ee806afe2ead8216c52ff98b4e6082ff1fd609c66908",
-                    "2eaaa32ee152ea74ad3b4b7fff1f8894ef04cea6b2cbe8bb10abd8a736ab57cc",
-                    "cbccef6885b28c080eb801101c39a4f22d790a61f91c022af4ffafd1c24d2aa4",
-                    "21032e9f25e447ccbe9f14919f3c3ceddbb196c0d20823c2c1d5cfd894199cfc",
-                    "b2cea22da11ce174181e0ee00affc890df0fb393450d28ac3b3f337ef3d273f2")
-    );
+    private static final java.util.Map<String, Set<String>> OLD_TEMPLATES = com.p2s.P2SBackport.mapOf("general-planner.json", com.p2s.P2SBackport.setOf("15bd6efae967f3541f028407facd0a7636fa7b5263b7d6630db9bf32f7a49dc3", "88511741d3082715d88a6c58312196a4c55468dca41028fb45c92c7ea66fd42d", "bb72d3a9a51157274b16b7e740beb1ad822225f6ec01b07f1b0f7d130249cf2c"), "patch-planner.json", com.p2s.P2SBackport.setOf("6cb2c1ac83e77bf55842ee806afe2ead8216c52ff98b4e6082ff1fd609c66908", "2eaaa32ee152ea74ad3b4b7fff1f8894ef04cea6b2cbe8bb10abd8a736ab57cc", "cbccef6885b28c080eb801101c39a4f22d790a61f91c022af4ffafd1c24d2aa4", "21032e9f25e447ccbe9f14919f3c3ceddbb196c0d20823c2c1d5cfd894199cfc", "b2cea22da11ce174181e0ee00affc890df0fb393450d28ac3b3f337ef3d273f2"));
     private static final int DEFAULT_MAX_LOOPS = 30;
     private static final int DEFAULT_TIMEOUT_SECONDS = 45;
-    private static final Set<String> SUPPORTED_TOOLS = Set.of(
-            "list_skills",
-            "read_skill",
-            "read_subdoc",
-            "search_skill",
-            "get_project_state",
-            "read_workspace_file",
-            "create_workspace_file",
-            "rename_workspace_file",
-            "delete_workspace_file",
-            "propose_patch",
-            "search_block_ids",
-            // v2 tool names (legacy names above are mapped to v2 when toolset = v2)
-            "ls", "read", "grep", "find", "edit", "write", "set_part", "move", "delete",
-            "project_info", "inspect_world", "update_plan", "task_status", "script", "sh"
-    );
+    private static final Set<String> SUPPORTED_TOOLS = com.p2s.P2SBackport.setOf("list_skills", "read_skill", "read_subdoc", "search_skill", "get_project_state", "read_workspace_file", "create_workspace_file", "rename_workspace_file", "delete_workspace_file", "propose_patch", "search_block_ids", "ls", "read", "grep", "find", "edit", "write", "set_part", "move", "delete", "project_info", "inspect_world", "update_plan", "task_status", "script", "sh");
 
     private SubagentProfileStore() {
     }
@@ -83,7 +53,7 @@ public final class SubagentProfileStore {
     public static synchronized SubagentProfile resolveProfile(String requestedId) {
         ensureDefaults();
         String normalized = normalizeId(requestedId);
-        if (normalized.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(normalized)) {
             normalized = DEFAULT_PROFILE_ID;
         }
         SubagentProfile fallback = null;
@@ -100,7 +70,7 @@ public final class SubagentProfileStore {
 
     public static synchronized SubagentProfile getProfile(String id) {
         String normalized = normalizeId(id);
-        if (normalized.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(normalized)) {
             return null;
         }
         ensureDefaults();
@@ -119,8 +89,8 @@ public final class SubagentProfileStore {
     private static List<SubagentProfile> listProfilesInternal() {
         ensureDir(PROFILE_ROOT);
         List<SubagentProfile> profiles = new ArrayList<>();
-        try (var stream = Files.list(PROFILE_ROOT)) {
-            for (Path file : stream.filter(Files::isRegularFile).toList()) {
+        try (java.util.stream.Stream<java.nio.file.Path> stream = Files.list(PROFILE_ROOT)) {
+            for (Path file : com.p2s.P2SBackport.toList(stream.filter(Files::isRegularFile))) {
                 String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
                 if (!name.endsWith(".json")) {
                     continue;
@@ -139,18 +109,18 @@ public final class SubagentProfileStore {
 
     private static SubagentProfile parseProfile(Path file) {
         try {
-            String text = Files.readString(file);
+            String text = com.p2s.P2SBackport.readString(file);
             String fileName = file.getFileName().toString();
             Set<String> oldHashes = OLD_TEMPLATES.get(fileName);
             if (oldHashes != null) {
-                byte[] bytes = text.replace("\r\n", "\n").strip().getBytes(StandardCharsets.UTF_8);
+                byte[] bytes = com.p2s.P2SBackport.strip(text.replace("\r\n", "\n")).getBytes(StandardCharsets.UTF_8);
                 String hash = com.p2s.P2SHex.sha256(bytes);
                 if (oldHashes.contains(hash)) text = loadDefaultProfileTemplate(fileName);
             }
             JsonObject root = com.p2s.P2SJson.parse(text).getAsJsonObject();
             String fromFileName = stripJsonExt(file.getFileName().toString());
             String id = normalizeId(getString(root, "id", fromFileName));
-            if (id.isBlank()) {
+            if (com.p2s.P2SBackport.isBlank(id)) {
                 return null;
             }
 
@@ -180,10 +150,10 @@ public final class SubagentProfileStore {
 
             return new SubagentProfile(
                     id,
-                    name.isBlank() ? id : name,
+                    com.p2s.P2SBackport.isBlank(name) ? id : name,
                     description,
                     systemPrompt,
-                    List.copyOf(filteredAllowedTools),
+                    com.p2s.P2SBackport.listCopyOf(filteredAllowedTools),
                     maxLoops,
                     timeoutSeconds,
                     enabled
@@ -206,7 +176,7 @@ public final class SubagentProfileStore {
                 if (!content.endsWith("\n")) {
                     content = content + "\n";
                 }
-                Files.writeString(path, content);
+                com.p2s.P2SBackport.writeString(path, content);
             } catch (Exception e) {
                 P2SMod.LOGGER.warn("Failed writing default subagent profile {}: {}", path, e.getMessage());
             }
@@ -217,7 +187,7 @@ public final class SubagentProfileStore {
         String resourcePath = DEFAULT_PROFILE_TEMPLATE_ROOT + "/" + fileName;
         try (InputStream in = SubagentProfileStore.class.getResourceAsStream(resourcePath)) {
             if (in != null) {
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                return new String(com.p2s.P2SBackport.readAllBytes(in), StandardCharsets.UTF_8);
             }
             throw new IllegalStateException("Missing default subagent profile template: " + resourcePath);
         } catch (Exception e) {
@@ -228,18 +198,12 @@ public final class SubagentProfileStore {
     private static List<String> defaultAllowedTools(String profileId) {
         String id = normalizeId(profileId);
         if ("block-id-searcher".equals(id)) {
-            return new ArrayList<>(List.of("search_block_ids", "list_skills", "read_skill", "read_subdoc", "search_skill"));
+            return new ArrayList<>(com.p2s.P2SBackport.listOf("search_block_ids", "list_skills", "read_skill", "read_subdoc", "search_skill"));
         }
         if ("patch-planner".equals(id)) {
-            return new ArrayList<>(List.of(
-                    "get_project_state", "read_workspace_file", "search_block_ids", "propose_patch",
-                    "list_skills", "read_skill", "read_subdoc", "search_skill"
-            ));
+            return new ArrayList<>(com.p2s.P2SBackport.listOf("get_project_state", "read_workspace_file", "search_block_ids", "propose_patch", "list_skills", "read_skill", "read_subdoc", "search_skill"));
         }
-        return new ArrayList<>(List.of(
-                "list_skills", "read_skill", "read_subdoc", "search_skill",
-                "get_project_state", "read_workspace_file", "search_block_ids"
-        ));
+        return new ArrayList<>(com.p2s.P2SBackport.listOf("list_skills", "read_skill", "read_subdoc", "search_skill", "get_project_state", "read_workspace_file", "search_block_ids"));
     }
 
     private static List<String> readStringArray(JsonElement element) {
@@ -250,7 +214,7 @@ public final class SubagentProfileStore {
                     continue;
                 }
                 String value = normalizeId(entry.getAsString());
-                if (!value.isBlank()) {
+                if (!com.p2s.P2SBackport.isBlank(value)) {
                     items.add(value);
                 }
             }
@@ -264,7 +228,7 @@ public final class SubagentProfileStore {
         }
         try {
             String value = root.get(key).getAsString();
-            if (value == null || value.isBlank()) {
+            if (value == null || com.p2s.P2SBackport.isBlank(value)) {
                 return fallback;
             }
             return value.trim();
@@ -338,24 +302,129 @@ public final class SubagentProfileStore {
         }
     }
 
-    public record SubagentProfile(
-            String id,
-            String name,
-            String description,
-            String systemPrompt,
-            List<String> allowedTools,
-            int maxLoops,
-            int timeoutSeconds,
-            boolean enabled
-    ) {
+    public static final class SubagentProfile {
+        private final String id;
+        private final String name;
+        private final String description;
+        private final String systemPrompt;
+        private final List<String> allowedTools;
+        private final int maxLoops;
+        private final int timeoutSeconds;
+        private final boolean enabled;
+
+        public SubagentProfile(String id, String name, String description, String systemPrompt, List<String> allowedTools, int maxLoops, int timeoutSeconds, boolean enabled) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.systemPrompt = systemPrompt;
+            this.allowedTools = allowedTools;
+            this.maxLoops = maxLoops;
+            this.timeoutSeconds = timeoutSeconds;
+            this.enabled = enabled;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public String systemPrompt() {
+            return systemPrompt;
+        }
+
+        public List<String> allowedTools() {
+            return allowedTools;
+        }
+
+        public int maxLoops() {
+            return maxLoops;
+        }
+
+        public int timeoutSeconds() {
+            return timeoutSeconds;
+        }
+
+        public boolean enabled() {
+            return enabled;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SubagentProfile)) return false;
+            SubagentProfile other = (SubagentProfile) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.description, other.description) && java.util.Objects.equals(this.systemPrompt, other.systemPrompt) && java.util.Objects.equals(this.allowedTools, other.allowedTools) && this.maxLoops == other.maxLoops && this.timeoutSeconds == other.timeoutSeconds && this.enabled == other.enabled;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, name, description, systemPrompt, allowedTools, maxLoops, timeoutSeconds, enabled);
+        }
+
+        @Override
+        public String toString() {
+            return "SubagentProfile[id=" + this.id + ", name=" + this.name + ", description=" + this.description + ", systemPrompt=" + this.systemPrompt + ", allowedTools=" + this.allowedTools + ", maxLoops=" + this.maxLoops + ", timeoutSeconds=" + this.timeoutSeconds + ", enabled=" + this.enabled + "]";
+        }
     }
 
-    public record ProfileSummary(
-            String id,
-            String name,
-            String description,
-            boolean enabled,
-            int toolCount
-    ) {
+    public static final class ProfileSummary {
+        private final String id;
+        private final String name;
+        private final String description;
+        private final boolean enabled;
+        private final int toolCount;
+
+        public ProfileSummary(String id, String name, String description, boolean enabled, int toolCount) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.enabled = enabled;
+            this.toolCount = toolCount;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public boolean enabled() {
+            return enabled;
+        }
+
+        public int toolCount() {
+            return toolCount;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ProfileSummary)) return false;
+            ProfileSummary other = (ProfileSummary) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.description, other.description) && this.enabled == other.enabled && this.toolCount == other.toolCount;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, name, description, enabled, toolCount);
+        }
+
+        @Override
+        public String toString() {
+            return "ProfileSummary[id=" + this.id + ", name=" + this.name + ", description=" + this.description + ", enabled=" + this.enabled + ", toolCount=" + this.toolCount + "]";
+        }
     }
 }

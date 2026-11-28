@@ -58,22 +58,54 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return;
         }
         switch (action) {
-            case "start" -> startSession(player, payload);
-            case "end" -> endSession(player);
-            case "undo" -> undo(player, parsePath(payload));
-            case "redo" -> redo(player, parsePath(payload));
-            case "save" -> save(player, payload == null || payload.isBlank() ? null : payload.trim());
-            case "apply" -> applyPendingPatch(player, parsePath(payload));
-            case "discard" -> discardPendingPatch(player, payload);
-            case "workspace_file_create" -> createWorkspaceFileAction(player, payload, false);
-            case "workspace_file_create_from_selection" -> createWorkspaceFileAction(player, payload, true);
-            case "workspace_file_rename" -> renameWorkspaceFileAction(player, payload);
-            case "workspace_file_delete" -> deleteWorkspaceFileAction(player, payload);
-            case "create_checkpoint" -> createCheckpoint(player, payload);
-            case "rename_checkpoint" -> renameCheckpoint(player, payload);
-            case "rollback_checkpoint" -> rollbackCheckpoint(player, payload);
-            case "session_select_workspace" -> selectWorkspacePath(player, payload);
-            default -> P2SGameCompat.displayClientMessage(player, P2SI18n.tr("message.p2s.session.unknown_action", action), false);
+            case "start":
+                startSession(player, payload);
+                break;
+            case "end":
+                endSession(player);
+                break;
+            case "undo":
+                undo(player, parsePath(payload));
+                break;
+            case "redo":
+                redo(player, parsePath(payload));
+                break;
+            case "save":
+                save(player, payload == null || P2SBackport.isBlank(payload) ? null : payload.trim());
+                break;
+            case "apply":
+                applyPendingPatch(player, parsePath(payload));
+                break;
+            case "discard":
+                discardPendingPatch(player, payload);
+                break;
+            case "workspace_file_create":
+                createWorkspaceFileAction(player, payload, false);
+                break;
+            case "workspace_file_create_from_selection":
+                createWorkspaceFileAction(player, payload, true);
+                break;
+            case "workspace_file_rename":
+                renameWorkspaceFileAction(player, payload);
+                break;
+            case "workspace_file_delete":
+                deleteWorkspaceFileAction(player, payload);
+                break;
+            case "create_checkpoint":
+                createCheckpoint(player, payload);
+                break;
+            case "rename_checkpoint":
+                renameCheckpoint(player, payload);
+                break;
+            case "rollback_checkpoint":
+                rollbackCheckpoint(player, payload);
+                break;
+            case "session_select_workspace":
+                selectWorkspacePath(player, payload);
+                break;
+            default:
+                P2SGameCompat.displayClientMessage(player, P2SI18n.tr("message.p2s.session.unknown_action", action), false);
+                break;
         }
     }
 
@@ -83,7 +115,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
         String rid = requestId == null ? "" : requestId;
         String normalizedTool = toolName == null ? "" : toolName.trim();
-        if (normalizedTool.isBlank()) {
+        if (P2SBackport.isBlank(normalizedTool)) {
             sendToolBridgeResponse(player, rid, false, null, "Missing tool name");
             return;
         }
@@ -94,7 +126,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
 
         JsonElement arguments = null;
-        if (argumentsJson != null && !argumentsJson.isBlank()) {
+        if (argumentsJson != null && !P2SBackport.isBlank(argumentsJson)) {
             try {
                 arguments = P2SJson.parse(argumentsJson);
             } catch (Exception e) {
@@ -118,37 +150,77 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
 
         try {
-            JsonObject payload = switch (normalizedTool) {
-                case "list_projects" -> handleListProjectsTool();
-                case "create_project" -> handleCreateProjectTool(player, arguments);
-                case "open_project" -> handleOpenProjectTool(player, arguments);
-                case "rename_project" -> handleRenameProjectTool(player, arguments);
-                case "get_project_state" -> handleGetProjectState(player);
-                case "read_workspace_file" -> handleReadWorkspaceFile(player, arguments);
-                case "create_workspace_file" -> handleCreateWorkspaceFileTool(player, arguments);
-                case "save_workspace_file" -> handleSaveWorkspaceFileTool(player, arguments);
-                case "rename_workspace_file" -> handleRenameWorkspaceFileTool(player, arguments);
-                case "delete_workspace_file" -> handleDeleteWorkspaceFileTool(player, arguments);
-                case "propose_patch" -> handleProposePatchTool(player, arguments);
-                case "search_block_ids" -> handleSearchBlockIds(arguments);
-                // Approval receipts for the client harness; not advertised to the model.
-                case "session_apply_patch" -> {
+            JsonObject payload;
+            switch (normalizedTool) {
+                case "list_projects":
+                    payload = handleListProjectsTool();
+                    break;
+                case "create_project":
+                    payload = handleCreateProjectTool(player, arguments);
+                    break;
+                case "open_project":
+                    payload = handleOpenProjectTool(player, arguments);
+                    break;
+                case "rename_project":
+                    payload = handleRenameProjectTool(player, arguments);
+                    break;
+                case "get_project_state":
+                    payload = handleGetProjectState(player);
+                    break;
+                case "read_workspace_file":
+                    payload = handleReadWorkspaceFile(player, arguments);
+                    break;
+                case "create_workspace_file":
+                    payload = handleCreateWorkspaceFileTool(player, arguments);
+                    break;
+                case "save_workspace_file":
+                    payload = handleSaveWorkspaceFileTool(player, arguments);
+                    break;
+                case "rename_workspace_file":
+                    payload = handleRenameWorkspaceFileTool(player, arguments);
+                    break;
+                case "delete_workspace_file":
+                    payload = handleDeleteWorkspaceFileTool(player, arguments);
+                    break;
+                case "propose_patch":
+                    payload = handleProposePatchTool(player, arguments);
+                    break;
+                case "search_block_ids":
+                    payload = handleSearchBlockIds(arguments);
+                    break;
+                case "session_apply_patch":
+                {
+
                     JsonObject args = normalizeArgsObject(arguments);
-                    yield applyPendingPatchWithReceipt(player,
+                    payload = applyPendingPatchWithReceipt(player,
                             ProjectPersistence.normalizeWorkspacePath(getString(args, "path")),
                             getString(args, "expected_revision"));
-                }
-                case "session_discard_patch" -> discardPendingPatchWithReceipt(player,
+                                }
+                    break;
+                case "session_discard_patch":
+                    payload = discardPendingPatchWithReceipt(player,
                         normalizeArgsObject(arguments).toString());
-                // v2 tools: full workspace text, staging of whole-file edits, world inspection.
-                case "export_workspace_manifest" -> handleExportManifest(player, normalizeArgsObject(arguments));
-                case "workspace_text" -> handleWorkspaceText(player, normalizeArgsObject(arguments));
-                case "preview_blocks" -> handlePreviewBlocks(player, normalizeArgsObject(arguments));
-                case "stage_workspace_file" -> handleStageWorkspaceFile(player, normalizeArgsObject(arguments));
-                case "inspect_world" -> WorldInspector.inspect(player, currentProject(player, sessions.get(player.getUUID())),
+                    break;
+                case "export_workspace_manifest":
+                    payload = handleExportManifest(player, normalizeArgsObject(arguments));
+                    break;
+                case "workspace_text":
+                    payload = handleWorkspaceText(player, normalizeArgsObject(arguments));
+                    break;
+                case "preview_blocks":
+                    payload = handlePreviewBlocks(player, normalizeArgsObject(arguments));
+                    break;
+                case "stage_workspace_file":
+                    payload = handleStageWorkspaceFile(player, normalizeArgsObject(arguments));
+                    break;
+                case "inspect_world":
+                    payload = WorldInspector.inspect(player, currentProject(player, sessions.get(player.getUUID())),
                         normalizeArgsObject(arguments));
-                default -> buildToolErrorKey(normalizedTool, "message.p2s.tool.unknown_tool");
-            };
+                    break;
+                default:
+                    payload = buildToolErrorKey(normalizedTool, "message.p2s.tool.unknown_tool");
+                    break;
+            }
             if (!"workspace_text".equals(normalizedTool) && !"inspect_world".equals(normalizedTool)
                     && !"export_workspace_manifest".equals(normalizedTool) && !"preview_blocks".equals(normalizedTool)) {
                 sendSessionSync(player, sessions.get(player.getUUID()));
@@ -169,15 +241,15 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return null;
         }
 
-        JsonObject obj = normalizeArgsObject(payload == null ? null : P2SJson.parse(payload.isBlank() ? "{}" : payload));
+        JsonObject obj = normalizeArgsObject(payload == null ? null : P2SJson.parse(P2SBackport.isBlank(payload) ? "{}" : payload));
         String projectId = getString(obj, "projectId");
         String sessionId = getString(obj, "sessionId");
         String selectedPath = ProjectPersistence.normalizeWorkspacePath(getString(obj, "selectedWorkspacePath"));
 
-        if (projectId.isBlank()) {
+        if (P2SBackport.isBlank(projectId)) {
             projectId = currentProjectIds.getOrDefault(player.getUUID(), "");
         }
-        if (projectId.isBlank()) {
+        if (P2SBackport.isBlank(projectId)) {
             P2SGameCompat.displayClientMessage(player, P2SI18n.tr("message.p2s.session.no_project_open"), false);
             sendSessionSync(player, null);
             return null;
@@ -192,7 +264,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
 
         currentProjectIds.put(player.getUUID(), project.id);
         Session session = new Session();
-        session.id = sessionId == null || sessionId.isBlank() ? UUID.randomUUID().toString() : sessionId.trim();
+        session.id = sessionId == null || P2SBackport.isBlank(sessionId) ? UUID.randomUUID().toString() : sessionId.trim();
         session.projectId = project.id;
         session.selectedWorkspacePath = chooseSelectedWorkspacePath(project, selectedPath);
         session.runtimeState = RuntimeState.IDLE;
@@ -276,7 +348,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return buildToolErrorKey("create_project", "message.p2s.project.create_requires_selection");
         }
         ProjectPersistence.ProjectRecord project = ProjectPersistence.createProject(
-                name.isBlank() ? DEFAULT_PROJECT_NAME : name,
+                P2SBackport.isBlank(name) ? DEFAULT_PROJECT_NAME : name,
                 description,
                 selection.min(),
                 selection.size()
@@ -297,7 +369,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
     private static JsonObject handleOpenProjectTool(ServerPlayer player, JsonElement argsElem) {
         JsonObject args = normalizeArgsObject(argsElem);
         String projectId = getString(args, "id");
-        if (projectId.isBlank()) {
+        if (P2SBackport.isBlank(projectId)) {
             return buildToolErrorKey("open_project", "message.p2s.project.open_requires_id");
         }
         ProjectPersistence.ProjectRecord project = loadProject(projectId);
@@ -317,7 +389,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
     private static JsonObject handleRenameProjectTool(ServerPlayer player, JsonElement argsElem) {
         JsonObject args = normalizeArgsObject(argsElem);
         String projectId = getString(args, "id");
-        if (projectId.isBlank()) {
+        if (P2SBackport.isBlank(projectId)) {
             return buildToolErrorKey("rename_project", "message.p2s.project.rename_requires_id");
         }
         ProjectPersistence.ProjectRecord project = loadProject(projectId);
@@ -360,7 +432,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return buildToolErrorKey("read_workspace_file", "message.p2s.project.no_current_project");
         }
         ReadWorkspaceArgs args = parseReadWorkspaceArgs(argsElem);
-        if (args.path.isBlank()) {
+        if (P2SBackport.isBlank(args.path)) {
             return buildToolErrorKey("read_workspace_file", "message.p2s.workspace.read_requires_path");
         }
         ProjectPersistence.WorkspaceFileRecord workspace = findWorkspace(project, args.path);
@@ -397,7 +469,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         } catch (Exception ignored) {
             switchToNew = false;
         }
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             return buildToolErrorKey("create_workspace_file", "message.p2s.workspace.create_requires_path");
         }
         if (project.workspaceFiles.size() >= MAX_WORKSPACE_FILES) {
@@ -408,7 +480,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
         ProjectPersistence.WorkspaceFileRecord workspace = new ProjectPersistence.WorkspaceFileRecord();
         workspace.path = path;
-        workspace.name = name == null || name.isBlank() ? ProjectPersistence.leafName(path) : name.trim();
+        workspace.name = name == null || P2SBackport.isBlank(name) ? ProjectPersistence.leafName(path) : name.trim();
         workspace.type = type;
         workspace.revision = "rev-0";
         workspace.current = new StructureBuilder.VbsScriptV2();
@@ -427,7 +499,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         project.workspaceFiles.put(path, workspace);
         saveProject(project);
         Session session = sessions.get(player.getUUID());
-        if (session != null && (switchToNew || session.selectedWorkspacePath == null || session.selectedWorkspacePath.isBlank())) {
+        if (session != null && (switchToNew || session.selectedWorkspacePath == null || P2SBackport.isBlank(session.selectedWorkspacePath))) {
             session.selectedWorkspacePath = path;
         }
         JsonObject payload = buildToolSuccess("create_workspace_file");
@@ -445,14 +517,14 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         JsonObject args = normalizeArgsObject(argsElem);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         String workspaceToml = getString(args, "workspace_toml");
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             return buildToolErrorKey("save_workspace_file", "message.p2s.workspace.save_requires_path");
         }
         ProjectPersistence.WorkspaceFileRecord workspace = findWorkspace(project, path);
         if (workspace == null) {
             return buildToolErrorKey("save_workspace_file", "message.p2s.workspace.unknown_path", path);
         }
-        if (workspaceToml == null || workspaceToml.isBlank()) {
+        if (workspaceToml == null || P2SBackport.isBlank(workspaceToml)) {
             return buildToolErrorKey("save_workspace_file", "message.p2s.workspace.invalid_workspace_toml", "workspace_toml is required");
         }
         StructureBuilder.VbsScriptV2 script;
@@ -488,7 +560,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         JsonObject args = normalizeArgsObject(argsElem);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         String newPath = ProjectPersistence.normalizeWorkspacePath(getString(args, "new_path"));
-        if (path.isBlank() || newPath.isBlank()) {
+        if (P2SBackport.isBlank(path) || P2SBackport.isBlank(newPath)) {
             return buildToolErrorKey("rename_workspace_file", "message.p2s.workspace.rename_requires_paths");
         }
         ProjectPersistence.WorkspaceFileRecord workspace = findWorkspace(project, path);
@@ -520,7 +592,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
         JsonObject args = normalizeArgsObject(argsElem);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             return buildToolErrorKey("delete_workspace_file", "message.p2s.workspace.delete_requires_path");
         }
         if (project.workspaceFiles.size() <= 1) {
@@ -553,7 +625,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
         JsonObject args = normalizeArgsObject(argsElem);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             return buildToolErrorKey("propose_patch", "message.p2s.patch.propose_requires_path");
         }
         ProjectPersistence.WorkspaceFileRecord workspace = findWorkspace(project, path);
@@ -571,13 +643,13 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         StructureBuilder.VbsScriptV2 stagedBase = copyScript(workspace.current);
         if (workspace.pendingPatch != null && workspace.pendingPatch.nextScript != null) {
             stagedBase = copyScript(workspace.pendingPatch.nextScript);
-            if (workspace.pendingPatch.revisionAfter != null && !workspace.pendingPatch.revisionAfter.isBlank()) {
+            if (workspace.pendingPatch.revisionAfter != null && !P2SBackport.isBlank(workspace.pendingPatch.revisionAfter)) {
                 stagedRevision = workspace.pendingPatch.revisionAfter;
             }
         }
 
         String patchBase = patch.baseRevision == null ? "" : patch.baseRevision.trim();
-        if (!patchBase.isBlank() && !patchBase.equals(committedRevision) && !patchBase.equals(stagedRevision)) {
+        if (!P2SBackport.isBlank(patchBase) && !patchBase.equals(committedRevision) && !patchBase.equals(stagedRevision)) {
             return buildToolErrorKey("propose_patch", "message.p2s.patch.base_revision_mismatch");
         }
 
@@ -677,7 +749,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             PREVIEW_SNAPSHOTS.remove(player.getUUID());
             JsonObject empty = buildToolSuccess("preview_blocks");
             empty.add("page", com.p2s.preview.PreviewEncoder.page(
-                    com.p2s.preview.PreviewEncoder.build("", List.of()), 0));
+                    com.p2s.preview.PreviewEncoder.build("", P2SBackport.listOf()), 0));
             return empty;
         }
         int offset = args.has("offset") ? Math.max(0, args.get("offset").getAsInt()) : 0;
@@ -736,7 +808,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return buildToolErrorKey("export_workspace_manifest", "message.p2s.export.changed");
         }
         JsonObject files = new JsonObject();
-        for (var entry : project.workspaceFiles.entrySet()) {
+        for (java.util.Map.Entry<String, ProjectPersistence.WorkspaceFileRecord> entry : project.workspaceFiles.entrySet()) {
             JsonObject revision = new JsonObject();
             exportRevision(entry.getValue()).writeTo(revision);
             files.add(entry.getKey(), revision);
@@ -769,15 +841,15 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                 ? workspace.current : workspace.pendingPatch.nextScript;
         JsonObject payload = buildToolSuccess("workspace_text");
         payload.addProperty("path", workspace.path);
-        var revision = exportRevision(workspace);
+        WorkspaceExport.Revision revision = exportRevision(workspace);
         java.util.function.Supplier<String> serialize = () ->
                 WorkspaceTomlCodec.write(WorkspaceTomlCodec.fromWorkspace(workspace, effective));
         if (args.has("offset")) {
             if (!project.id.equals(getString(args, "project_id"))) {
                 return buildToolErrorKey("workspace_text", "message.p2s.export.changed");
             }
-            var version = new WorkspaceExport.Version(project.id, path, committed, revision);
-            var page = EXPORT_PAGES.read(player, version, args.get("offset").getAsInt(), serialize);
+            WorkspaceExport.Version version = new WorkspaceExport.Version(project.id, path, committed, revision);
+            WorkspaceExport.Page page = EXPORT_PAGES.read(player, version, args.get("offset").getAsInt(), serialize);
             payload.addProperty("workspace_toml", page.text());
             payload.addProperty("length", page.length());
         } else {
@@ -789,7 +861,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
 
     private static String stagedRevision(ProjectPersistence.WorkspaceFileRecord workspace) {
         if (workspace.pendingPatch != null && workspace.pendingPatch.revisionAfter != null
-                && !workspace.pendingPatch.revisionAfter.isBlank()) {
+                && !P2SBackport.isBlank(workspace.pendingPatch.revisionAfter)) {
             return workspace.pendingPatch.revisionAfter;
         }
         return workspace.revision == null ? "" : workspace.revision;
@@ -810,7 +882,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         ProjectPersistence.WorkspaceFileRecord workspace = findWorkspace(project, path);
         boolean creating = Boolean.TRUE.equals(getBoolean(args, "create"));
         if (creating) {
-            if (path.isBlank() || project.workspaceFiles.size() >= MAX_WORKSPACE_FILES) {
+            if (P2SBackport.isBlank(path) || project.workspaceFiles.size() >= MAX_WORKSPACE_FILES) {
                 return buildToolError("stage_workspace_file", "Missing workspace path or project file limit reached");
             }
             if (workspace != null) {
@@ -828,7 +900,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                 return missing;
             }
             String base = getString(args, "base_revision");
-            if (base.isBlank() || !base.equals(stagedRevision(workspace))) {
+            if (P2SBackport.isBlank(base) || !base.equals(stagedRevision(workspace))) {
                 JsonObject stale = buildToolError("stage_workspace_file",
                         "Missing or stale base_revision; read the staged version and redo the edit");
                 stale.addProperty("error_code", "stale_revision");
@@ -943,7 +1015,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
 
     private static JsonObject handleSearchBlockIds(JsonElement argsElem) {
         SearchBlockArgs args = parseSearchBlockArgs(argsElem);
-        if (args == null || args.query == null || args.query.isBlank()) {
+        if (args == null || args.query == null || P2SBackport.isBlank(args.query)) {
             return buildToolErrorKey("search_block_ids", "message.p2s.search.missing_query");
         }
         List<String> matches = StructureBuilder.searchBlockIds(args.query, args.limit);
@@ -956,7 +1028,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             matchArray.add(match);
         }
         payload.add("matches", matchArray);
-        if (closest != null && !closest.isBlank()) {
+        if (closest != null && !P2SBackport.isBlank(closest)) {
             payload.addProperty("closest", closest);
         }
         if (matches.isEmpty()) {
@@ -975,7 +1047,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         JsonObject args = parsePayloadObject(payload);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         String type = ProjectPersistence.normalizeWorkspaceType(getString(args, "type"));
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             displayMessage(player, "message.p2s.workspace.create_requires_path");
             return;
         }
@@ -1024,7 +1096,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         JsonObject args = parsePayloadObject(payload);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         String newPath = ProjectPersistence.normalizeWorkspacePath(getString(args, "new_path"));
-        if (path.isBlank() || newPath.isBlank()) {
+        if (P2SBackport.isBlank(path) || P2SBackport.isBlank(newPath)) {
             displayMessage(player, "message.p2s.workspace.rename_requires_paths");
             return;
         }
@@ -1058,7 +1130,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
         JsonObject args = parsePayloadObject(payload);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             displayMessage(player, "message.p2s.workspace.delete_requires_path");
             return;
         }
@@ -1092,7 +1164,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return;
         }
         String path = parsePath(payload);
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             return;
         }
         if (!project.workspaceFiles.containsKey(path)) {
@@ -1127,7 +1199,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return buildToolErrorKey("session_apply_patch", "message.p2s.patch.no_pending_patch");
         }
         String pendingRevision = workspace.pendingPatch.revisionAfter == null ? "" : workspace.pendingPatch.revisionAfter;
-        if (expectedRevision != null && !expectedRevision.isBlank() && !expectedRevision.equals(pendingRevision)) {
+        if (expectedRevision != null && !P2SBackport.isBlank(expectedRevision) && !expectedRevision.equals(pendingRevision)) {
             JsonObject stale = buildToolError("session_apply_patch", "Pending patch changed since it was reviewed");
             stale.addProperty("error_code", "stale_approval");
             stale.addProperty("pending_revision", pendingRevision);
@@ -1185,7 +1257,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         JsonObject args = parsePayloadObject(payload);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         String reason = getString(args, "reason");
-        if (reason.isBlank() && (payload != null && !payload.isBlank()) && !payload.trim().startsWith("{")) {
+        if (P2SBackport.isBlank(reason) && (payload != null && !P2SBackport.isBlank(payload)) && !payload.trim().startsWith("{")) {
             reason = payload.trim();
         }
         ProjectPersistence.WorkspaceFileRecord workspace = resolveWorkspace(project, session, path);
@@ -1212,7 +1284,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         saveProject(project);
         sendPatchPreview(player, null);
         sendSessionSync(player, session);
-        if (reason == null || reason.isBlank()) {
+        if (reason == null || P2SBackport.isBlank(reason)) {
             sendChatResponseLocalized(player, "message.p2s.patch.discarded", false, "cancelled");
         } else {
             sendChatResponseLocalized(player, "message.p2s.patch.discarded_with_reason", false, "cancelled", reason);
@@ -1302,7 +1374,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             displayMessage(player, "message.p2s.workspace.not_found");
             return;
         }
-        addCheckpoint(workspace, label.isBlank() ? "manual" : label, workspace.revision);
+        addCheckpoint(workspace, P2SBackport.isBlank(label) ? "manual" : label, workspace.revision);
         saveProject(project);
         sendSessionSync(player, session);
         displayMessage(player, "message.p2s.checkpoint.created");
@@ -1319,7 +1391,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         String checkpointId = getString(args, "checkpoint_id");
         String label = getString(args, "label");
-        if (label.isBlank()) {
+        if (P2SBackport.isBlank(label)) {
             displayMessage(player, "message.p2s.checkpoint.rename_requires_label");
             return;
         }
@@ -1365,7 +1437,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         StructurePatchEngine.applyBlockOps(P2SGameCompat.serverLevel(player), workspaceOrigin(project, workspace), diff.forwardOps);
         ProjectPersistence.CommitRecord commit = new ProjectPersistence.CommitRecord();
         commit.revisionBefore = workspace.revision;
-        commit.revisionAfter = checkpoint.revision == null || checkpoint.revision.isBlank() ? nextRevision() : checkpoint.revision;
+        commit.revisionAfter = checkpoint.revision == null || P2SBackport.isBlank(checkpoint.revision) ? nextRevision() : checkpoint.revision;
         commit.beforeScript = before;
         commit.afterScript = after;
         commit.summary = "rollback:" + (checkpoint.label == null ? checkpoint.id : checkpoint.label);
@@ -1385,7 +1457,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         if (workspace == null || workspace.checkpoints == null || workspace.checkpoints.isEmpty()) {
             return null;
         }
-        if (checkpointId == null || checkpointId.isBlank()) {
+        if (checkpointId == null || P2SBackport.isBlank(checkpointId)) {
             return workspace.checkpoints.get(workspace.checkpoints.size() - 1);
         }
         String target = checkpointId.trim();
@@ -1531,14 +1603,14 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
     }
 
     private static ProjectPersistence.ProjectRecord currentProject(ServerPlayer player, Session session) {
-        String projectId = session != null && session.projectId != null && !session.projectId.isBlank()
+        String projectId = session != null && session.projectId != null && !P2SBackport.isBlank(session.projectId)
                 ? session.projectId
                 : currentProjectIds.getOrDefault(player.getUUID(), "");
-        return projectId.isBlank() ? null : loadProject(projectId);
+        return P2SBackport.isBlank(projectId) ? null : loadProject(projectId);
     }
 
     private static ProjectPersistence.ProjectRecord loadProject(String projectId) {
-        if (projectId == null || projectId.isBlank()) {
+        if (projectId == null || P2SBackport.isBlank(projectId)) {
             return null;
         }
         ProjectPersistence.ProjectRecord cached = loadedProjects.get(projectId);
@@ -1553,7 +1625,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
     }
 
     private static void saveProject(ProjectPersistence.ProjectRecord project) {
-        if (project == null || project.id == null || project.id.isBlank()) {
+        if (project == null || project.id == null || P2SBackport.isBlank(project.id)) {
             return;
         }
         loadedProjects.put(project.id, project);
@@ -1577,10 +1649,10 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
 
     private static ProjectPersistence.WorkspaceFileRecord resolveWorkspace(ProjectPersistence.ProjectRecord project, Session session, String path) {
         String candidate = ProjectPersistence.normalizeWorkspacePath(path);
-        if (candidate.isBlank() && session != null) {
+        if (P2SBackport.isBlank(candidate) && session != null) {
             candidate = ProjectPersistence.normalizeWorkspacePath(session.selectedWorkspacePath);
         }
-        if (candidate.isBlank()) {
+        if (P2SBackport.isBlank(candidate)) {
             return null;
         }
         if (session != null) {
@@ -1591,7 +1663,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
 
     private static String chooseSelectedWorkspacePath(ProjectPersistence.ProjectRecord project, String preferred) {
         String normalized = ProjectPersistence.normalizeWorkspacePath(preferred);
-        if (project != null && project.workspaceFiles != null && !normalized.isBlank() && project.workspaceFiles.containsKey(normalized)) {
+        if (project != null && project.workspaceFiles != null && !P2SBackport.isBlank(normalized) && project.workspaceFiles.containsKey(normalized)) {
             return normalized;
         }
         return "";
@@ -1652,7 +1724,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
     }
 
     private static String safeSummary(String summary) {
-        return summary == null || summary.isBlank() ? "patch" : summary;
+        return summary == null || P2SBackport.isBlank(summary) ? "patch" : summary;
     }
 
     private static JsonObject normalizeArgsObject(JsonElement argsElem) {
@@ -1663,7 +1735,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             JsonElement parsed = argsElem;
             if (argsElem.isJsonPrimitive() && argsElem.getAsJsonPrimitive().isString()) {
                 String raw = argsElem.getAsString();
-                if (raw == null || raw.isBlank()) {
+                if (raw == null || P2SBackport.isBlank(raw)) {
                     return new JsonObject();
                 }
                 parsed = P2SJson.parse(raw);
@@ -1675,7 +1747,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
     }
 
     private static JsonObject parsePayloadObject(String payload) {
-        if (payload == null || payload.isBlank()) {
+        if (payload == null || P2SBackport.isBlank(payload)) {
             return new JsonObject();
         }
         try {
@@ -1686,7 +1758,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
     }
 
     private static String parsePath(String payload) {
-        if (payload == null || payload.isBlank()) {
+        if (payload == null || P2SBackport.isBlank(payload)) {
             return "";
         }
         try {
@@ -1754,7 +1826,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         try {
             JsonObject obj = normalizeArgsObject(argsElem);
             String patchToml = getString(obj, "patch_toml");
-            if (patchToml.isBlank()) {
+            if (P2SBackport.isBlank(patchToml)) {
                 return null;
             }
             PatchModels.StructurePatch patch = PatchTomlCodec.parse(patchToml);
@@ -1774,7 +1846,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             JsonElement parsed = argsElem;
             if (argsElem.isJsonPrimitive() && argsElem.getAsJsonPrimitive().isString()) {
                 String raw = argsElem.getAsString();
-                if (raw == null || raw.isBlank()) {
+                if (raw == null || P2SBackport.isBlank(raw)) {
                     return null;
                 }
                 parsed = P2SJson.parse(raw);
@@ -1860,20 +1932,20 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
 
         String summary = validation == null ? "Patch prepared" : validation.summary;
-        if (summary == null || summary.isBlank()) {
+        if (summary == null || P2SBackport.isBlank(summary)) {
             int opCount = patch == null || patch.operations == null ? 0 : patch.operations.size();
             summary = "Patch prepared with " + opCount + " operation" + (opCount == 1 ? "" : "s");
         }
-        if (revisionBefore != null && !revisionBefore.isBlank()) {
+        if (revisionBefore != null && !P2SBackport.isBlank(revisionBefore)) {
             summary = summary + " @ " + revisionBefore;
         }
         preview.summary = truncateText(summary, MAX_PREVIEW_SUMMARY_CHARS);
 
         StringBuilder detail = new StringBuilder();
-        if (patch != null && patch.intent != null && !patch.intent.isBlank()) {
+        if (patch != null && patch.intent != null && !P2SBackport.isBlank(patch.intent)) {
             detail.append("Intent: ").append(patch.intent.trim()).append('\n');
         }
-        if (patch != null && patch.messageToUser != null && !patch.messageToUser.isBlank()) {
+        if (patch != null && patch.messageToUser != null && !P2SBackport.isBlank(patch.messageToUser)) {
             detail.append("Message: ").append(patch.messageToUser.trim()).append('\n');
         }
         detail.append("Changed blocks: ").append(preview.changedBlocks).append('\n');
@@ -1882,7 +1954,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             detail.append("Warnings:").append('\n');
             int warningLines = 0;
             for (String warning : preview.warnings) {
-                if (warning == null || warning.isBlank()) {
+                if (warning == null || P2SBackport.isBlank(warning)) {
                     continue;
                 }
                 detail.append("- ").append(warning.trim()).append('\n');
@@ -1913,7 +1985,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             return "unknown";
         }
         String action = op.op == null ? "unknown" : op.op;
-        String part = op.part == null || op.part.isBlank() ? "" : (" part=" + op.part.trim());
+        String part = op.part == null || P2SBackport.isBlank(op.part) ? "" : (" part=" + op.part.trim());
         int count = 0;
         if (op.actionsAdd != null) count += op.actionsAdd.size();
         if (op.oldActions != null) count += op.oldActions.size();
@@ -1963,7 +2035,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         parts.sort(Comparator.comparingInt(part -> part == null ? Integer.MAX_VALUE : part.priority));
         int emitted = 0;
         for (StructureBuilder.StructurePart part : parts) {
-            if (part == null || part.name == null || part.name.isBlank()) {
+            if (part == null || part.name == null || P2SBackport.isBlank(part.name)) {
                 continue;
             }
             if (emitted > 0) {
@@ -1974,11 +2046,11 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             int actions = part.actions == null ? 0 : part.actions.size();
             sb.append(": ").append(actions).append(" action").append(actions == 1 ? "" : "s");
             if (part.actions != null && !part.actions.isEmpty()) {
-                Map<String, String> palette = script.palette == null ? Map.of() : script.palette;
+                Map<String, String> palette = script.palette == null ? P2SBackport.mapOf() : script.palette;
                 int previewActions = 0;
                 for (StructureBuilder.VbsAction action : part.actions) {
                     String actionSummary = formatActionSummary(action, palette);
-                    if (actionSummary == null || actionSummary.isBlank()) {
+                    if (actionSummary == null || P2SBackport.isBlank(actionSummary)) {
                         continue;
                     }
                     if (sb.length() < MAX_SUMMARY_CHARS) {
@@ -2007,24 +2079,31 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
         String type = action.type == null ? "action" : action.type.trim().toLowerCase();
         String block = formatBlock(action.block, palette);
-        return switch (type) {
-            case "box" -> {
-                String mode = action.mode == null || action.mode.isBlank() ? "solid" : action.mode.trim();
-                yield "box[" + mode + "] " + block + " " + formatRange(action.from, action.to);
-            }
-            case "plane" -> {
-                String axis = action.axis == null || action.axis.isBlank() ? "?" : action.axis.trim();
-                String mode = action.mode == null || action.mode.isBlank() ? "solid" : action.mode.trim();
-                yield "plane[" + axis + ":" + mode + "] " + block + " " + formatRange(action.from, action.to);
-            }
-            case "line" -> "line " + block + " " + formatRange(action.from, action.to);
-            case "points" -> "points " + block + " " + formatAt(action.at);
-            default -> type + " " + block;
-        };
+        switch (type) {
+            case "box":
+            {
+
+                String mode = action.mode == null || P2SBackport.isBlank(action.mode) ? "solid" : action.mode.trim();
+                return "box[" + mode + "] " + block + " " + formatRange(action.from, action.to);
+                        }
+            case "plane":
+            {
+
+                String axis = action.axis == null || P2SBackport.isBlank(action.axis) ? "?" : action.axis.trim();
+                String mode = action.mode == null || P2SBackport.isBlank(action.mode) ? "solid" : action.mode.trim();
+                return "plane[" + axis + ":" + mode + "] " + block + " " + formatRange(action.from, action.to);
+                        }
+            case "line":
+                return "line " + block + " " + formatRange(action.from, action.to);
+            case "points":
+                return "points " + block + " " + formatAt(action.at);
+            default:
+                return type + " " + block;
+        }
     }
 
     private static String formatBlock(String block, Map<String, String> palette) {
-        if (block == null || block.isBlank()) {
+        if (block == null || P2SBackport.isBlank(block)) {
             return "?";
         }
         String value = block.trim();
@@ -2069,13 +2148,23 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                     continue;
                 }
                 String type = action.type.trim().toLowerCase();
-                total += switch (type) {
-                    case "box" -> countBox(action);
-                    case "plane" -> countPlane(action);
-                    case "line" -> countLine(action);
-                    case "points" -> countPoints(action);
-                    default -> 0;
-                };
+                switch (type) {
+                    case "box":
+                        total += countBox(action);
+                        break;
+                    case "plane":
+                        total += countPlane(action);
+                        break;
+                    case "line":
+                        total += countLine(action);
+                        break;
+                    case "points":
+                        total += countPoints(action);
+                        break;
+                    default:
+                        total += 0;
+                        break;
+                }
             }
         }
         return total;
@@ -2090,22 +2179,28 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         int dz = Math.abs(action.to.get(2) - action.from.get(2)) + 1;
         int volume = dx * dy * dz;
         String mode = action.mode == null ? "solid" : action.mode.trim().toLowerCase();
-        return switch (mode) {
-            case "shell" -> {
+        switch (mode) {
+            case "shell":
+            {
+
                 if (dx <= 2 || dy <= 2 || dz <= 2) {
-                    yield volume;
+                    return volume;
                 }
-                yield volume - Math.max(0, dx - 2) * Math.max(0, dy - 2) * Math.max(0, dz - 2);
-            }
-            case "walls" -> {
+                return volume - Math.max(0, dx - 2) * Math.max(0, dy - 2) * Math.max(0, dz - 2);
+                        }
+            case "walls":
+            {
+
                 if (dx <= 2 || dz <= 2) {
-                    yield volume;
+                    return volume;
                 }
-                yield (2 * dx + 2 * dz - 4) * dy;
-            }
-            case "solid" -> volume;
-            default -> volume;
-        };
+                return (2 * dx + 2 * dz - 4) * dy;
+                        }
+            case "solid":
+                return volume;
+            default:
+                return volume;
+        }
     }
 
     private static int countPlane(StructureBuilder.VbsAction action) {
@@ -2117,21 +2212,34 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         int dz = Math.abs(action.to.get(2) - action.from.get(2)) + 1;
         String mode = action.mode == null ? "solid" : action.mode.trim().toLowerCase();
         String axis = action.axis == null ? "" : action.axis.trim().toLowerCase();
-        int area = switch (axis) {
-            case "x" -> dy * dz;
-            case "y" -> dx * dz;
-            case "z" -> dx * dy;
-            default -> dx * dy * dz;
-        };
+        int area;
+        switch (axis) {
+            case "x":
+                area = dy * dz;
+                break;
+            case "y":
+                area = dx * dz;
+                break;
+            case "z":
+                area = dx * dy;
+                break;
+            default:
+                area = dx * dy * dz;
+                break;
+        }
         if (!"outline".equals(mode)) {
             return area;
         }
-        return switch (axis) {
-            case "x" -> dy <= 2 || dz <= 2 ? area : 2 * dy + 2 * dz - 4;
-            case "y" -> dx <= 2 || dz <= 2 ? area : 2 * dx + 2 * dz - 4;
-            case "z" -> dx <= 2 || dy <= 2 ? area : 2 * dx + 2 * dy - 4;
-            default -> area;
-        };
+        switch (axis) {
+            case "x":
+                return dy <= 2 || dz <= 2 ? area : 2 * dy + 2 * dz - 4;
+            case "y":
+                return dx <= 2 || dz <= 2 ? area : 2 * dx + 2 * dz - 4;
+            case "z":
+                return dx <= 2 || dy <= 2 ? area : 2 * dx + 2 * dy - 4;
+            default:
+                return area;
+        }
     }
 
     private static int countLine(StructureBuilder.VbsAction action) {
@@ -2163,7 +2271,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                 continue;
             }
             String name = part.name.trim();
-            if (name.isBlank()) {
+            if (P2SBackport.isBlank(name)) {
                 continue;
             }
             names.add(trimForSummary(name, maxPartNameLength));
@@ -2405,12 +2513,52 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
     }
 
-    private record PatchRuntimeSettings(
-            int maxPatchOps,
-            int maxBlocksPerCommit,
-            boolean confirmRequired,
-            int riskAutoApplyThreshold
-    ) {
+    private static final class PatchRuntimeSettings {
+        private final int maxPatchOps;
+        private final int maxBlocksPerCommit;
+        private final boolean confirmRequired;
+        private final int riskAutoApplyThreshold;
+
+        private PatchRuntimeSettings(int maxPatchOps, int maxBlocksPerCommit, boolean confirmRequired, int riskAutoApplyThreshold) {
+            this.maxPatchOps = maxPatchOps;
+            this.maxBlocksPerCommit = maxBlocksPerCommit;
+            this.confirmRequired = confirmRequired;
+            this.riskAutoApplyThreshold = riskAutoApplyThreshold;
+        }
+
+        public int maxPatchOps() {
+            return maxPatchOps;
+        }
+
+        public int maxBlocksPerCommit() {
+            return maxBlocksPerCommit;
+        }
+
+        public boolean confirmRequired() {
+            return confirmRequired;
+        }
+
+        public int riskAutoApplyThreshold() {
+            return riskAutoApplyThreshold;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PatchRuntimeSettings)) return false;
+            PatchRuntimeSettings other = (PatchRuntimeSettings) o;
+            return this.maxPatchOps == other.maxPatchOps && this.maxBlocksPerCommit == other.maxBlocksPerCommit && this.confirmRequired == other.confirmRequired && this.riskAutoApplyThreshold == other.riskAutoApplyThreshold;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(maxPatchOps, maxBlocksPerCommit, confirmRequired, riskAutoApplyThreshold);
+        }
+
+        @Override
+        public String toString() {
+            return "PatchRuntimeSettings[maxPatchOps=" + this.maxPatchOps + ", maxBlocksPerCommit=" + this.maxBlocksPerCommit + ", confirmRequired=" + this.confirmRequired + ", riskAutoApplyThreshold=" + this.riskAutoApplyThreshold + "]";
+        }
     }
 
     public static class Session {

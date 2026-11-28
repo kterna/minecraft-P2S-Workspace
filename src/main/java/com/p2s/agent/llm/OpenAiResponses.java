@@ -45,7 +45,7 @@ public final class OpenAiResponses extends HttpTransport {
     }
 
     static String endpoint(String url) {
-        if (url == null || url.isBlank()) {
+        if (url == null || com.p2s.P2SBackport.isBlank(url)) {
             return DEFAULT_URL;
         }
         return TransportSupport.endpoint(url, "responses", false);
@@ -56,7 +56,7 @@ public final class OpenAiResponses extends HttpTransport {
     public static JsonObject buildRequestBody(Context context, LlmRequestConfig cfg) {
         JsonObject body = new JsonObject();
         body.addProperty("model", cfg.model());
-        if (!context.systemPrompt().isBlank()) {
+        if (!com.p2s.P2SBackport.isBlank(context.systemPrompt())) {
             body.addProperty("instructions", context.systemPrompt());
         }
         body.add("input", convertInput(context.messages(), cfg));
@@ -97,7 +97,7 @@ public final class OpenAiResponses extends HttpTransport {
                 JsonObject tool = new JsonObject();
                 tool.addProperty("type", "function");
                 tool.addProperty("name", spec.name());
-                if (!spec.description().isBlank()) {
+                if (!com.p2s.P2SBackport.isBlank(spec.description())) {
                     tool.addProperty("description", spec.description());
                 }
                 tool.add("parameters", spec.parameters());
@@ -114,18 +114,21 @@ public final class OpenAiResponses extends HttpTransport {
     static JsonArray convertInput(List<AgentMessage> messages, LlmRequestConfig cfg) {
         JsonArray input = new JsonArray();
         for (AgentMessage message : messages) {
-            if (message instanceof AgentMessage.User user) {
+            if (message instanceof AgentMessage.User) {
+                AgentMessage.User user = (AgentMessage.User) message;
                 JsonObject item = new JsonObject();
                 item.addProperty("role", "user");
                 item.addProperty("content", user.content());
                 input.add(item);
-            } else if (message instanceof AgentMessage.ToolResult result) {
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
                 JsonObject item = new JsonObject();
                 item.addProperty("type", "function_call_output");
                 item.addProperty("call_id", TransportSupport.safeToolId(result.toolCallId()));
                 item.addProperty("output", GSON.toJson(result.content()));
                 input.add(item);
-            } else if (message instanceof AgentMessage.Assistant assistant) {
+            } else if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 assistantItems(assistant, cfg).forEach(input::add);
             }
         }
@@ -144,27 +147,30 @@ public final class OpenAiResponses extends HttpTransport {
             boolean withIds = true;
             for (JsonElement element : saved) {
                 JsonObject item = element.getAsJsonObject();
-                if ("reasoning".equals(Json.string(item, "type")) && Json.string(item, "encrypted_content").isBlank()) {
+                if ("reasoning".equals(Json.string(item, "type")) && com.p2s.P2SBackport.isBlank(Json.string(item, "encrypted_content"))) {
                     withIds = false;
                 }
             }
             for (JsonElement element : saved) {
                 JsonObject item = element.getAsJsonObject();
                 switch (Json.string(item, "type")) {
-                    case "reasoning" -> {
+                    case "reasoning":
+                        {
                         if (withIds) {
                             items.add(item.deepCopy());
                         }
                     }
-                    case "message" -> {
+                        break;
+                    case "message":
+                        {
                         String text = Json.string(item, "text");
-                        if (text.isBlank()) {
+                        if (com.p2s.P2SBackport.isBlank(text)) {
                             continue;
                         }
                         JsonObject out = new JsonObject();
                         out.addProperty("type", "message");
                         out.addProperty("role", "assistant");
-                        if (withIds && !Json.string(item, "id").isBlank()) {
+                        if (withIds && !com.p2s.P2SBackport.isBlank(Json.string(item, "id"))) {
                             out.addProperty("id", Json.string(item, "id"));
                         }
                         out.addProperty("status", "completed");
@@ -175,23 +181,28 @@ public final class OpenAiResponses extends HttpTransport {
                         part.add("annotations", new JsonArray());
                         content.add(part);
                         out.add("content", content);
-                        if (!Json.string(item, "phase").isBlank()) {
+                        if (!com.p2s.P2SBackport.isBlank(Json.string(item, "phase"))) {
                             out.addProperty("phase", Json.string(item, "phase"));
                         }
                         items.add(out);
                     }
-                    case "function_call" -> {
+                        break;
+                    case "function_call":
+                        {
                         AgentMessage.ToolCall call = calls.get(Json.string(item, "call_id"));
                         if (call != null && emitted.add(call.id())) {
                             String id = Json.string(item, "id");
                             items.add(functionCall(call, withIds && id.startsWith("fc") ? id : null));
                         }
                     }
-                    default -> {
+                        break;
+                    default:
+                        {
                     }
+                        break;
                 }
             }
-        } else if (!assistant.text().isBlank()) {
+        } else if (!com.p2s.P2SBackport.isBlank(assistant.text())) {
             JsonObject item = new JsonObject();
             item.addProperty("role", "assistant");
             item.addProperty("content", assistant.text());
@@ -245,21 +256,28 @@ public final class OpenAiResponses extends HttpTransport {
             }
             int outputIndex = (int) Json.number(json, "output_index");
             switch (Json.string(json, "type")) {
-                case "response.output_text.delta", "response.refusal.delta" -> {
+                case "response.output_text.delta":
+                case "response.refusal.delta":
+                    {
                     String delta = Json.string(json, "delta");
                     text.append(delta);
                     if (!delta.isEmpty()) {
                         sink.accept(new AssistantMessageEvent.TextDelta(delta));
                     }
                 }
-                case "response.reasoning_summary_text.delta", "response.reasoning_text.delta" -> {
+                    break;
+                case "response.reasoning_summary_text.delta":
+                case "response.reasoning_text.delta":
+                    {
                     String delta = Json.string(json, "delta");
                     thinking.append(delta);
                     if (!delta.isEmpty()) {
                         sink.accept(new AssistantMessageEvent.ThinkingDelta(delta));
                     }
                 }
-                case "response.output_item.added" -> {
+                    break;
+                case "response.output_item.added":
+                    {
                     JsonObject item = Json.object(json, "item");
                     if (item != null && "function_call".equals(Json.string(item, "type"))) {
                         int position = toolIndexes.size();
@@ -268,59 +286,70 @@ public final class OpenAiResponses extends HttpTransport {
                                 Json.string(item, "name")));
                     }
                 }
-                case "response.function_call_arguments.delta" -> {
+                    break;
+                case "response.function_call_arguments.delta":
+                    {
                     Integer position = toolIndexes.get(outputIndex);
                     String delta = Json.string(json, "delta");
                     if (position != null && !delta.isEmpty()) {
                         sink.accept(new AssistantMessageEvent.ToolCallDelta(position, delta));
                     }
                 }
-                case "response.output_item.done" -> {
+                    break;
+                case "response.output_item.done":
+                    {
                     JsonObject item = Json.object(json, "item");
                     if (item != null) {
                         doneItems.put(outputIndex, item);
                     }
                 }
-                case "response.completed", "response.incomplete" -> {
+                    break;
+                case "response.completed":
+                case "response.incomplete":
+                    {
                     terminal[0] = Json.object(json, "response");
                     if (terminal[0] == null) {
                         terminal[0] = new JsonObject();
                     }
                     return false;
                 }
-                case "response.failed" -> {
+                case "response.failed":
+                    {
                     JsonObject err = Json.object(Json.object(json, "response"), "error");
                     error[0] = "Provider error: " + (err == null ? "response failed"
                             : Json.string(err, "code") + ": " + Json.string(err, "message"));
                     return false;
                 }
-                case "error" -> {
+                case "error":
+                    {
                     JsonObject err = Json.object(json, "error");
                     JsonObject source = err == null ? json : err;
                     error[0] = "Provider error: " + Json.string(source, "code") + ": " + Json.string(source, "message");
                     return false;
                 }
-                default -> {
+                default:
+                    {
                 }
+                    break;
             }
             return true;
         });
         long now = System.currentTimeMillis();
         if (signal.isAborted()) {
-            return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.ABORTED,
+            return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ABORTED,
                     "Operation aborted", now);
         }
-        if (!error[0].isBlank()) {
-            return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.ERROR, error[0], now);
+        if (!com.p2s.P2SBackport.isBlank(error[0])) {
+            return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR, error[0], now);
         }
         if (terminal[0] == null) {
-            if (!toolIndexes.isEmpty() || text.isEmpty()) {
-                return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.ERROR,
+            if (!toolIndexes.isEmpty() || text.length() == 0) {
+                return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         "The stream ended before the response completed"
                                 + (toolIndexes.isEmpty() ? "" : "; its tool calls were not executed"), now);
             }
             P2SMod.LOGGER.warn("Responses stream ended without a terminal event; keeping text-only response");
-            return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.STOP, "", now,
+            return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.STOP, "", now,
                     TransportSupport.origin(cfg, new JsonObject()), null);
         }
         JsonObject response = terminal[0];
@@ -362,28 +391,31 @@ public final class OpenAiResponses extends HttpTransport {
             }
             JsonObject item = element.getAsJsonObject();
             switch (Json.string(item, "type")) {
-                case "reasoning" -> {
+                case "reasoning":
+                    {
                     StringBuilder summary = new StringBuilder();
                     for (String key : new String[]{"summary", "content"}) {
                         for (JsonElement part : Json.array(item, key)) {
                             if (part.isJsonObject()) {
-                                if (!summary.isEmpty()) {
+                                if (summary.length() > 0) {
                                     summary.append("\n\n");
                                 }
                                 summary.append(Json.string(part.getAsJsonObject(), "text"));
                             }
                         }
-                        if (!summary.isEmpty()) {
+                        if (summary.length() > 0) {
                             break;
                         }
                     }
-                    if (!thinking.isEmpty() && !summary.isEmpty()) {
+                    if (thinking.length() > 0 && summary.length() > 0) {
                         thinking.append("\n\n");
                     }
                     thinking.append(summary);
                     replayItems.add(item.deepCopy());
                 }
-                case "message" -> {
+                    break;
+                case "message":
+                    {
                     StringBuilder messageText = new StringBuilder();
                     for (JsonElement part : Json.array(item, "content")) {
                         if (part.isJsonObject()) {
@@ -397,12 +429,14 @@ public final class OpenAiResponses extends HttpTransport {
                     saved.addProperty("type", "message");
                     saved.addProperty("id", Json.string(item, "id"));
                     saved.addProperty("text", messageText.toString());
-                    if (!Json.string(item, "phase").isBlank()) {
+                    if (!com.p2s.P2SBackport.isBlank(Json.string(item, "phase"))) {
                         saved.addProperty("phase", Json.string(item, "phase"));
                     }
                     replayItems.add(saved);
                 }
-                case "function_call" -> {
+                    break;
+                case "function_call":
+                    {
                     AgentMessage.ToolCall call = ToolCallAssembler.decodeText(Json.string(item, "call_id"),
                             Json.string(item, "name"), Json.string(item, "arguments"));
                     if (truncated) {
@@ -416,29 +450,32 @@ public final class OpenAiResponses extends HttpTransport {
                     saved.addProperty("call_id", Json.string(item, "call_id"));
                     replayItems.add(saved);
                 }
-                default -> {
+                    break;
+                default:
+                    {
                 }
+                    break;
             }
         }
-        if (!thinking.isEmpty()) {
+        if (thinking.length() > 0) {
             sink.accept(new AssistantMessageEvent.ThinkingDelta(thinking.toString()));
         }
-        if (!text.isEmpty()) {
+        if (text.length() > 0) {
             sink.accept(new AssistantMessageEvent.TextDelta(text.toString()));
         }
         long now = System.currentTimeMillis();
         if ("failed".equals(status) || "cancelled".equals(status)) {
             JsonObject err = Json.object(response, "error");
-            return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.ERROR,
+            return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                     "Provider error: " + (err == null ? status : Json.string(err, "message")), now);
         }
         if ("incomplete".equals(status) && !truncated) {
-            return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.ERROR,
-                    "Response incomplete" + (incomplete.isBlank() ? "" : ": " + incomplete), now);
+            return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
+                    "Response incomplete" + (com.p2s.P2SBackport.isBlank(incomplete) ? "" : ": " + incomplete), now);
         }
-        if (calls.isEmpty() && text.toString().isBlank() && thinking.toString().isBlank()) {
+        if (calls.isEmpty() && com.p2s.P2SBackport.isBlank(text.toString()) && com.p2s.P2SBackport.isBlank(thinking.toString())) {
             return AgentMessage.Assistant.failure(StopReason.ERROR, "Model returned an empty response"
-                    + (status.isBlank() ? "" : " (status=" + status + ")"));
+                    + (com.p2s.P2SBackport.isBlank(status) ? "" : " (status=" + status + ")"));
         }
         StopReason reason = truncated ? StopReason.LENGTH : calls.isEmpty() ? StopReason.STOP : StopReason.TOOL_USE;
         JsonObject data = new JsonObject();

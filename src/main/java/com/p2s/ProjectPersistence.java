@@ -45,7 +45,7 @@ public final class ProjectPersistence {
             if (!Files.exists(INDEX_PATH)) {
                 return entries;
             }
-            JsonElement root = P2SJson.parse(Files.readString(INDEX_PATH));
+            JsonElement root = P2SJson.parse(P2SBackport.readString(INDEX_PATH));
             if (!root.isJsonArray()) {
                 return entries;
             }
@@ -55,7 +55,7 @@ public final class ProjectPersistence {
                 }
                 JsonObject obj = element.getAsJsonObject();
                 String id = getString(obj, "id");
-                if (id.isBlank()) {
+                if (P2SBackport.isBlank(id)) {
                     continue;
                 }
                 entries.add(new ProjectIndexEntry(
@@ -83,7 +83,7 @@ public final class ProjectPersistence {
     public static synchronized ProjectRecord loadProject(String id) {
         warnIfLegacyDataExists();
         ensureDirectories();
-        if (id == null || id.isBlank()) {
+        if (id == null || P2SBackport.isBlank(id)) {
             return null;
         }
         try {
@@ -91,7 +91,7 @@ public final class ProjectPersistence {
             if (!Files.exists(file)) {
                 return null;
             }
-            ProjectRecord project = GSON.fromJson(Files.readString(file), ProjectRecord.class);
+            ProjectRecord project = GSON.fromJson(P2SBackport.readString(file), ProjectRecord.class);
             normalizeProject(project);
             loadWorkspaceFiles(project);
             return project;
@@ -124,14 +124,14 @@ public final class ProjectPersistence {
     public static synchronized void saveProject(ProjectRecord project) {
         warnIfLegacyDataExists();
         ensureDirectories();
-        if (project == null || project.id == null || project.id.isBlank()) {
+        if (project == null || project.id == null || P2SBackport.isBlank(project.id)) {
             return;
         }
         normalizeProject(project);
         project.updatedAt = System.currentTimeMillis();
         try {
             saveWorkspaceFiles(project);
-            Files.writeString(PROJECTS_DIR.resolve(project.id + ".json"), GSON.toJson(project));
+            P2SBackport.writeString(PROJECTS_DIR.resolve(project.id + ".json"), GSON.toJson(project));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving project {}: {}", project.id, e.getMessage());
         }
@@ -141,7 +141,7 @@ public final class ProjectPersistence {
     public static synchronized boolean deleteProject(String id) {
         warnIfLegacyDataExists();
         ensureDirectories();
-        if (id == null || id.isBlank()) {
+        if (id == null || P2SBackport.isBlank(id)) {
             return false;
         }
         try {
@@ -162,7 +162,7 @@ public final class ProjectPersistence {
             if (!Files.exists(LEGACY_SESSIONS_DIR) || !Files.isDirectory(LEGACY_SESSIONS_DIR)) {
                 return false;
             }
-            try (var entries = Files.list(LEGACY_SESSIONS_DIR)) {
+            try (java.util.stream.Stream<java.nio.file.Path> entries = Files.list(LEGACY_SESSIONS_DIR)) {
                 return entries.findAny().isPresent();
             }
         } catch (Exception ignored) {
@@ -192,7 +192,7 @@ public final class ProjectPersistence {
     }
 
     private static void loadWorkspaceFiles(ProjectRecord project) {
-        if (project == null || project.id == null || project.id.isBlank() || project.workspaceFiles == null) {
+        if (project == null || project.id == null || P2SBackport.isBlank(project.id) || project.workspaceFiles == null) {
             return;
         }
         for (WorkspaceFileRecord workspace : project.workspaceFiles.values()) {
@@ -205,7 +205,7 @@ public final class ProjectPersistence {
                 continue;
             }
             try {
-                WorkspaceTomlCodec.WorkspaceTomlDocument document = WorkspaceTomlCodec.parse(Files.readString(path));
+                WorkspaceTomlCodec.WorkspaceTomlDocument document = WorkspaceTomlCodec.parse(P2SBackport.readString(path));
                 workspace.current = WorkspaceTomlCodec.toScript(document);
                 WorkspaceTomlCodec.applyToWorkspace(document, workspace);
             } catch (Exception e) {
@@ -216,7 +216,7 @@ public final class ProjectPersistence {
     }
 
     private static void saveWorkspaceFiles(ProjectRecord project) {
-        if (project == null || project.id == null || project.id.isBlank()) {
+        if (project == null || project.id == null || P2SBackport.isBlank(project.id)) {
             return;
         }
         Path root = workspaceRoot(project.id);
@@ -227,7 +227,7 @@ public final class ProjectPersistence {
                 return;
             }
             for (WorkspaceFileRecord workspace : project.workspaceFiles.values()) {
-                if (workspace == null || workspace.path == null || workspace.path.isBlank()) {
+                if (workspace == null || workspace.path == null || P2SBackport.isBlank(workspace.path)) {
                     continue;
                 }
                 if (workspace.current == null) {
@@ -237,7 +237,7 @@ public final class ProjectPersistence {
                 if (file.getParent() != null) {
                     Files.createDirectories(file.getParent());
                 }
-                Files.writeString(file, WorkspaceTomlCodec.write(WorkspaceTomlCodec.fromWorkspace(workspace, workspace.current)));
+                P2SBackport.writeString(file, WorkspaceTomlCodec.write(WorkspaceTomlCodec.fromWorkspace(workspace, workspace.current)));
             }
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving workspace TOML files for {}: {}", project.id, e.getMessage());
@@ -262,7 +262,7 @@ public final class ProjectPersistence {
         if (root == null || !Files.exists(root)) {
             return;
         }
-        try (var stream = Files.walk(root)) {
+        try (java.util.stream.Stream<java.nio.file.Path> stream = Files.walk(root)) {
             stream.sorted(Comparator.reverseOrder()).forEach(path -> {
                 try {
                     Files.deleteIfExists(path);
@@ -271,8 +271,8 @@ public final class ProjectPersistence {
                 }
             });
         } catch (RuntimeException e) {
-            if (e.getCause() instanceof IOException ioException) {
-                throw ioException;
+            if (e.getCause() instanceof IOException) {
+                throw (IOException) e.getCause();
             }
             throw e;
         }
@@ -290,7 +290,7 @@ public final class ProjectPersistence {
                     .filter(path -> path.toString().endsWith(".json"))
                     .map(path -> {
                         try {
-                            ProjectRecord project = GSON.fromJson(Files.readString(path), ProjectRecord.class);
+                            ProjectRecord project = GSON.fromJson(P2SBackport.readString(path), ProjectRecord.class);
                             normalizeProject(project);
                             return project == null ? null : new ProjectIndexEntry(
                                     project.id,
@@ -360,7 +360,7 @@ public final class ProjectPersistence {
                     arr.add(obj);
                 });
         try {
-            Files.writeString(INDEX_PATH, GSON.toJson(arr));
+            P2SBackport.writeString(INDEX_PATH, GSON.toJson(arr));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing project index: {}", e.getMessage());
         }
@@ -392,7 +392,7 @@ public final class ProjectPersistence {
                 continue;
             }
             normalizeWorkspace(workspace);
-            if (workspace.path == null || workspace.path.isBlank()) {
+            if (workspace.path == null || P2SBackport.isBlank(workspace.path)) {
                 continue;
             }
             normalized.put(workspace.path, workspace);
@@ -402,10 +402,10 @@ public final class ProjectPersistence {
 
     private static void normalizeWorkspace(WorkspaceFileRecord workspace) {
         workspace.path = normalizeWorkspacePath(workspace.path);
-        workspace.name = workspace.name == null || workspace.name.isBlank() ? leafName(workspace.path) : workspace.name.trim();
+        workspace.name = workspace.name == null || P2SBackport.isBlank(workspace.name) ? leafName(workspace.path) : workspace.name.trim();
         workspace.type = normalizeWorkspaceType(workspace.type);
         workspace.areaTag = workspace.areaTag == null ? "" : workspace.areaTag.trim();
-        workspace.revision = workspace.revision == null || workspace.revision.isBlank() ? "rev-0" : workspace.revision.trim();
+        workspace.revision = workspace.revision == null || P2SBackport.isBlank(workspace.revision) ? "rev-0" : workspace.revision.trim();
         if (workspace.undoStack == null) {
             workspace.undoStack = new ArrayList<>();
         }
@@ -434,7 +434,7 @@ public final class ProjectPersistence {
             if (workspace.pendingPatch.revisionBefore == null) {
                 workspace.pendingPatch.revisionBefore = workspace.revision;
             }
-            if (workspace.pendingPatch.revisionAfter == null || workspace.pendingPatch.revisionAfter.isBlank()) {
+            if (workspace.pendingPatch.revisionAfter == null || P2SBackport.isBlank(workspace.pendingPatch.revisionAfter)) {
                 workspace.pendingPatch.revisionAfter = workspace.revision;
             }
         }
@@ -461,12 +461,12 @@ public final class ProjectPersistence {
 
     private static String normalizeProjectName(String name) {
         String value = name == null ? "" : name.trim();
-        return value.isBlank() ? "Current Project" : value;
+        return P2SBackport.isBlank(value) ? "Current Project" : value;
     }
 
     private static String uniqueProjectId(String name) {
         String base = slugify(name);
-        if (base.isBlank()) {
+        if (P2SBackport.isBlank(base)) {
             base = "project";
         }
         String id = base;
@@ -520,20 +520,100 @@ public final class ProjectPersistence {
         }
     }
 
-    public record ProjectIndexEntry(
-            String id,
-            String name,
-            String description,
-            long createdAt,
-            long updatedAt,
-            int workspaceCount,
-            int originX,
-            int originY,
-            int originZ,
-            int sizeX,
-            int sizeY,
-            int sizeZ
-    ) {
+    public static final class ProjectIndexEntry {
+        private final String id;
+        private final String name;
+        private final String description;
+        private final long createdAt;
+        private final long updatedAt;
+        private final int workspaceCount;
+        private final int originX;
+        private final int originY;
+        private final int originZ;
+        private final int sizeX;
+        private final int sizeY;
+        private final int sizeZ;
+
+        public ProjectIndexEntry(String id, String name, String description, long createdAt, long updatedAt, int workspaceCount, int originX, int originY, int originZ, int sizeX, int sizeY, int sizeZ) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.createdAt = createdAt;
+            this.updatedAt = updatedAt;
+            this.workspaceCount = workspaceCount;
+            this.originX = originX;
+            this.originY = originY;
+            this.originZ = originZ;
+            this.sizeX = sizeX;
+            this.sizeY = sizeY;
+            this.sizeZ = sizeZ;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public long createdAt() {
+            return createdAt;
+        }
+
+        public long updatedAt() {
+            return updatedAt;
+        }
+
+        public int workspaceCount() {
+            return workspaceCount;
+        }
+
+        public int originX() {
+            return originX;
+        }
+
+        public int originY() {
+            return originY;
+        }
+
+        public int originZ() {
+            return originZ;
+        }
+
+        public int sizeX() {
+            return sizeX;
+        }
+
+        public int sizeY() {
+            return sizeY;
+        }
+
+        public int sizeZ() {
+            return sizeZ;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ProjectIndexEntry)) return false;
+            ProjectIndexEntry other = (ProjectIndexEntry) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.description, other.description) && this.createdAt == other.createdAt && this.updatedAt == other.updatedAt && this.workspaceCount == other.workspaceCount && this.originX == other.originX && this.originY == other.originY && this.originZ == other.originZ && this.sizeX == other.sizeX && this.sizeY == other.sizeY && this.sizeZ == other.sizeZ;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, name, description, createdAt, updatedAt, workspaceCount, originX, originY, originZ, sizeX, sizeY, sizeZ);
+        }
+
+        @Override
+        public String toString() {
+            return "ProjectIndexEntry[id=" + this.id + ", name=" + this.name + ", description=" + this.description + ", createdAt=" + this.createdAt + ", updatedAt=" + this.updatedAt + ", workspaceCount=" + this.workspaceCount + ", originX=" + this.originX + ", originY=" + this.originY + ", originZ=" + this.originZ + ", sizeX=" + this.sizeX + ", sizeY=" + this.sizeY + ", sizeZ=" + this.sizeZ + "]";
+        }
     }
 
     public static final class ProjectRecord {

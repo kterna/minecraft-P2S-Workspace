@@ -14,14 +14,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AgentTest {
     private static Agent agent(ScriptedStream stream, List<AgentTool> tools) {
-        return new Agent(AgentLoopConfig.builder(stream).build(), "system", tools, List.of());
+        return new Agent(AgentLoopConfig.builder(stream).build(), "system", tools, com.p2s.P2SBackport.listOf());
     }
 
     @Test
     void promptAppendsTheWholeTurnToTheTranscript() {
-        var stream = new ScriptedStream().then(calls(call("a", "read"))).then(text("finished"));
-        var agent = agent(stream, List.of(tool("read", SEQUENTIAL, (id, s) -> AgentToolResult.of(ok()))));
-        var outcome = agent.prompt(List.of(AgentMessage.User.of("build a tower")));
+        ScriptedStream stream = new ScriptedStream().then(calls(call("a", "read"))).then(text("finished"));
+        Agent agent = agent(stream, com.p2s.P2SBackport.listOf(tool("read", SEQUENTIAL, (id, s) -> AgentToolResult.of(ok()))));
+        AgentLoop.Outcome outcome = agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("build a tower")));
 
         assertEquals(AgentEvent.EndReason.COMPLETED, outcome.reason());
         List<AgentMessage> transcript = agent.messages();
@@ -36,7 +36,7 @@ class AgentTest {
     @Test
     void secondPromptWhileRunningIsRejectedAndAbortEndsTheRun() throws Exception {
         CountDownLatch inRequest = new CountDownLatch(1);
-        var stream = new ScriptedStream().then(call -> {
+        ScriptedStream stream = new ScriptedStream().then(call -> {
             inRequest.countDown();
             CountDownLatch aborted = new CountDownLatch(1);
             call.signal().onAbort(aborted::countDown);
@@ -47,34 +47,34 @@ class AgentTest {
             }
             return AgentMessage.Assistant.failure(AgentMessage.StopReason.ABORTED, "Operation aborted");
         });
-        var agent = agent(stream, List.of());
-        var running = CompletableFuture.supplyAsync(() -> agent.prompt(List.of(AgentMessage.User.of("go"))));
+        Agent agent = agent(stream, com.p2s.P2SBackport.listOf());
+        java.util.concurrent.CompletableFuture<AgentLoop.Outcome> running = CompletableFuture.supplyAsync(() -> agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("go"))));
         assertTrue(inRequest.await(5, TimeUnit.SECONDS));
 
         assertTrue(agent.isRunning());
-        assertThrows(IllegalStateException.class, () -> agent.prompt(List.of(AgentMessage.User.of("again"))));
+        assertThrows(IllegalStateException.class, () -> agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("again"))));
         assertTrue(agent.abort("Stopped by user"));
-        var outcome = running.get(5, TimeUnit.SECONDS);
+        AgentLoop.Outcome outcome = running.get(5, TimeUnit.SECONDS);
 
         assertEquals(AgentEvent.EndReason.ABORTED, outcome.reason());
         assertFalse(agent.isRunning());
         assertFalse(agent.abort("again"), "No active run to abort");
-        var last = (AgentMessage.Assistant) agent.messages().get(agent.messages().size() - 1);
+        AgentMessage.Assistant last = (AgentMessage.Assistant) agent.messages().get(agent.messages().size() - 1);
         assertEquals(AgentMessage.StopReason.ABORTED, last.stopReason());
     }
 
     @Test
     void messagesSteeredDuringARunReachTheNextRequest() {
         List<Agent> holder = new ArrayList<>();
-        var stream = new ScriptedStream()
+        ScriptedStream stream = new ScriptedStream()
                 .then(call -> {
                     holder.get(0).steer(AgentMessage.User.of("make it taller"));
                     return calls(ScriptedStream.call("a", "read"));
                 })
                 .then(text("ok"));
-        var agent = agent(stream, List.of(tool("read", SEQUENTIAL, (id, s) -> AgentToolResult.of(ok()))));
+        Agent agent = agent(stream, com.p2s.P2SBackport.listOf(tool("read", SEQUENTIAL, (id, s) -> AgentToolResult.of(ok()))));
         holder.add(agent);
-        agent.prompt(List.of(AgentMessage.User.of("build")));
+        agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("build")));
 
         List<AgentMessage> second = stream.requests.get(1).messages();
         assertEquals("make it taller", ((AgentMessage.User) second.get(second.size() - 1)).content());
@@ -83,9 +83,9 @@ class AgentTest {
 
     @Test
     void continueFromAnAssistantMessageUsesQueuedFollowUps() {
-        var stream = new ScriptedStream().then(text("first")).then(text("second"));
-        var agent = agent(stream, List.of());
-        agent.prompt(List.of(AgentMessage.User.of("one")));
+        ScriptedStream stream = new ScriptedStream().then(text("first")).then(text("second"));
+        Agent agent = agent(stream, com.p2s.P2SBackport.listOf());
+        agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("one")));
         assertThrows(IllegalStateException.class, agent::continueRun);
 
         agent.followUp(AgentMessage.User.of("two"));
@@ -97,16 +97,16 @@ class AgentTest {
 
     @Test
     void throwingListenerFailsTheRunButStillDeliversAgentEnd() {
-        var stream = new ScriptedStream().then(text("hello"));
-        var agent = agent(stream, List.of());
+        ScriptedStream stream = new ScriptedStream().then(text("hello"));
+        Agent agent = agent(stream, com.p2s.P2SBackport.listOf());
         List<AgentEvent> seen = new ArrayList<>();
         agent.subscribe(seen::add);
         agent.subscribe(event -> {
-            if (event instanceof AgentEvent.MessageEnd end && end.message() instanceof AgentMessage.Assistant) {
+            if (event instanceof AgentEvent.MessageEnd && ((AgentEvent.MessageEnd) event).message() instanceof AgentMessage.Assistant) {
                 throw new IllegalStateException("UI bug");
             }
         });
-        var outcome = agent.prompt(List.of(AgentMessage.User.of("go")));
+        AgentLoop.Outcome outcome = agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("go")));
 
         assertEquals(AgentEvent.EndReason.ERROR, outcome.reason());
         assertInstanceOf(AgentEvent.AgentEnd.class, seen.get(seen.size() - 1));
@@ -116,16 +116,16 @@ class AgentTest {
 
     @Test
     void prepareNextTurnReplacementBecomesTheTranscript() {
-        var stream = new ScriptedStream().then(calls(call("a", "read"))).then(text("after compaction"));
-        var config = AgentLoopConfig.builder(stream)
-                .prepareNextTurn(turn -> turn.turnIndex() == 0 ? List.of(AgentMessage.User.of("[summary]")) : null)
+        ScriptedStream stream = new ScriptedStream().then(calls(call("a", "read"))).then(text("after compaction"));
+        AgentLoopConfig config = AgentLoopConfig.builder(stream)
+                .prepareNextTurn(turn -> turn.turnIndex() == 0 ? com.p2s.P2SBackport.listOf(AgentMessage.User.of("[summary]")) : null)
                 .build();
-        var agent = new Agent(config, "system",
-                List.of(tool("read", SEQUENTIAL, (id, s) -> AgentToolResult.of(ok()))), List.of());
-        agent.prompt(List.of(AgentMessage.User.of("go")));
+        Agent agent = new Agent(config, "system",
+                com.p2s.P2SBackport.listOf(tool("read", SEQUENTIAL, (id, s) -> AgentToolResult.of(ok()))), com.p2s.P2SBackport.listOf());
+        agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("go")));
 
-        assertEquals(List.of("[summary]"), stream.requests.get(1).messages().stream()
-                .map(m -> ((AgentMessage.User) m).content()).toList());
+        assertEquals(com.p2s.P2SBackport.listOf("[summary]"), com.p2s.P2SBackport.toList(stream.requests.get(1).messages().stream()
+                .map(m -> ((AgentMessage.User) m).content())));
         List<AgentMessage> transcript = agent.messages();
         assertEquals(2, transcript.size());
         assertEquals("[summary]", ((AgentMessage.User) transcript.get(0)).content());

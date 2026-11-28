@@ -12,7 +12,58 @@ public final class LineDiff {
     public enum Kind { SAME, ADD, REMOVE, FOLD }
 
     /** {@code oldLine}/{@code newLine} are 1-based, 0 when the side has no line. */
-    public record Row(Kind kind, int oldLine, int newLine, String text, int folded) {
+    public static final class Row {
+        private final Kind kind;
+        private final int oldLine;
+        private final int newLine;
+        private final String text;
+        private final int folded;
+
+        public Row(Kind kind, int oldLine, int newLine, String text, int folded) {
+            this.kind = kind;
+            this.oldLine = oldLine;
+            this.newLine = newLine;
+            this.text = text;
+            this.folded = folded;
+        }
+
+        public Kind kind() {
+            return kind;
+        }
+
+        public int oldLine() {
+            return oldLine;
+        }
+
+        public int newLine() {
+            return newLine;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        public int folded() {
+            return folded;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Row)) return false;
+            Row other = (Row) o;
+            return java.util.Objects.equals(this.kind, other.kind) && this.oldLine == other.oldLine && this.newLine == other.newLine && java.util.Objects.equals(this.text, other.text) && this.folded == other.folded;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(kind, oldLine, newLine, text, folded);
+        }
+
+        @Override
+        public String toString() {
+            return "Row[kind=" + this.kind + ", oldLine=" + this.oldLine + ", newLine=" + this.newLine + ", text=" + this.text + ", folded=" + this.folded + "]";
+        }
     }
 
     /** Above this many line pairs the LCS table gets too big; fall back to whole-file replace. */

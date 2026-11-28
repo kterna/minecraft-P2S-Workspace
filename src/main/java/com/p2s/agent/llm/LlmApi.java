@@ -30,7 +30,7 @@ public enum LlmApi {
 
     /** Unknown or blank ids fall back to Chat Completions, the protocol of older configs. */
     public static LlmApi parse(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || com.p2s.P2SBackport.isBlank(raw)) {
             return OPENAI_COMPLETIONS;
         }
         String value = raw.trim().toLowerCase(Locale.ROOT);
@@ -39,16 +39,32 @@ public enum LlmApi {
                 return api;
             }
         }
-        return switch (value) {
-            case "openai", "chat", "chat-completions", "openai-chat" -> OPENAI_COMPLETIONS;
-            case "responses" -> OPENAI_RESPONSES;
-            case "anthropic", "claude", "messages" -> ANTHROPIC_MESSAGES;
-            case "gemini", "google" -> GOOGLE_GENERATIVE_AI;
-            case "vertex" -> GOOGLE_VERTEX;
-            case "bedrock", "bedrock-converse-stream" -> BEDROCK_CONVERSE;
-            case "mistral-conversations", "mistral-chat" -> MISTRAL;
-            default -> OPENAI_COMPLETIONS;
-        };
+        switch (value) {
+            case "openai":
+            case "chat":
+            case "chat-completions":
+            case "openai-chat":
+                return OPENAI_COMPLETIONS;
+            case "responses":
+                return OPENAI_RESPONSES;
+            case "anthropic":
+            case "claude":
+            case "messages":
+                return ANTHROPIC_MESSAGES;
+            case "gemini":
+            case "google":
+                return GOOGLE_GENERATIVE_AI;
+            case "vertex":
+                return GOOGLE_VERTEX;
+            case "bedrock":
+            case "bedrock-converse-stream":
+                return BEDROCK_CONVERSE;
+            case "mistral-conversations":
+            case "mistral-chat":
+                return MISTRAL;
+            default:
+                return OPENAI_COMPLETIONS;
+        }
     }
 
     public static boolean isKnown(String raw) {

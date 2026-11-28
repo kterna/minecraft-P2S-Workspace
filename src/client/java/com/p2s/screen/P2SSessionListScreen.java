@@ -48,13 +48,13 @@ public class P2SSessionListScreen extends P2SScreenBase {
         super.init();
         projectId = ClientSessionState.getProjectId();
         projectName = ClientSessionState.getProjectName();
-        sessions = projectId == null || projectId.isBlank()
+        sessions = projectId == null || com.p2s.P2SBackport.isBlank(projectId)
                 ? new ArrayList<>()
                 : SessionPersistence.listSessions(projectId);
-        statusText = projectId == null || projectId.isBlank() ? P2SI18n.tr("screen.p2s.sessions.status.open_project_first") : P2SI18n.empty();
-        statusColor = projectId == null || projectId.isBlank() ? "warning" : "muted";
+        statusText = projectId == null || com.p2s.P2SBackport.isBlank(projectId) ? P2SI18n.tr("screen.p2s.sessions.status.open_project_first") : P2SI18n.empty();
+        statusColor = projectId == null || com.p2s.P2SBackport.isBlank(projectId) ? "warning" : "muted";
 
-        clearWidgets();
+        p2sClearWidgets();
         rowButtons.clear();
         loadButtons.clear();
         deleteButtons.clear();
@@ -73,30 +73,30 @@ public class P2SSessionListScreen extends P2SScreenBase {
                     .build();
             rowBtn.active = false;
             rowButtons.add(rowBtn);
-            addRenderableWidget(rowBtn);
+            p2sAddRenderableWidget(rowBtn);
 
             Button loadBtn = P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.open"), btn -> loadSession(row))
                     .bounds(left + listWidth + 4, rowY, BUTTON_WIDTH, ROW_HEIGHT)
                     .build();
             loadButtons.add(loadBtn);
-            addRenderableWidget(loadBtn);
+            p2sAddRenderableWidget(loadBtn);
 
             Button deleteBtn = P2SFlatButton.themed(P2SI18n.tr("screen.p2s.workspace.delete_short"), btn -> deleteSession(row))
                     .bounds(left + listWidth + 4 + BUTTON_WIDTH + 4, rowY, BUTTON_WIDTH, ROW_HEIGHT)
                     .build();
             deleteButtons.add(deleteBtn);
-            addRenderableWidget(deleteBtn);
+            p2sAddRenderableWidget(deleteBtn);
         }
 
         int bottomY = top + VISIBLE_ROWS * (ROW_HEIGHT + 2) + 4;
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> {
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> {
             if (scroll > 0) {
                 scroll--;
                 refreshRows();
             }
         }).bounds(left, bottomY, 50, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> {
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> {
             int maxScroll = Math.max(0, sessions.size() - VISIBLE_ROWS);
             if (scroll < maxScroll) {
                 scroll++;
@@ -104,17 +104,17 @@ public class P2SSessionListScreen extends P2SScreenBase {
             }
         }).bounds(left + 56, bottomY, 60, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.sessions.new_session"), btn -> {
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.sessions.new_session"), btn -> {
             ClientAgentManager.newSession();
             onClose();
         }).bounds(left + 124, bottomY, 90, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.close"), btn -> {
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.close"), btn -> {
             ClientAgentManager.closeCurrentSession();
             onClose();
         }).bounds(left + 220, bottomY, 60, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(left + panelWidth - 60, bottomY, 60, 20).build());
 
         refreshRows();
@@ -172,7 +172,7 @@ public class P2SSessionListScreen extends P2SScreenBase {
         SessionPersistence.SessionIndexEntry entry = sessions.get(idx);
         boolean ok = SessionPersistence.deleteSession(entry.id());
         if (ok) {
-            sessions = projectId == null || projectId.isBlank()
+            sessions = projectId == null || com.p2s.P2SBackport.isBlank(projectId)
                     ? new ArrayList<>()
                     : SessionPersistence.listSessions(projectId);
             statusText = P2SI18n.tr("screen.p2s.sessions.status.deleted");
@@ -206,10 +206,10 @@ public class P2SSessionListScreen extends P2SScreenBase {
 
         int panelWidth = Math.min(640, this.width - 40);
         int left = (this.width - panelWidth) / 2;
-        String headerProject = projectName == null || projectName.isBlank() ? P2SI18n.tr("screen.p2s.sessions.no_project").getString() : projectName;
+        String headerProject = projectName == null || com.p2s.P2SBackport.isBlank(projectName) ? P2SI18n.tr("screen.p2s.sessions.no_project").getString() : projectName;
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.sessions.header", headerProject, sessions.size()), left, 24, color("text"), true);
 
-        if (statusText != null && !statusText.getString().isBlank()) {
+        if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left, this.height - 20, color(statusColor), false);
         }
     }

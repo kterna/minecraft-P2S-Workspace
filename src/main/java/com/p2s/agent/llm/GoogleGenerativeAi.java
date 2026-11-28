@@ -29,7 +29,7 @@ public final class GoogleGenerativeAi extends HttpTransport {
     @Override
     protected HttpCall prepare(Context context, LlmRequestConfig cfg) {
         boolean vertex = cfg.api() == LlmApi.GOOGLE_VERTEX;
-        String url = cfg.apiUrl().isBlank() && !vertex
+        String url = com.p2s.P2SBackport.isBlank(cfg.apiUrl()) && !vertex
                 ? "https://generativelanguage.googleapis.com/v1beta" : cfg.apiUrl();
         HttpUrl base = HttpUrl.get(url);
         String method = cfg.streaming() ? ":streamGenerateContent" : ":generateContent";
@@ -43,27 +43,29 @@ public final class GoogleGenerativeAi extends HttpTransport {
         endpoint.encodedPath(target.encodedPath() + method).removeAllQueryParameters("alt");
         if (cfg.streaming()) endpoint.addQueryParameter("alt", "sse");
         Map<String, String> headers = vertex && !"apiKey".equalsIgnoreCase(cfg.option("auth"))
-                ? Map.of("Authorization", "Bearer " + cfg.apiKey()) : Map.of("x-goog-api-key", cfg.apiKey());
+                ? com.p2s.P2SBackport.mapOf("Authorization", "Bearer " + cfg.apiKey()) : com.p2s.P2SBackport.mapOf("x-goog-api-key", cfg.apiKey());
         return new HttpCall(endpoint.build().toString(), headers, request(context, cfg), cfg.streaming());
     }
 
     private JsonObject request(Context context, LlmRequestConfig cfg) {
         JsonObject body = new JsonObject();
-        if (!context.systemPrompt().isBlank()) {
-            body.add("systemInstruction", content("", List.of(textPart(context.systemPrompt()))));
+        if (!com.p2s.P2SBackport.isBlank(context.systemPrompt())) {
+            body.add("systemInstruction", content("", com.p2s.P2SBackport.listOf(textPart(context.systemPrompt()))));
         }
         JsonArray contents = new JsonArray();
         Map<String, String> ids = new HashMap<>();
         boolean needsId = cfg.model().toLowerCase(Locale.ROOT)
                 .matches("^(claude-|gpt-oss-|gemini(?:-live)?-(?:[3-9]|[1-9][0-9]+)(?:[.-]|$)).*");
         for (AgentMessage message : context.messages()) {
-            if (message instanceof AgentMessage.User user) {
-                add(contents, "user", List.of(textPart(user.content())));
-            } else if (message instanceof AgentMessage.Assistant assistant) {
+            if (message instanceof AgentMessage.User) {
+                AgentMessage.User user = (AgentMessage.User) message;
+                add(contents, "user", com.p2s.P2SBackport.listOf(textPart(user.content())));
+            } else if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 JsonObject replay = TransportSupport.replay(assistant, cfg);
                 JsonArray parts = Json.array(replay, "parts");
                 if (parts.size() == 0) {
-                    if (!assistant.text().isBlank()) parts.add(textPart(assistant.text()));
+                    if (!com.p2s.P2SBackport.isBlank(assistant.text())) parts.add(textPart(assistant.text()));
                     for (AgentMessage.ToolCall call : assistant.toolCalls()) {
                         JsonObject function = new JsonObject();
                         function.addProperty("name", call.name());
@@ -84,12 +86,13 @@ public final class GoogleGenerativeAi extends HttpTransport {
                     if (!wireId.isEmpty()) ids.put(sourceId, wireId);
                 }
                 add(contents, "model", parts);
-            } else if (message instanceof AgentMessage.ToolResult result) {
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
                 JsonObject response = new JsonObject();
                 response.addProperty("name", result.toolName());
                 if (ids.containsKey(result.toolCallId())) response.addProperty("id", ids.get(result.toolCallId()));
                 response.add("response", wrap(result.isError() ? "error" : "output", result.content()));
-                add(contents, "user", List.of(wrap("functionResponse", response)));
+                add(contents, "user", com.p2s.P2SBackport.listOf(wrap("functionResponse", response)));
             }
         }
         body.add("contents", contents);
@@ -117,12 +120,22 @@ public final class GoogleGenerativeAi extends HttpTransport {
             String mode = cfg.compatString("thinkingMode");
             boolean levels = mode == null ? model.matches(".*gemini-([3-9]|[1-9][0-9]+).*") : mode.equals("level");
             if (levels && thinking != null) {
-                String level = switch (thinking) {
-                    case OFF, MINIMAL -> model.contains("pro") ? "LOW" : "MINIMAL";
-                    case LOW -> "LOW";
-                    case MEDIUM -> model.contains("gemini-3-pro") ? "HIGH" : "MEDIUM";
-                    default -> "HIGH";
-                };
+                String level;
+                switch (thinking) {
+                    case OFF:
+                    case MINIMAL:
+                        level = model.contains("pro") ? "LOW" : "MINIMAL";
+                        break;
+                    case LOW:
+                        level = "LOW";
+                        break;
+                    case MEDIUM:
+                        level = model.contains("gemini-3-pro") ? "HIGH" : "MEDIUM";
+                        break;
+                    default:
+                        level = "HIGH";
+                        break;
+                }
                 options.addProperty("thinkingLevel", level);
             } else {
                 options.addProperty("thinkingBudget", thinking == ThinkingLevel.OFF ? 0
@@ -228,10 +241,10 @@ public final class GoogleGenerativeAi extends HttpTransport {
                     JsonObject fn = Json.object(part, "functionCall");
                     if (fn == null) continue;
                     String id = Json.string(fn, "id");
-                    if (id.isBlank()) id = "call_" + UUID.randomUUID().toString().replace("-", "");
+                    if (com.p2s.P2SBackport.isBlank(id)) id = "call_" + UUID.randomUUID().toString().replace("-", "");
                     String name = Json.string(fn, "name");
                     JsonObject args = Json.object(fn, "args");
-                    if (name.isBlank() || (args == null && fn.has("args")) || fn.has("partialArgs") || Json.bool(fn, "willContinue")) {
+                    if (com.p2s.P2SBackport.isBlank(name) || (args == null && fn.has("args")) || fn.has("partialArgs") || Json.bool(fn, "willContinue")) {
                         error = "Incomplete Gemini function call";
                         return;
                     }
@@ -249,7 +262,7 @@ public final class GoogleGenerativeAi extends HttpTransport {
                 error = reason.isEmpty() ? "Gemini response ended without a finishReason" : "Gemini stopped: " + reason;
             }
             if (error.isEmpty() && reason.equals("MAX_TOKENS") && !reply.calls.isEmpty()) error = "Gemini truncated a tool turn";
-            if (error.isEmpty() && reply.calls.isEmpty() && reply.text.isEmpty()) error = "Gemini returned no answer or tool call";
+            if (error.isEmpty() && reply.calls.isEmpty() && reply.text.length() == 0) error = "Gemini returned no answer or tool call";
             if (!error.isEmpty()) return AgentMessage.Assistant.failure(AgentMessage.StopReason.ERROR, error);
             AgentMessage.StopReason stop = reason.equals("MAX_TOKENS") ? AgentMessage.StopReason.LENGTH
                     : reply.calls.isEmpty() ? AgentMessage.StopReason.STOP : AgentMessage.StopReason.TOOL_USE;

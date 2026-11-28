@@ -10,8 +10,7 @@ class LineDiffTest {
     @Test
     void changedLinesAreMarkedWithTheirLineNumbers() {
         List<LineDiff.Row> rows = LineDiff.diff("a\nb\nc", "a\nB\nc\nd", 3);
-        assertEquals(List.of(LineDiff.Kind.SAME, LineDiff.Kind.ADD, LineDiff.Kind.REMOVE, LineDiff.Kind.SAME,
-                LineDiff.Kind.ADD), rows.stream().map(LineDiff.Row::kind).toList());
+        assertEquals(com.p2s.P2SBackport.listOf(LineDiff.Kind.SAME, LineDiff.Kind.ADD, LineDiff.Kind.REMOVE, LineDiff.Kind.SAME, LineDiff.Kind.ADD), com.p2s.P2SBackport.toList(rows.stream().map(LineDiff.Row::kind)));
         assertEquals("B", rows.get(1).text());
         assertEquals(2, rows.get(1).newLine());
         assertEquals(2, rows.get(2).oldLine());

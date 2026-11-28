@@ -59,7 +59,7 @@ public final class AnthropicMessages extends HttpTransport {
     }
 
     static String endpoint(String url) {
-        if (url == null || url.isBlank()) {
+        if (url == null || com.p2s.P2SBackport.isBlank(url)) {
             return DEFAULT_URL;
         }
         return TransportSupport.endpoint(url, "messages", true);
@@ -114,13 +114,22 @@ public final class AnthropicMessages extends HttpTransport {
                 || (v[2] == 'o' && (v[0] > 4 || (v[0] == 4 && v[1] >= 7))));
         Boolean override = cfg.compatBool("supportsXhigh");
 
-        return switch (level) {
-            case OFF, MINIMAL, LOW -> "low";
-            case MEDIUM -> "medium";
-            case HIGH -> "high";
-            case XHIGH -> (override == null ? nativeXhigh : override) ? "xhigh" : "high";
-            case MAX -> "max";
-        };
+        switch (level) {
+            case OFF:
+            case MINIMAL:
+            case LOW:
+                return "low";
+            case MEDIUM:
+                return "medium";
+            case HIGH:
+                return "high";
+            case XHIGH:
+                return (override == null ? nativeXhigh : override) ? "xhigh" : "high";
+            case MAX:
+                return "max";
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     // ------------------------------------------------------------------ request
@@ -145,7 +154,7 @@ public final class AnthropicMessages extends HttpTransport {
             }
         }
         body.addProperty("max_tokens", maxTokens);
-        if (!context.systemPrompt().isBlank()) {
+        if (!com.p2s.P2SBackport.isBlank(context.systemPrompt())) {
             if (cache) {
                 JsonArray system = new JsonArray();
                 JsonObject block = textBlock(context.systemPrompt());
@@ -170,7 +179,7 @@ public final class AnthropicMessages extends HttpTransport {
             for (TransportSupport.ToolSpec spec : TransportSupport.toolSpecs(context.tools())) {
                 JsonObject tool = new JsonObject();
                 tool.addProperty("name", spec.name());
-                if (!spec.description().isBlank()) {
+                if (!com.p2s.P2SBackport.isBlank(spec.description())) {
                     tool.addProperty("description", spec.description());
                 }
                 tool.add("input_schema", spec.parameters());
@@ -217,11 +226,13 @@ public final class AnthropicMessages extends HttpTransport {
     static JsonArray convertMessages(List<AgentMessage> messages, LlmRequestConfig cfg) {
         JsonArray out = new JsonArray();
         for (AgentMessage message : messages) {
-            if (message instanceof AgentMessage.User user) {
-                if (!user.content().isBlank()) {
+            if (message instanceof AgentMessage.User) {
+                AgentMessage.User user = (AgentMessage.User) message;
+                if (!com.p2s.P2SBackport.isBlank(user.content())) {
                     append(out, "user", textBlock(user.content()));
                 }
-            } else if (message instanceof AgentMessage.ToolResult result) {
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
                 JsonObject block = new JsonObject();
                 block.addProperty("type", "tool_result");
                 block.addProperty("tool_use_id", TransportSupport.safeToolId(result.toolCallId()));
@@ -230,7 +241,8 @@ public final class AnthropicMessages extends HttpTransport {
                     block.addProperty("is_error", true);
                 }
                 append(out, "user", block);
-            } else if (message instanceof AgentMessage.Assistant assistant) {
+            } else if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 JsonArray blocks = assistantBlocks(assistant, cfg);
                 for (JsonElement block : blocks) {
                     append(out, "assistant", block.getAsJsonObject());
@@ -253,30 +265,40 @@ public final class AnthropicMessages extends HttpTransport {
                 }
                 JsonObject block = element.getAsJsonObject();
                 switch (Json.string(block, "type")) {
-                    case "thinking" -> {
+                    case "thinking":
+                        {
                         // An unsigned thinking block cannot be verified and is rejected; drop it.
-                        if (!Json.string(block, "signature").isBlank()) {
+                        if (!com.p2s.P2SBackport.isBlank(Json.string(block, "signature"))) {
                             blocks.add(block.deepCopy());
                         }
                     }
-                    case "redacted_thinking" -> blocks.add(block.deepCopy());
-                    case "text" -> {
-                        if (!Json.string(block, "text").isBlank()) {
+                        break;
+                    case "redacted_thinking":
+                        blocks.add(block.deepCopy());
+                        break;
+                    case "text":
+                        {
+                        if (!com.p2s.P2SBackport.isBlank(Json.string(block, "text"))) {
                             blocks.add(textBlock(Json.string(block, "text")));
                         }
                     }
-                    case "tool_use" -> {
+                        break;
+                    case "tool_use":
+                        {
                         AgentMessage.ToolCall call = calls.get(Json.string(block, "id"));
                         if (call != null && emitted.add(call.id())) {
                             blocks.add(toolUse(call));
                         }
                     }
-                    default -> {
+                        break;
+                    default:
+                        {
                         // Unknown block kinds are not echoed.
                     }
+                        break;
                 }
             }
-        } else if (!assistant.text().isBlank()) {
+        } else if (!com.p2s.P2SBackport.isBlank(assistant.text())) {
             blocks.add(textBlock(assistant.text()));
         }
         for (AgentMessage.ToolCall call : assistant.toolCalls()) {
@@ -343,7 +365,7 @@ public final class AnthropicMessages extends HttpTransport {
             return state.accept(json);
         });
         if (signal.isAborted()) {
-            return new AgentMessage.Assistant(state.text(), state.thinking(), List.of(), StopReason.ABORTED,
+            return new AgentMessage.Assistant(state.text(), state.thinking(), com.p2s.P2SBackport.listOf(), StopReason.ABORTED,
                     "Operation aborted", System.currentTimeMillis());
         }
         return state.finish(cfg);
@@ -417,8 +439,11 @@ public final class AnthropicMessages extends HttpTransport {
         /** Returns false to stop reading. */
         boolean accept(JsonObject event) {
             switch (Json.string(event, "type")) {
-                case "message_start" -> readUsage(Json.object(Json.object(event, "message"), "usage"));
-                case "content_block_start" -> {
+                case "message_start":
+                    readUsage(Json.object(Json.object(event, "message"), "usage"));
+                    break;
+                case "content_block_start":
+                    {
                     int index = (int) Json.number(event, "index");
                     JsonObject start = Json.object(event, "content_block");
                     if (start == null) {
@@ -428,13 +453,20 @@ public final class AnthropicMessages extends HttpTransport {
                     block.type = Json.string(start, "type");
                     blocks.put(index, block);
                     switch (block.type) {
-                        case "text" -> appendText(block, Json.string(start, "text"));
-                        case "thinking" -> {
+                        case "text":
+                            appendText(block, Json.string(start, "text"));
+                            break;
+                        case "thinking":
+                            {
                             appendThinking(block, Json.string(start, "thinking"));
                             block.signature.append(Json.string(start, "signature"));
                         }
-                        case "redacted_thinking" -> block.data = Json.string(start, "data");
-                        case "tool_use" -> {
+                            break;
+                        case "redacted_thinking":
+                            block.data = Json.string(start, "data");
+                            break;
+                        case "tool_use":
+                            {
                             block.id = Json.string(start, "id");
                             block.name = Json.string(start, "name");
                             JsonObject input = Json.object(start, "input");
@@ -445,12 +477,17 @@ public final class AnthropicMessages extends HttpTransport {
                             toolIndexes.put(index, position);
                             sink.accept(new AssistantMessageEvent.ToolCallStart(position, block.id, block.name));
                         }
-                        default -> {
+                            break;
+                        default:
+                            {
                             // server_tool_use and other kinds are ignored.
                         }
+                            break;
                     }
                 }
-                case "content_block_delta" -> {
+                    break;
+                case "content_block_delta":
+                    {
                     int index = (int) Json.number(event, "index");
                     Block block = blocks.get(index);
                     JsonObject delta = Json.object(event, "delta");
@@ -458,40 +495,57 @@ public final class AnthropicMessages extends HttpTransport {
                         return true;
                     }
                     switch (Json.string(delta, "type")) {
-                        case "text_delta" -> appendText(block, Json.string(delta, "text"));
-                        case "thinking_delta" -> appendThinking(block, Json.string(delta, "thinking"));
-                        case "signature_delta" -> block.signature.append(Json.string(delta, "signature"));
-                        case "input_json_delta" -> {
+                        case "text_delta":
+                            appendText(block, Json.string(delta, "text"));
+                            break;
+                        case "thinking_delta":
+                            appendThinking(block, Json.string(delta, "thinking"));
+                            break;
+                        case "signature_delta":
+                            block.signature.append(Json.string(delta, "signature"));
+                            break;
+                        case "input_json_delta":
+                            {
                             String part = Json.string(delta, "partial_json");
                             block.json.append(part);
                             if (!part.isEmpty() && toolIndexes.containsKey(index)) {
                                 sink.accept(new AssistantMessageEvent.ToolCallDelta(toolIndexes.get(index), part));
                             }
                         }
-                        default -> {
+                            break;
+                        default:
+                            {
                         }
+                            break;
                     }
                 }
-                case "message_delta" -> {
+                    break;
+                case "message_delta":
+                    {
                     String reason = Json.string(Json.object(event, "delta"), "stop_reason");
-                    if (!reason.isBlank()) {
+                    if (!com.p2s.P2SBackport.isBlank(reason)) {
                         stopReason = reason;
                     }
                     readUsage(Json.object(event, "usage"));
                 }
-                case "message_stop" -> {
+                    break;
+                case "message_stop":
+                    {
                     completed = true;
                     return false;
                 }
-                case "error" -> {
+                case "error":
+                    {
                     JsonObject err = Json.object(event, "error");
                     error = "Provider error: " + (err == null ? event.toString()
                             : Json.string(err, "type") + ": " + Json.string(err, "message"));
                     return false;
                 }
-                default -> {
+                default:
+                    {
                     // ping and unknown events.
                 }
+                    break;
             }
             return true;
         }
@@ -537,7 +591,7 @@ public final class AnthropicMessages extends HttpTransport {
         String thinking() {
             StringBuilder out = new StringBuilder();
             blocks.values().stream().filter(b -> "thinking".equals(b.type)).forEach(b -> {
-                if (!out.isEmpty() && !b.text.isEmpty()) {
+                if (out.length() > 0 && b.text.length() > 0) {
                     out.append("\n\n");
                 }
                 out.append(b.text);
@@ -549,24 +603,24 @@ public final class AnthropicMessages extends HttpTransport {
             long now = System.currentTimeMillis();
             String text = text();
             String thinking = thinking();
-            if (!error.isBlank()) {
-                return new AgentMessage.Assistant(text, thinking, List.of(), StopReason.ERROR, error, now);
+            if (!com.p2s.P2SBackport.isBlank(error)) {
+                return new AgentMessage.Assistant(text, thinking, com.p2s.P2SBackport.listOf(), StopReason.ERROR, error, now);
             }
             boolean hasTools = blocks.values().stream().anyMatch(b -> "tool_use".equals(b.type));
-            boolean done = completed || !stopReason.isBlank();
+            boolean done = completed || !com.p2s.P2SBackport.isBlank(stopReason);
             if (!done && hasTools) {
-                return new AgentMessage.Assistant(text, thinking, List.of(), StopReason.ERROR,
+                return new AgentMessage.Assistant(text, thinking, com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         "The stream ended before the response completed; its tool calls were not executed", now);
             }
             if (!done && text.isEmpty()) {
-                return new AgentMessage.Assistant("", thinking, List.of(), StopReason.ERROR,
+                return new AgentMessage.Assistant("", thinking, com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         "The stream ended without a response", now);
             }
             if (!done) {
                 P2SMod.LOGGER.warn("Anthropic stream ended without stop_reason; keeping text-only response");
             }
             if ("refusal".equals(stopReason)) {
-                return new AgentMessage.Assistant(text, thinking, List.of(), StopReason.ERROR,
+                return new AgentMessage.Assistant(text, thinking, com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         "The model refused to complete the request", now);
             }
             boolean truncated = "max_tokens".equals(stopReason) || "model_context_window_exceeded".equals(stopReason);
@@ -576,14 +630,21 @@ public final class AnthropicMessages extends HttpTransport {
                 JsonObject saved = new JsonObject();
                 saved.addProperty("type", block.type);
                 switch (block.type) {
-                    case "text" -> saved.addProperty("text", block.text.toString());
-                    case "thinking" -> {
+                    case "text":
+                        saved.addProperty("text", block.text.toString());
+                        break;
+                    case "thinking":
+                        {
                         saved.addProperty("thinking", block.text.toString());
                         saved.addProperty("signature", block.signature.toString());
                     }
-                    case "redacted_thinking" -> saved.addProperty("data", block.data);
-                    case "tool_use" -> {
-                        AgentMessage.ToolCall call = block.json.isEmpty() && block.input != null
+                        break;
+                    case "redacted_thinking":
+                        saved.addProperty("data", block.data);
+                        break;
+                    case "tool_use":
+                        {
+                        AgentMessage.ToolCall call = block.json.length() == 0 && block.input != null
                                 ? AgentMessage.ToolCall.valid(block.id, block.name, block.input.toString(), block.input)
                                 : ToolCallAssembler.decodeText(block.id, block.name, block.json.toString());
                         if (truncated) {
@@ -594,15 +655,17 @@ public final class AnthropicMessages extends HttpTransport {
                         saved.addProperty("id", block.id);
                         saved.addProperty("name", block.name);
                     }
-                    default -> {
+                        break;
+                    default:
+                        {
                         continue;
                     }
                 }
                 replay.add(saved);
             }
-            if (calls.isEmpty() && text.isBlank() && thinking.isBlank() && replay.size() == 0) {
+            if (calls.isEmpty() && com.p2s.P2SBackport.isBlank(text) && com.p2s.P2SBackport.isBlank(thinking) && replay.size() == 0) {
                 return AgentMessage.Assistant.failure(StopReason.ERROR, "Model returned an empty response"
-                        + (stopReason.isBlank() ? "" : " (stop_reason=" + stopReason + ")"));
+                        + (com.p2s.P2SBackport.isBlank(stopReason) ? "" : " (stop_reason=" + stopReason + ")"));
             }
             StopReason reason = truncated ? StopReason.LENGTH : calls.isEmpty() ? StopReason.STOP : StopReason.TOOL_USE;
             JsonObject data = new JsonObject();

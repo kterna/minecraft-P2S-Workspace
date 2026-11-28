@@ -42,7 +42,7 @@ final class ClientDiagnostics {
         }
         if (!EXPORTING.compareAndSet(false, true)) return;
         report(P2SI18n.tr("message.p2s.export.start"));
-        var connection = client.getConnection();
+        net.minecraft.client.multiplayer.ClientPacketListener connection = client.getConnection();
         BooleanSupplier current = () -> connection == client.getConnection()
                 && session.projectId().equals(ClientSessionState.getProjectId());
         CompletableFuture.supplyAsync(() -> {
@@ -74,21 +74,21 @@ final class ClientDiagnostics {
         Path configDir = loader.getConfigDir();
         Path configPath = configDir.resolve("p2s_client.json");
         JsonObject config = Files.exists(configPath)
-                ? P2SJson.parse(Files.readString(configPath)).getAsJsonObject() : new JsonObject();
+                ? P2SJson.parse(P2SBackport.readString(configPath)).getAsJsonObject() : new JsonObject();
         DiagnosticArchive archive = new DiagnosticArchive(config, P2SClientConfig.getApiKey());
         Path dir = Files.createDirectories(configDir.resolve("p2s_exports"));
-        var metadata = loader.getModContainer("prompt2structure").orElseThrow().getMetadata();
+        net.fabricmc.loader.api.metadata.ModMetadata metadata = P2SBackport.orElseThrow(loader.getModContainer("prompt2structure")).getMetadata();
         String revision = metadata.containsCustomValue("p2s:commit") ? metadata.getCustomValue("p2s:commit").getAsString() : "unknown";
         Map<String, Revision> files = manifest(session.projectId(), current);
         Path temp = Files.createTempFile(dir, ".export-", ".part");
         try {
-            try (var zip = new ZipOutputStream(Files.newOutputStream(temp))) {
+            try (java.util.zip.ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temp))) {
                 JsonObject snapshot = new Gson().toJsonTree(session).getAsJsonObject();
                 archive.writeSession(zip, snapshot);
                 archive.writeJson(zip, "config.json", config);
                 archive.writeText(zip, "env.txt", "mod=" + version("prompt2structure") + "\nMinecraft=" + version("minecraft")
                         + "\ngit=" + revision + "\nFabric Loader=" + version("fabricloader") + "\ntoolset=" + P2SClientConfig.getToolset() + "\n");
-                for (var file : files.entrySet()) {
+                for (java.util.Map.Entry<String, WorkspaceExport.Revision> file : files.entrySet()) {
                     String path = file.getKey();
                     Revision revisionAtStart = file.getValue();
                     String committed = readFile(session.projectId(), path, true, revisionAtStart, current);

@@ -59,7 +59,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
         super.init();
         String nameDraft = checkpointNameInput == null ? currentCheckpointLabel() : checkpointNameInput.getValue();
 
-        clearWidgets();
+        p2sClearWidgets();
         rowButtons.clear();
 
         int panelWidth = Math.min(760, this.width - 40);
@@ -82,7 +82,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
         checkpointNameInput.setMaxLength(120);
         checkpointNameInput.setValue(nameDraft == null ? "" : nameDraft);
         P2SWidgetCompat.setHint(checkpointNameInput, P2SI18n.tr("screen.p2s.chat.checkpoint.name_hint"));
-        addRenderableWidget(checkpointNameInput);
+        p2sAddRenderableWidget(checkpointNameInput);
 
         for (int i = 0; i < visibleRows; i++) {
             int rowY = listTop + i * rowStep;
@@ -91,32 +91,32 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
                     .bounds(left, rowY, panelWidth, ROW_HEIGHT)
                     .build();
             rowButtons.add(rowBtn);
-            addRenderableWidget(rowBtn);
+            p2sAddRenderableWidget(rowBtn);
         }
 
-        scrollUpButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> scrollBy(-1))
+        scrollUpButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> scrollBy(-1))
                 .bounds(left, bottomY, 50, BUTTON_HEIGHT).build());
 
-        scrollDownButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> scrollBy(1))
+        scrollDownButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> scrollBy(1))
                 .bounds(left + 56, bottomY, 60, BUTTON_HEIGHT).build());
 
-        createButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.create_short"), btn -> createCheckpoint())
+        createButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.create_short"), btn -> createCheckpoint())
                 .bounds(left + 124, bottomY, 60, BUTTON_HEIGHT).build());
 
-        renameButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rename_short"), btn -> renameCheckpoint())
+        renameButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rename_short"), btn -> renameCheckpoint())
                 .bounds(left + 190, bottomY, 70, BUTTON_HEIGHT).build());
 
-        rollbackButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rollback_short"), btn -> rollbackCheckpoint())
+        rollbackButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rollback_short"), btn -> rollbackCheckpoint())
                 .bounds(left + 266, bottomY, 70, BUTTON_HEIGHT).build());
 
-        modeButton = addRenderableWidget(P2SFlatButton.themed(modeLabel(), btn -> {
+        modeButton = p2sAddRenderableWidget(P2SFlatButton.themed(modeLabel(), btn -> {
             ClientSessionState.toggleRollbackMode();
             btn.setMessage(modeLabel());
             refreshRows();
             refreshControls();
         }).bounds(left + 342, bottomY, 120, BUTTON_HEIGHT).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(left + panelWidth - 60, bottomY, 60, BUTTON_HEIGHT).build());
 
         refreshRows();
@@ -148,8 +148,8 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
             Button rowBtn = rowButtons.get(i);
             if (idx >= 0 && idx < checkpoints.size()) {
                 ClientSessionState.CheckpointInfo checkpoint = checkpoints.get(idx);
-                String label = checkpoint.label() == null || checkpoint.label().isBlank() ? checkpoint.id() : checkpoint.label();
-                String revision = checkpoint.revision() == null || checkpoint.revision().isBlank() ? "-" : shortRevision(checkpoint.revision());
+                String label = checkpoint.label() == null || com.p2s.P2SBackport.isBlank(checkpoint.label()) ? checkpoint.id() : checkpoint.label();
+                String revision = checkpoint.revision() == null || com.p2s.P2SBackport.isBlank(checkpoint.revision()) ? "-" : shortRevision(checkpoint.revision());
                 boolean isSelected = checkpoint.id() != null && checkpoint.id().equals(selectedId);
                 P2SFlatButton.setSelected(rowBtn, isSelected);
                 String prefix = isSelected ? "› " : "  ";
@@ -231,7 +231,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
             targetIndex = Math.max(0, Math.min(checkpoints.size() - 1, selectedIndex + delta));
         }
         ClientSessionState.CheckpointInfo checkpoint = checkpoints.get(targetIndex);
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         ClientSessionState.selectCheckpointById(checkpoint.id());
@@ -250,7 +250,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
             return;
         }
         ClientSessionState.CheckpointInfo checkpoint = checkpoints.get(idx);
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         ClientSessionState.selectCheckpointById(checkpoint.id());
@@ -274,7 +274,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
 
     private void renameCheckpoint() {
         ClientSessionState.CheckpointInfo checkpoint = ClientSessionState.getSelectedCheckpoint();
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         String label = checkpointNameInput == null ? "" : checkpointNameInput.getValue().trim();
@@ -293,7 +293,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
 
     private void rollbackCheckpoint() {
         ClientSessionState.CheckpointInfo checkpoint = ClientSessionState.getSelectedCheckpoint();
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         JsonObject payload = new JsonObject();
@@ -365,12 +365,12 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
         int left = (this.width - Math.min(760, this.width - 40)) / 2;
 
         String fileName = ClientSessionState.getSelectedWorkspaceLabel();
-        if (fileName == null || fileName.isBlank()) {
+        if (fileName == null || com.p2s.P2SBackport.isBlank(fileName)) {
             fileName = P2SI18n.tr("screen.p2s.workspace.unnamed").getString();
         }
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.checkpoints.header", fileName, ClientSessionState.getCheckpoints().size()), left, 24, color("text"), true);
 
-        if (statusText != null && !statusText.getString().isBlank()) {
+        if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left, this.height - 20, color(statusColor), false);
         }
     }

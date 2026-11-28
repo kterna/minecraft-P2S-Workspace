@@ -27,18 +27,143 @@ public final class PreviewEncoder {
     private PreviewEncoder() {
     }
 
-    public record Op(int x, int y, int z, String state) {
+    public static final class Op {
+        private final int x;
+        private final int y;
+        private final int z;
+        private final String state;
+
+        public Op(int x, int y, int z, String state) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.state = state;
+        }
+
         boolean removal() {
             return AIR.equals(state);
         }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        public int z() {
+            return z;
+        }
+
+        public String state() {
+            return state;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Op)) return false;
+            Op other = (Op) o;
+            return this.x == other.x && this.y == other.y && this.z == other.z && java.util.Objects.equals(this.state, other.state);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(x, y, z, state);
+        }
+
+        @Override
+        public String toString() {
+            return "Op[x=" + this.x + ", y=" + this.y + ", z=" + this.z + ", state=" + this.state + "]";
+        }
     }
 
-    public record FileDiff(String path, List<Op> ops) {
+    public static final class FileDiff {
+        private final String path;
+        private final List<Op> ops;
+
+        public FileDiff(String path, List<Op> ops) {
+            this.path = path;
+            this.ops = ops;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public List<Op> ops() {
+            return ops;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof FileDiff)) return false;
+            FileDiff other = (FileDiff) o;
+            return java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.ops, other.ops);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, ops);
+        }
+
+        @Override
+        public String toString() {
+            return "FileDiff[path=" + this.path + ", ops=" + this.ops + "]";
+        }
     }
 
-    public record Snapshot(String version, JsonArray files, List<String> palette, int[] packed) {
+    public static final class Snapshot {
+        private final String version;
+        private final JsonArray files;
+        private final List<String> palette;
+        private final int[] packed;
+
+        public Snapshot(String version, JsonArray files, List<String> palette, int[] packed) {
+            this.version = version;
+            this.files = files;
+            this.palette = palette;
+            this.packed = packed;
+        }
+
         public int total() {
             return packed.length / 5;
+        }
+
+        public String version() {
+            return version;
+        }
+
+        public JsonArray files() {
+            return files;
+        }
+
+        public List<String> palette() {
+            return palette;
+        }
+
+        public int[] packed() {
+            return packed;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Snapshot)) return false;
+            Snapshot other = (Snapshot) o;
+            return java.util.Objects.equals(this.version, other.version) && java.util.Objects.equals(this.files, other.files) && java.util.Objects.equals(this.palette, other.palette) && java.util.Objects.equals(this.packed, other.packed);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(version, files, palette, packed);
+        }
+
+        @Override
+        public String toString() {
+            return "Snapshot[version=" + this.version + ", files=" + this.files + ", palette=" + this.palette + ", packed=" + this.packed + "]";
         }
     }
 
@@ -62,7 +187,7 @@ public final class PreviewEncoder {
         for (int i = 0; i < array.length; i++) {
             array[i] = packed.get(i);
         }
-        return new Snapshot(version, files, List.copyOf(paletteIndex.keySet()), array);
+        return new Snapshot(version, files, com.p2s.P2SBackport.listCopyOf(paletteIndex.keySet()), array);
     }
 
     /** Page starting at op {@code offset}; the first page also carries the file summaries and palette. */

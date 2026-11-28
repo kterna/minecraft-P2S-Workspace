@@ -14,7 +14,7 @@ public final class P2STheme {
     P2STheme(String id, String name, Map<String, Integer> colors) {
         this.id = id;
         this.name = name;
-        this.colors = Map.copyOf(colors);
+        this.colors = com.p2s.P2SBackport.mapCopyOf(colors);
     }
 
     private static final class Holder {

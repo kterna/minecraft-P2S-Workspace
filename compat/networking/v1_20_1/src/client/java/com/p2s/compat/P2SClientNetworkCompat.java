@@ -13,7 +13,7 @@ public final class P2SClientNetworkCompat {
     }
 
     public static <T extends P2SPacket> void registerReceiver(Class<T> type, BiConsumer<T, Minecraft> handler) {
-        var entry = P2SNetworkPayloads.entryFor(type);
+        P2SNetworkPayloads.Entry<T> entry = P2SNetworkPayloads.entryFor(type);
         ClientPlayNetworking.registerGlobalReceiver(entry.channel(), (client, networkHandler, buf, responseSender) -> {
             T packet = entry.decode(buf);
             handler.accept(packet, client);

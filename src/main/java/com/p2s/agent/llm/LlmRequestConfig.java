@@ -17,41 +17,57 @@ import java.util.Map;
  * @param compat          per-protocol overrides of detected behaviour (see docs/architecture/llm-transports.md)
  * @param providerOptions connection extras: region and AWS credentials (Bedrock), auth mode (Vertex)
  */
-public record LlmRequestConfig(
-        LlmApi api,
-        String provider,
-        String apiUrl,
-        String apiKey,
-        String model,
-        int timeoutSeconds,
-        boolean useToolCall,
-        boolean streaming,
-        ThinkingLevel thinking,
-        Integer thinkingBudget,
-        Double temperature,
-        Double topP,
-        Integer maxTokens,
-        Map<String, String> headers,
-        JsonObject extraBody,
-        JsonObject compat,
-        JsonObject providerOptions
-) {
-    public LlmRequestConfig {
+public final class LlmRequestConfig {
+    private final LlmApi api;
+    private final String provider;
+    private final String apiUrl;
+    private final String apiKey;
+    private final String model;
+    private final int timeoutSeconds;
+    private final boolean useToolCall;
+    private final boolean streaming;
+    private final ThinkingLevel thinking;
+    private final Integer thinkingBudget;
+    private final Double temperature;
+    private final Double topP;
+    private final Integer maxTokens;
+    private final Map<String, String> headers;
+    private final JsonObject extraBody;
+    private final JsonObject compat;
+    private final JsonObject providerOptions;
+
+    public LlmRequestConfig(LlmApi api, String provider, String apiUrl, String apiKey, String model, int timeoutSeconds, boolean useToolCall, boolean streaming, ThinkingLevel thinking, Integer thinkingBudget, Double temperature, Double topP, Integer maxTokens, Map<String, String> headers, JsonObject extraBody, JsonObject compat, JsonObject providerOptions) {
         api = api == null ? LlmApi.OPENAI_COMPLETIONS : api;
-        provider = provider == null || provider.isBlank() ? "default" : provider.trim();
+        provider = provider == null || com.p2s.P2SBackport.isBlank(provider) ? "default" : provider.trim();
         apiUrl = apiUrl == null ? "" : apiUrl.trim();
         apiKey = apiKey == null ? "" : apiKey.trim();
         model = model == null ? "" : model.trim();
         timeoutSeconds = timeoutSeconds <= 0 ? 60 : timeoutSeconds;
         thinkingBudget = thinkingBudget == null || thinkingBudget <= 0 ? null : thinkingBudget;
         maxTokens = maxTokens == null || maxTokens <= 0 ? null : maxTokens;
-        headers = headers == null ? Map.of() : Map.copyOf(new LinkedHashMap<>(headers));
+        headers = headers == null ? com.p2s.P2SBackport.mapOf() : com.p2s.P2SBackport.mapCopyOf(new LinkedHashMap<>(headers));
         extraBody = extraBody == null ? new JsonObject() : extraBody.deepCopy();
         compat = compat == null ? new JsonObject() : compat.deepCopy();
         providerOptions = providerOptions == null ? new JsonObject() : providerOptions.deepCopy();
+        this.api = api;
+        this.provider = provider;
+        this.apiUrl = apiUrl;
+        this.apiKey = apiKey;
+        this.model = model;
+        this.timeoutSeconds = timeoutSeconds;
+        this.useToolCall = useToolCall;
+        this.streaming = streaming;
+        this.thinking = thinking;
+        this.thinkingBudget = thinkingBudget;
+        this.temperature = temperature;
+        this.topP = topP;
+        this.maxTokens = maxTokens;
+        this.headers = headers;
+        this.extraBody = extraBody;
+        this.compat = compat;
+        this.providerOptions = providerOptions;
     }
 
-    /** Chat Completions configuration as written by older versions. */
     public LlmRequestConfig(String apiUrl, String apiKey, String model, int timeoutSeconds,
                             boolean useToolCall, boolean streaming) {
         this(apiUrl, apiKey, model, timeoutSeconds, useToolCall, streaming, null, null);
@@ -63,22 +79,18 @@ public record LlmRequestConfig(
                 null, null, temperature, null, maxTokens, null, null, null, null);
     }
 
-    @Override
     public JsonObject extraBody() {
         return extraBody.deepCopy();
     }
 
-    @Override
     public JsonObject compat() {
         return compat.deepCopy();
     }
 
-    @Override
     public JsonObject providerOptions() {
         return providerOptions.deepCopy();
     }
 
-    /** An endpoint change invalidates opaque thinking blocks, even with the same model alias. */
     public static String connectionId(String url) {
         return "endpoint-" + TransportSupport.shortHash(url == null ? "" : url.trim());
     }
@@ -99,12 +111,10 @@ public record LlmRequestConfig(
         return thinking != null && thinking.enabled();
     }
 
-    /** String compat override, or null when absent. */
     public String compatString(String key) {
         return string(compat, key);
     }
 
-    /** Boolean compat override, or null when absent. */
     public Boolean compatBool(String key) {
         JsonElement value = compat.get(key);
         if (value == null || value.isJsonNull()) {
@@ -135,7 +145,6 @@ public record LlmRequestConfig(
         }
     }
 
-    /** Never prints the API key, AWS secrets or header values. */
     @Override
     public String toString() {
         return "LlmRequestConfig[api=" + api.id() + ", provider=" + provider + ", apiUrl=" + HttpTransport.redactUrl(apiUrl)
@@ -210,4 +219,74 @@ public record LlmRequestConfig(
                     thinking, thinkingBudget, temperature, topP, maxTokens, headers, extraBody, compat, providerOptions);
         }
     }
+
+    public LlmApi api() {
+        return api;
+    }
+
+    public String provider() {
+        return provider;
+    }
+
+    public String apiUrl() {
+        return apiUrl;
+    }
+
+    public String apiKey() {
+        return apiKey;
+    }
+
+    public String model() {
+        return model;
+    }
+
+    public int timeoutSeconds() {
+        return timeoutSeconds;
+    }
+
+    public boolean useToolCall() {
+        return useToolCall;
+    }
+
+    public boolean streaming() {
+        return streaming;
+    }
+
+    public ThinkingLevel thinking() {
+        return thinking;
+    }
+
+    public Integer thinkingBudget() {
+        return thinkingBudget;
+    }
+
+    public Double temperature() {
+        return temperature;
+    }
+
+    public Double topP() {
+        return topP;
+    }
+
+    public Integer maxTokens() {
+        return maxTokens;
+    }
+
+    public Map<String, String> headers() {
+        return headers;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof LlmRequestConfig)) return false;
+        LlmRequestConfig other = (LlmRequestConfig) o;
+        return java.util.Objects.equals(this.api, other.api) && java.util.Objects.equals(this.provider, other.provider) && java.util.Objects.equals(this.apiUrl, other.apiUrl) && java.util.Objects.equals(this.apiKey, other.apiKey) && java.util.Objects.equals(this.model, other.model) && this.timeoutSeconds == other.timeoutSeconds && this.useToolCall == other.useToolCall && this.streaming == other.streaming && java.util.Objects.equals(this.thinking, other.thinking) && java.util.Objects.equals(this.thinkingBudget, other.thinkingBudget) && java.util.Objects.equals(this.temperature, other.temperature) && java.util.Objects.equals(this.topP, other.topP) && java.util.Objects.equals(this.maxTokens, other.maxTokens) && java.util.Objects.equals(this.headers, other.headers) && java.util.Objects.equals(this.extraBody, other.extraBody) && java.util.Objects.equals(this.compat, other.compat) && java.util.Objects.equals(this.providerOptions, other.providerOptions);
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(api, provider, apiUrl, apiKey, model, timeoutSeconds, useToolCall, streaming, thinking, thinkingBudget, temperature, topP, maxTokens, headers, extraBody, compat, providerOptions);
+    }
+
 }

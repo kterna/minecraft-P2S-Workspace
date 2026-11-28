@@ -59,49 +59,45 @@ public final class ClientAgentManager {
     private static final int SAFETY_TURN_LIMIT = 50;
     private static final int MAX_PLAN_ITEMS = 40;
     private static final int MAX_CHOICE_OPTIONS = 3;
-    private static final String CLIENT_TOOL_CONTRACT = """
-            ## Client Agent Contract
-            - Start with get_project_state for current-project context before editing files.
-            - Use list_skills to inspect available player skills by name/description.
-            - Read full skill text only when needed via read_skill.
-            - Read focused skill sub-documents via read_subdoc when read_skill exposes subdocs.
-            - Use search_skill to locate relevant snippets quickly before reading full body.
-            - Use update_plan to record user-visible progress with an optional explanation and ordered steps.
-            - Each update_plan step must use one of: pending, in_progress, completed.
-            - update_plan is for progress tracking only; it does not replace actually doing the work.
-            - Before asking the user to choose among alternatives, call request_user_choice.
-            - After request_user_choice, wait for user selection before continuing execution.
-            - Tool calls operate on the current project implicitly; never send project_id.
-            - File tools target workspace files by path only. Always pass path explicitly to read_workspace_file and propose_patch.
-            - `read_workspace_file` returns the editable workspace body in `state.workspace_toml`.
-            - `propose_patch` must send `{path, patch_toml}`; write actual patch operations as TOML inside `patch_toml`.
-            - Use `insert_part` when creating a brand-new part; `insert_actions` is only for appending actions to an existing part.
-            - Use create_workspace_file / rename_workspace_file / delete_workspace_file for file management.
-            - Propose edits with propose_patch and wait for user apply/discard decision.
-            - A successful propose_patch or request_user_choice pauses your turn; later calls in the same batch are not executed.
-            - Use search_block_ids when unsure about block id names.
-            - Use list_profiles/get_profile before creating subagents when profile choice matters.
-            - Use create_subagent for delegated tasks. You are notified automatically when a subagent finishes; use get_subagent for its full result instead of polling repeatedly.
-            - Use continue_subagent to continue a failed/completed/cancelled subagent with new instructions.
-            - Use list_subagents to inspect current subagent states, and delete_subagent to stop/remove one.
-            - Do not request recursive subagent creation from subagents.
-            - The user may send new instructions while you work; they appear as user messages between your turns. Follow the latest instruction.
-            """;
-    private static final String CLIENT_TOOL_CONTRACT_V2 = """
-            ## Client Agent Contract (tools v2)
-            - Files: workspace/ holds this project's workspace files (TOML); skills/ and agents/ are read-only references. Start with project_info, then ls/read/grep/find.
-            - Change workspace files with edit (exact text replacement), write (whole file), set_part (one part's actions), sh (bash-like text commands) or script (JavaScript: loops, geometry via geo.*, many tool calls in one go).
-            - Every change is staged, not built. When your turn ends the player reviews all staged files and applies or discards them; you then receive one message with their decisions. Do not ask the player to apply in the middle of your work; finish, then summarize what you staged.
-            - read returns the staged version, so later edits build on earlier ones. If a write fails because the file changed, read it again and redo the edit.
-            - Workspace TOML: a [workspace] header (new files may set world origin + size together and type; existing headers are fixed), [palette], and [[part]] tables with name and priority, each holding [[part.action]] entries: type box|plane|line|points, block, from/to (box, plane, line) or at (points: list of [x,y,z]), mode (box: solid|shell|walls; plane: solid|outline), axis (plane: x|y|z with from[axis] == to[axis]), facing. Coordinates are relative to the workspace origin.
-            - Change only the parts the task needs; keep unrelated parts untouched and give new parts clear names.
-            - For curved or repetitive shapes use script with geo.* instead of writing hundreds of points by hand. When you would otherwise make many small tool calls, use script with batch(...) or sh.
-            - Skills may mention propose_patch, patch_toml, read_skill or read_workspace_file; those tools are not available. Read skills as files under skills/ and apply their building rules with the tools above.
-            - Use inspect_world to see what is actually built before modifying an existing structure.
-            - Use update_plan for user-visible progress. Use ask_user before choosing between real alternatives; your turn pauses until the player answers.
-            - Check agents/<profile>.json for effective tools. Delegate writes with task.owned_paths and leave those files to their subagent. Use task_status with id and wait=true to receive the result before building on it.
-            - The user may send new instructions while you work; they appear as user messages between your turns. Follow the latest instruction.
-            """;
+    private static final String CLIENT_TOOL_CONTRACT = "## Client Agent Contract\n"
+            + "- Start with get_project_state for current-project context before editing files.\n"
+            + "- Use list_skills to inspect available player skills by name/description.\n"
+            + "- Read full skill text only when needed via read_skill.\n"
+            + "- Read focused skill sub-documents via read_subdoc when read_skill exposes subdocs.\n"
+            + "- Use search_skill to locate relevant snippets quickly before reading full body.\n"
+            + "- Use update_plan to record user-visible progress with an optional explanation and ordered steps.\n"
+            + "- Each update_plan step must use one of: pending, in_progress, completed.\n"
+            + "- update_plan is for progress tracking only; it does not replace actually doing the work.\n"
+            + "- Before asking the user to choose among alternatives, call request_user_choice.\n"
+            + "- After request_user_choice, wait for user selection before continuing execution.\n"
+            + "- Tool calls operate on the current project implicitly; never send project_id.\n"
+            + "- File tools target workspace files by path only. Always pass path explicitly to read_workspace_file and propose_patch.\n"
+            + "- `read_workspace_file` returns the editable workspace body in `state.workspace_toml`.\n"
+            + "- `propose_patch` must send `{path, patch_toml}`; write actual patch operations as TOML inside `patch_toml`.\n"
+            + "- Use `insert_part` when creating a brand-new part; `insert_actions` is only for appending actions to an existing part.\n"
+            + "- Use create_workspace_file / rename_workspace_file / delete_workspace_file for file management.\n"
+            + "- Propose edits with propose_patch and wait for user apply/discard decision.\n"
+            + "- A successful propose_patch or request_user_choice pauses your turn; later calls in the same batch are not executed.\n"
+            + "- Use search_block_ids when unsure about block id names.\n"
+            + "- Use list_profiles/get_profile before creating subagents when profile choice matters.\n"
+            + "- Use create_subagent for delegated tasks. You are notified automatically when a subagent finishes; use get_subagent for its full result instead of polling repeatedly.\n"
+            + "- Use continue_subagent to continue a failed/completed/cancelled subagent with new instructions.\n"
+            + "- Use list_subagents to inspect current subagent states, and delete_subagent to stop/remove one.\n"
+            + "- Do not request recursive subagent creation from subagents.\n"
+            + "- The user may send new instructions while you work; they appear as user messages between your turns. Follow the latest instruction.\n";
+    private static final String CLIENT_TOOL_CONTRACT_V2 = "## Client Agent Contract (tools v2)\n"
+            + "- Files: workspace/ holds this project's workspace files (TOML); skills/ and agents/ are read-only references. Start with project_info, then ls/read/grep/find.\n"
+            + "- Change workspace files with edit (exact text replacement), write (whole file), set_part (one part's actions), sh (bash-like text commands) or script (JavaScript: loops, geometry via geo.*, many tool calls in one go).\n"
+            + "- Every change is staged, not built. When your turn ends the player reviews all staged files and applies or discards them; you then receive one message with their decisions. Do not ask the player to apply in the middle of your work; finish, then summarize what you staged.\n"
+            + "- read returns the staged version, so later edits build on earlier ones. If a write fails because the file changed, read it again and redo the edit.\n"
+            + "- Workspace TOML: a [workspace] header (new files may set world origin + size together and type; existing headers are fixed), [palette], and [[part]] tables with name and priority, each holding [[part.action]] entries: type box|plane|line|points, block, from/to (box, plane, line) or at (points: list of [x,y,z]), mode (box: solid|shell|walls; plane: solid|outline), axis (plane: x|y|z with from[axis] == to[axis]), facing. Coordinates are relative to the workspace origin.\n"
+            + "- Change only the parts the task needs; keep unrelated parts untouched and give new parts clear names.\n"
+            + "- For curved or repetitive shapes use script with geo.* instead of writing hundreds of points by hand. When you would otherwise make many small tool calls, use script with batch(...) or sh.\n"
+            + "- Skills may mention propose_patch, patch_toml, read_skill or read_workspace_file; those tools are not available. Read skills as files under skills/ and apply their building rules with the tools above.\n"
+            + "- Use inspect_world to see what is actually built before modifying an existing structure.\n"
+            + "- Use update_plan for user-visible progress. Use ask_user before choosing between real alternatives; your turn pauses until the player answers.\n"
+            + "- Check agents/<profile>.json for effective tools. Delegate writes with task.owned_paths and leave those files to their subagent. Use task_status with id and wait=true to receive the result before building on it.\n"
+            + "- The user may send new instructions while you work; they appear as user messages between your turns. Follow the latest instruction.\n";
 
     private static final Object LOCK = new Object();
     private static LocalSession currentSession;
@@ -194,10 +190,10 @@ public final class ClientAgentManager {
     public static void submitUserMessage(String text, String displayText) {
         String msg = text == null ? "" : text.trim();
         String visible = displayText == null ? "" : displayText.trim();
-        if (msg.isBlank()) {
+        if (P2SBackport.isBlank(msg)) {
             return;
         }
-        if (visible.isBlank()) {
+        if (P2SBackport.isBlank(visible)) {
             visible = msg;
         }
         if (ClientSessionState.hasAnyPendingPatch()) {
@@ -245,7 +241,7 @@ public final class ClientAgentManager {
             if (!isCurrentRun(session, run) || isRunAborted(session)) {
                 return AgentEvent.EndReason.ABORTED;
             }
-            return promptAgent(session, run, List.of(AgentMessage.User.of(msg)));
+            return promptAgent(session, run, P2SBackport.listOf(AgentMessage.User.of(msg)));
         });
     }
 
@@ -271,7 +267,7 @@ public final class ClientAgentManager {
      */
     private static void submitPatchDecision(boolean apply, String reason, boolean all) {
         List<String> paths = all ? ClientSessionState.getPendingWorkspacePaths()
-                : ClientSessionState.hasPendingPatch() ? List.of(ClientSessionState.getPendingPath()) : List.of();
+                : ClientSessionState.hasPendingPatch() ? P2SBackport.listOf(ClientSessionState.getPendingPath()) : P2SBackport.listOf();
         if (paths.isEmpty()) {
             return;
         }
@@ -305,13 +301,13 @@ public final class ClientAgentManager {
             int failures = 0;
             for (String path : paths) {
                 JsonObject args = new JsonObject();
-                if (path != null && !path.isBlank()) {
+                if (path != null && !P2SBackport.isBlank(path)) {
                     args.addProperty("path", path);
                 }
-                if (apply && approval != null && approval.path().equals(path) && !approval.revision().isBlank()) {
+                if (apply && approval != null && approval.path().equals(path) && !P2SBackport.isBlank(approval.revision())) {
                     args.addProperty("expected_revision", approval.revision());
                 }
-                if (!apply && !safeReason.isBlank()) {
+                if (!apply && !P2SBackport.isBlank(safeReason)) {
                     args.addProperty("reason", safeReason);
                 }
                 JsonObject receipt = callServerTool(session, run, apply ? "session_apply_patch" : "session_discard_patch", args);
@@ -323,18 +319,18 @@ public final class ClientAgentManager {
                     String error = asString(receipt, "error");
                     postToClient(session, run, () -> ClientSessionState.onChatResponse(
                             P2SI18n.tr(apply ? "message.p2s.agent.apply_failed" : "message.p2s.agent.discard_failed",
-                                    path + ": " + (error.isBlank() ? "unknown error" : error)).getString(),
+                                    path + ": " + (P2SBackport.isBlank(error) ? "unknown error" : error)).getString(),
                             false, "error"));
                     continue;
                 }
-                String shown = ClientVirtualFs.toVfs(asString(receipt, "path").isBlank() ? path : asString(receipt, "path"));
+                String shown = ClientVirtualFs.toVfs(P2SBackport.isBlank(asString(receipt, "path")) ? path : asString(receipt, "path"));
                 String summary = asString(receipt, "summary");
                 String decision = apply
                         ? "APPLIED " + shown + " (committed as revision " + asString(receipt, "revision") + ")"
                         : "DISCARDED " + shown + (safeReason.isEmpty() ? "" : " - reason: " + safeReason);
                 synchronized (LOCK) {
                     StringBuilder reviewed = new StringBuilder(decision);
-                    if (!summary.isBlank()) reviewed.append(": ").append(summary);
+                    if (!P2SBackport.isBlank(summary)) reviewed.append(": ").append(summary);
                     if (receipt.has("warnings") && receipt.get("warnings").isJsonArray()) {
                         for (JsonElement warning : receipt.getAsJsonArray("warnings")) {
                             reviewed.append("\n  Warning: ").append(warning.getAsString());
@@ -359,7 +355,7 @@ public final class ClientAgentManager {
             }
             List<String> decisions;
             synchronized (LOCK) {
-                decisions = List.copyOf(session.reviewDecisions);
+                decisions = P2SBackport.listCopyOf(session.reviewDecisions);
                 session.reviewDecisions.clear();
             }
             if (decisions.isEmpty()) {
@@ -372,13 +368,13 @@ public final class ClientAgentManager {
             boolean anyDiscarded = decisions.stream().anyMatch(d -> d.startsWith("DISCARDED"));
             history.append(anyDiscarded ? "\nRevise the discarded changes, then continue." : "\nContinue with the next step.");
             postToClient(session, run, () -> ClientSessionState.setStatus("planning"));
-            return promptAgent(session, run, List.of(AgentMessage.User.of(history.toString())));
+            return promptAgent(session, run, P2SBackport.listOf(AgentMessage.User.of(history.toString())));
         });
     }
 
     public static void submitChoiceSelection(String optionId) {
         String selectedId = optionId == null ? "" : optionId.trim();
-        if (selectedId.isBlank()) {
+        if (P2SBackport.isBlank(selectedId)) {
             return;
         }
 
@@ -409,7 +405,7 @@ public final class ClientAgentManager {
 
     public static void submitCustomChoice(String customText) {
         String custom = customText == null ? "" : customText.trim();
-        if (custom.isBlank()) {
+        if (P2SBackport.isBlank(custom)) {
             return;
         }
 
@@ -454,7 +450,7 @@ public final class ClientAgentManager {
             ClientSessionState.setStatus("planning");
         });
         String content = historyContent == null ? "" : historyContent;
-        startRun(session, run, () -> promptAgent(session, run, List.of(AgentMessage.User.of(content))));
+        startRun(session, run, () -> promptAgent(session, run, P2SBackport.listOf(AgentMessage.User.of(content))));
     }
 
     /**
@@ -484,7 +480,7 @@ public final class ClientAgentManager {
                         P2SI18n.tr("message.p2s.agent.subagent_resume", subagentId).getString());
                 ClientSessionState.setStatus("planning");
             });
-            startRun(session, run, () -> promptAgent(session, run, List.of(AgentMessage.User.of(notice))));
+            startRun(session, run, () -> promptAgent(session, run, P2SBackport.listOf(AgentMessage.User.of(notice))));
         });
     }
 
@@ -566,23 +562,25 @@ public final class ClientAgentManager {
     }
 
     private static void onAgentEvent(LocalSession session, RunIdentity run, AgentEvent event) {
-        if (event instanceof AgentEvent.MessageStart start && start.message() instanceof AgentMessage.Assistant) {
+        if (event instanceof AgentEvent.MessageStart && ((AgentEvent.MessageStart) event).message() instanceof AgentMessage.Assistant) {
             if (P2SClientConfig.getUseStreaming()) {
                 postToClient(session, run, ClientSessionState::beginStreaming, false);
             }
             postToClient(session, run, () -> ClientSessionState.setStatus("thinking"), false);
-        } else if (event instanceof AgentEvent.MessageUpdate update
-                && update.event() instanceof AssistantMessageEvent.TextDelta delta) {
+        } else if (event instanceof AgentEvent.MessageUpdate
+                && ((AgentEvent.MessageUpdate) event).event() instanceof AssistantMessageEvent.TextDelta) {
+            AssistantMessageEvent.TextDelta delta = (AssistantMessageEvent.TextDelta) ((AgentEvent.MessageUpdate) event).event();
             postToClient(session, run, () -> ClientSessionState.appendStreamingToken(delta.delta()), false);
-        } else if (event instanceof AgentEvent.MessageEnd end && end.message() instanceof AgentMessage.Assistant assistant) {
+        } else if (event instanceof AgentEvent.MessageEnd && ((AgentEvent.MessageEnd) event).message() instanceof AgentMessage.Assistant) {
+            AgentMessage.Assistant assistant = (AgentMessage.Assistant) ((AgentEvent.MessageEnd) event).message();
             postToClient(session, run, ClientSessionState::endStreaming, false);
             if (assistant.stopReason() == AgentMessage.StopReason.ABORTED) {
                 postToClient(session, run, () -> ClientSessionState.addSystemMessage(
                         P2SI18n.tr("message.p2s.agent.stopped").getString()));
             } else if (assistant.failed()) {
-                String error = assistant.errorMessage().isBlank() ? "Unknown error" : assistant.errorMessage();
+                String error = P2SBackport.isBlank(assistant.errorMessage()) ? "Unknown error" : assistant.errorMessage();
                 postToClient(session, run, () -> ClientSessionState.onChatResponse("Request failed: " + error, false, "error"));
-            } else if (!assistant.text().isBlank()) {
+            } else if (!P2SBackport.isBlank(assistant.text())) {
                 String text = assistant.text();
                 postToClient(session, run, () -> ClientSessionState.onChatResponse(text, false, null));
             }
@@ -590,7 +588,8 @@ public final class ClientAgentManager {
                 P2SMod.LOGGER.info("[DEBUG] ClientAgent assistant -> stop={}, toolCalls={}, textLen={}",
                         assistant.stopReason(), assistant.toolCalls().size(), assistant.text().length());
             }
-        } else if (event instanceof AgentEvent.ToolExecutionEnd toolEnd) {
+        } else if (event instanceof AgentEvent.ToolExecutionEnd) {
+            AgentEvent.ToolExecutionEnd toolEnd = (AgentEvent.ToolExecutionEnd) event;
             AgentMessage.ToolCall call = toolEnd.toolCall();
             JsonObject resultPayload = toolEnd.result().content();
             if (P2SMod.DEBUG) {
@@ -605,7 +604,7 @@ public final class ClientAgentManager {
                     ClientSessionState.addToolCallMessage(presentation.summary(), presentation.detail());
                 }
             });
-        } else if (event instanceof AgentEvent.TurnEnd turnEnd && !turnEnd.toolResults().isEmpty()) {
+        } else if (event instanceof AgentEvent.TurnEnd && !((AgentEvent.TurnEnd) event).toolResults().isEmpty()) {
             postToClient(session, run, () -> ClientSessionState.setStatus(statusAfterToolCalls()));
         }
     }
@@ -653,14 +652,22 @@ public final class ClientAgentManager {
     }
 
     private static String statusAfterRun(AgentEvent.EndReason reason) {
-        return switch (reason) {
-            case PAUSED, COMPLETED -> {
+        switch (reason) {
+            case PAUSED:
+            case COMPLETED:
+            {
+
                 String waiting = statusAfterToolCalls();
-                yield "thinking".equals(waiting) ? "done" : waiting;
-            }
-            case ABORTED -> "stopped";
-            case ERROR, STOPPED_BY_POLICY -> "error";
-        };
+                return "thinking".equals(waiting) ? "done" : waiting;
+                        }
+            case ABORTED:
+                return "stopped";
+            case ERROR:
+            case STOPPED_BY_POLICY:
+                return "error";
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     private static StreamFunction.Context modelContext(LocalSession session, List<AgentMessage> messages) {
@@ -686,7 +693,7 @@ public final class ClientAgentManager {
                 .shouldStopAfterTurn(turn -> turn.turnIndex() + 1 >= SAFETY_TURN_LIMIT)
                 .toolExecutor(ToolExecutors.shared())
                 .build();
-        return new Agent(config, systemPrompt(), List.of(), transcript);
+        return new Agent(config, systemPrompt(), P2SBackport.listOf(), transcript);
     }
 
     private static String systemPrompt() {
@@ -714,7 +721,7 @@ public final class ClientAgentManager {
 
             @Override
             public Set<String> skillScope() {
-                return Set.of();
+                return P2SBackport.setOf();
             }
 
             @Override
@@ -771,7 +778,7 @@ public final class ClientAgentManager {
     private static JsonObject continueSubagentPayload(LocalSession session, JsonElement arguments) {
         JsonObject args = normalizeArgsObject(arguments);
         String id = asString(args, "id");
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("continue_subagent", "Missing id");
         }
         return SubagentManager.continueSubagent(sessionId(session), args);
@@ -780,7 +787,7 @@ public final class ClientAgentManager {
     private static JsonObject getSubagentPayload(LocalSession session, JsonElement arguments) {
         JsonObject args = normalizeArgsObject(arguments);
         String id = asString(args, "id");
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("get_subagent", "Missing id");
         }
         return SubagentManager.getSubagent(sessionId(session), id);
@@ -789,7 +796,7 @@ public final class ClientAgentManager {
     private static JsonObject deleteSubagentPayload(LocalSession session, JsonElement arguments) {
         JsonObject args = normalizeArgsObject(arguments);
         String id = asString(args, "id");
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("delete_subagent", "Missing id");
         }
         return SubagentManager.deleteSubagent(sessionId(session), id);
@@ -798,7 +805,7 @@ public final class ClientAgentManager {
     private static JsonObject getProfilePayload(JsonElement arguments) {
         JsonObject args = normalizeArgsObject(arguments);
         String id = asString(args, "id");
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("get_profile", "Missing id");
         }
         return SubagentManager.getProfile(id);
@@ -824,10 +831,10 @@ public final class ClientAgentManager {
     private static JsonObject readSkillPayload(JsonElement arguments) {
         JsonObject args = normalizeArgsObject(arguments);
         String id = asString(args, "id");
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             id = SkillStore.activeSkillId();
         }
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("read_skill", "No skill id and no active skill");
         }
         SkillStore.SkillDocument doc = SkillStore.readSkill(id);
@@ -855,13 +862,13 @@ public final class ClientAgentManager {
         JsonObject args = normalizeArgsObject(arguments);
         String id = asString(args, "id");
         String path = asString(args, "path");
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             id = SkillStore.activeSkillId();
         }
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("read_subdoc", "No skill id and no active skill");
         }
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             return toolError("read_subdoc", "Missing path");
         }
         SkillStore.SubdocDocument doc = SkillStore.readSubdoc(id, path);
@@ -881,7 +888,7 @@ public final class ClientAgentManager {
         String id = asString(args, "id");
         String query = asString(args, "query");
         int limit = asInt(args, "limit", 10, 1, 50);
-        if (query.isBlank()) {
+        if (P2SBackport.isBlank(query)) {
             return toolError("search_skill", "Missing query");
         }
         List<SkillStore.SearchHit> hits = SkillStore.searchSkill(id, query, limit);
@@ -931,7 +938,7 @@ public final class ClientAgentManager {
             }
             JsonObject obj = element.getAsJsonObject();
             String content = asString(obj, "step");
-            if (content.isBlank()) {
+            if (P2SBackport.isBlank(content)) {
                 continue;
             }
             String status = normalizePlanStatus(asString(obj, "status"));
@@ -943,10 +950,10 @@ public final class ClientAgentManager {
     static JsonObject requestUserChoicePayload(JsonElement arguments) {
         JsonObject args = normalizeArgsObject(arguments);
         String prompt = asString(args, "prompt");
-        if (prompt.isBlank()) {
+        if (P2SBackport.isBlank(prompt)) {
             prompt = asString(args, "question");
         }
-        if (prompt.isBlank()) {
+        if (P2SBackport.isBlank(prompt)) {
             return toolError("request_user_choice", "Missing prompt");
         }
         if (!args.has("options") || !args.get("options").isJsonArray()) {
@@ -971,11 +978,11 @@ public final class ClientAgentManager {
             } else if (element != null && element.isJsonPrimitive()) {
                 label = element.getAsString();
             }
-            if (label == null || label.isBlank()) {
+            if (label == null || P2SBackport.isBlank(label)) {
                 index += 1;
                 continue;
             }
-            if (id.isBlank()) {
+            if (P2SBackport.isBlank(id)) {
                 id = "opt-" + index;
             }
             options.add(new ClientSessionState.ChoiceOption(id, label.trim(), description == null ? "" : description.trim()));
@@ -986,12 +993,12 @@ public final class ClientAgentManager {
         }
 
         String requestId = asString(args, "request_id");
-        if (requestId == null || requestId.isBlank()) {
+        if (requestId == null || P2SBackport.isBlank(requestId)) {
             requestId = "choice-" + Long.toString(System.currentTimeMillis(), 36);
         }
         String finalRequestId = requestId.trim();
         String finalPrompt = prompt.trim();
-        List<ClientSessionState.ChoiceOption> finalOptions = List.copyOf(options);
+        List<ClientSessionState.ChoiceOption> finalOptions = P2SBackport.listCopyOf(options);
         ClientSessionState.setPendingChoice(finalRequestId, finalPrompt, finalOptions);
         ClientSessionState.setStatus("awaiting_choice");
 
@@ -1050,16 +1057,20 @@ public final class ClientAgentManager {
     }
 
     private static String normalizePlanStatus(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || P2SBackport.isBlank(raw)) {
             return "pending";
         }
         String value = raw.trim().toLowerCase();
-        return switch (value) {
-            case "completed" -> "completed";
-            case "in_progress" -> "in_progress";
-            case "pending" -> "pending";
-            default -> "pending";
-        };
+        switch (value) {
+            case "completed":
+                return "completed";
+            case "in_progress":
+                return "in_progress";
+            case "pending":
+                return "pending";
+            default:
+                return "pending";
+        }
     }
 
     private static String normalizeStableId(String raw) {
@@ -1082,7 +1093,7 @@ public final class ClientAgentManager {
             JsonElement parsed = argsElem;
             if (argsElem.isJsonPrimitive() && argsElem.getAsJsonPrimitive().isString()) {
                 String raw = argsElem.getAsString();
-                if (raw == null || raw.isBlank()) {
+                if (raw == null || P2SBackport.isBlank(raw)) {
                     return new JsonObject();
                 }
                 parsed = P2SJson.parse(raw);
@@ -1160,15 +1171,54 @@ public final class ClientAgentManager {
             return "Timed out";
         }
         String message = cause == null ? null : cause.getMessage();
-        if (message == null || message.isBlank()) {
+        if (message == null || P2SBackport.isBlank(message)) {
             message = ex == null ? "" : ex.getMessage();
         }
-        return message == null || message.isBlank() ? "Unknown error" : message;
+        return message == null || P2SBackport.isBlank(message) ? "Unknown error" : message;
     }
 
     // ---------------------------------------------------------------- tool log presentation
 
-    private record ToolLogPresentation(String summary, String detail, boolean error) {
+    private static final class ToolLogPresentation {
+        private final String summary;
+        private final String detail;
+        private final boolean error;
+
+        private ToolLogPresentation(String summary, String detail, boolean error) {
+            this.summary = summary;
+            this.detail = detail;
+            this.error = error;
+        }
+
+        public String summary() {
+            return summary;
+        }
+
+        public String detail() {
+            return detail;
+        }
+
+        public boolean error() {
+            return error;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ToolLogPresentation)) return false;
+            ToolLogPresentation other = (ToolLogPresentation) o;
+            return java.util.Objects.equals(this.summary, other.summary) && java.util.Objects.equals(this.detail, other.detail) && this.error == other.error;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(summary, detail, error);
+        }
+
+        @Override
+        public String toString() {
+            return "ToolLogPresentation[summary=" + this.summary + ", detail=" + this.detail + ", error=" + this.error + "]";
+        }
     }
 
     private static ToolLogPresentation buildToolLogPresentation(AgentMessage.ToolCall call, JsonObject payload) {
@@ -1182,7 +1232,7 @@ public final class ClientAgentManager {
 
     private static String toolSummaryText(AgentMessage.ToolCall call) {
         String key = toolSummaryKey(call);
-        if (key == null || key.isBlank()) {
+        if (key == null || P2SBackport.isBlank(key)) {
             return rawToolName(call);
         }
         return P2SI18n.tr(key).getString();
@@ -1190,30 +1240,52 @@ public final class ClientAgentManager {
 
     private static String toolSummaryKey(AgentMessage.ToolCall call) {
         String toolName = rawToolName(call);
-        return switch (toolName) {
-            case "list_skills" -> "message.p2s.agent.tool.summary.list_skills";
-            case "read_skill" -> "message.p2s.agent.tool.summary.read_skill";
-            case "read_subdoc" -> "message.p2s.agent.tool.summary.read_subdoc";
-            case "search_skill" -> "message.p2s.agent.tool.summary.search_skill";
-            case "update_plan" -> "message.p2s.agent.tool.summary.update_plan";
-            case "request_user_choice" -> "message.p2s.agent.tool.summary.request_user_choice";
-            case "clear_user_choice" -> "message.p2s.agent.tool.summary.clear_user_choice";
-            case "list_subagents" -> "message.p2s.agent.tool.summary.list_subagents";
-            case "create_subagent" -> "message.p2s.agent.tool.summary.create_subagent";
-            case "continue_subagent" -> "message.p2s.agent.tool.summary.continue_subagent";
-            case "get_subagent" -> "message.p2s.agent.tool.summary.get_subagent";
-            case "delete_subagent" -> "message.p2s.agent.tool.summary.delete_subagent";
-            case "list_profiles" -> "message.p2s.agent.tool.summary.list_profiles";
-            case "get_profile" -> "message.p2s.agent.tool.summary.get_profile";
-            case "get_project_state" -> "message.p2s.agent.tool.summary.get_project_state";
-            case "read_workspace_file" -> "message.p2s.agent.tool.summary.read_workspace_file";
-            case "create_workspace_file" -> "message.p2s.agent.tool.summary.create_workspace_file";
-            case "rename_workspace_file" -> "message.p2s.agent.tool.summary.rename_workspace_file";
-            case "delete_workspace_file" -> "message.p2s.agent.tool.summary.delete_workspace_file";
-            case "propose_patch" -> "message.p2s.agent.tool.summary.propose_patch";
-            case "search_block_ids" -> "message.p2s.agent.tool.summary.search_block_ids";
-            default -> "";
-        };
+        switch (toolName) {
+            case "list_skills":
+                return "message.p2s.agent.tool.summary.list_skills";
+            case "read_skill":
+                return "message.p2s.agent.tool.summary.read_skill";
+            case "read_subdoc":
+                return "message.p2s.agent.tool.summary.read_subdoc";
+            case "search_skill":
+                return "message.p2s.agent.tool.summary.search_skill";
+            case "update_plan":
+                return "message.p2s.agent.tool.summary.update_plan";
+            case "request_user_choice":
+                return "message.p2s.agent.tool.summary.request_user_choice";
+            case "clear_user_choice":
+                return "message.p2s.agent.tool.summary.clear_user_choice";
+            case "list_subagents":
+                return "message.p2s.agent.tool.summary.list_subagents";
+            case "create_subagent":
+                return "message.p2s.agent.tool.summary.create_subagent";
+            case "continue_subagent":
+                return "message.p2s.agent.tool.summary.continue_subagent";
+            case "get_subagent":
+                return "message.p2s.agent.tool.summary.get_subagent";
+            case "delete_subagent":
+                return "message.p2s.agent.tool.summary.delete_subagent";
+            case "list_profiles":
+                return "message.p2s.agent.tool.summary.list_profiles";
+            case "get_profile":
+                return "message.p2s.agent.tool.summary.get_profile";
+            case "get_project_state":
+                return "message.p2s.agent.tool.summary.get_project_state";
+            case "read_workspace_file":
+                return "message.p2s.agent.tool.summary.read_workspace_file";
+            case "create_workspace_file":
+                return "message.p2s.agent.tool.summary.create_workspace_file";
+            case "rename_workspace_file":
+                return "message.p2s.agent.tool.summary.rename_workspace_file";
+            case "delete_workspace_file":
+                return "message.p2s.agent.tool.summary.delete_workspace_file";
+            case "propose_patch":
+                return "message.p2s.agent.tool.summary.propose_patch";
+            case "search_block_ids":
+                return "message.p2s.agent.tool.summary.search_block_ids";
+            default:
+                return "";
+        }
     }
 
     private static String rawToolName(AgentMessage.ToolCall call) {
@@ -1221,7 +1293,7 @@ public final class ClientAgentManager {
             return "unknown";
         }
         String name = call.name().trim();
-        return name.isBlank() ? "unknown" : name;
+        return P2SBackport.isBlank(name) ? "unknown" : name;
     }
 
     private static String buildToolDetail(AgentMessage.ToolCall call, JsonObject payload) {
@@ -1230,7 +1302,7 @@ public final class ClientAgentManager {
         appendToolArgumentDetails(lines, normalizeArgsObject(call == null ? null : call.arguments()));
         if (payload == null || !asBoolean(payload, "ok", true)) {
             String error = payload == null ? "Execution failed" : asString(payload, "error");
-            if (error.isBlank()) {
+            if (P2SBackport.isBlank(error)) {
                 error = "Execution failed";
             }
             lines.add(P2SI18n.tr("message.p2s.agent.tool.detail.error", error).getString());
@@ -1252,7 +1324,7 @@ public final class ClientAgentManager {
         }
         for (Map.Entry<String, JsonElement> entry : args.entrySet()) {
             String key = entry.getKey();
-            if (key == null || key.isBlank() || handledKeys.contains(key)) {
+            if (key == null || P2SBackport.isBlank(key) || handledKeys.contains(key)) {
                 continue;
             }
             appendToolArgumentLine(lines, args, key);
@@ -1260,11 +1332,11 @@ public final class ClientAgentManager {
     }
 
     private static void appendToolArgumentLine(List<String> lines, JsonObject args, String key) {
-        if (args == null || key == null || key.isBlank() || !args.has(key)) {
+        if (args == null || key == null || P2SBackport.isBlank(key) || !args.has(key)) {
             return;
         }
         String value = formatToolArgumentValue(args.get(key));
-        if (value.isBlank()) {
+        if (P2SBackport.isBlank(value)) {
             return;
         }
         lines.add(key + ": " + value);
@@ -1295,7 +1367,7 @@ public final class ClientAgentManager {
     // ---------------------------------------------------------------- session persistence
 
     private static String sessionId(LocalSession session) {
-        if (session == null || session.id == null || session.id.isBlank()) {
+        if (session == null || session.id == null || P2SBackport.isBlank(session.id)) {
             return "default";
         }
         return session.id;
@@ -1319,14 +1391,14 @@ public final class ClientAgentManager {
         for (ClientSessionState.ChatMessage message : view.messages()) {
             chatLog.add(new SessionPersistence.ChatMessageEntry(message.id(), message.role(),
                     message.text(), message.kind(), message.detail()));
-            if (title.isBlank() && P2SI18n.isUserRole(message.role())) {
+            if (P2SBackport.isBlank(title) && P2SI18n.isUserRole(message.role())) {
                 title = message.text().trim();
             }
         }
         if (title.length() > 60) {
             title = title.substring(0, 57) + "...";
         }
-        if (title.isBlank()) {
+        if (P2SBackport.isBlank(title)) {
             title = P2SI18n.tr("screen.p2s.sessions.default_title",
                     session.id.substring(0, Math.min(8, session.id.length()))).getString();
         }
@@ -1341,15 +1413,15 @@ public final class ClientAgentManager {
                 options.add(new SessionPersistence.ChoiceOptionEntry(option.id(), option.label(), option.description()));
             }
             choice = new SessionPersistence.ChoiceRequestEntry(view.pendingChoice().requestId(),
-                    view.pendingChoice().prompt(), List.copyOf(options));
+                    view.pendingChoice().prompt(), P2SBackport.listCopyOf(options));
         }
         session.selectedWorkspacePath = view.selectedWorkspacePath();
         // The persisted history keeps the previous wire format: system message first.
-        var checkpoint = session.contextWindow.checkpoint();
+        ClientHistoryCompactor.Checkpoint checkpoint = session.contextWindow.checkpoint();
         List<JsonObject> history = SessionTranscript.encode(systemPrompt(), session.agent.messages());
         return new SessionPersistence.SavedSession(
                 session.id, session.projectId, title, session.createdAt, System.currentTimeMillis(),
-                chatLog.size(), history, List.copyOf(chatLog), List.copyOf(plan),
+                chatLog.size(), history, P2SBackport.listCopyOf(chatLog), P2SBackport.listCopyOf(plan),
                 view.planExplanation(), session.selectedWorkspacePath, choice, scriptStoreJson(session),
                 checkpoint.firstKept(), checkpoint.summary());
     }
@@ -1460,7 +1532,7 @@ public final class ClientAgentManager {
             }
         }
 
-        List<SessionPersistence.SessionIndexEntry> stored = (projectId == null || projectId.isBlank())
+        List<SessionPersistence.SessionIndexEntry> stored = (projectId == null || P2SBackport.isBlank(projectId))
                 ? SessionPersistence.listSessions()
                 : SessionPersistence.listSessions(projectId);
         Map<String, SessionPersistence.SessionIndexEntry> latest = new LinkedHashMap<>();
@@ -1468,7 +1540,7 @@ public final class ClientAgentManager {
             latest.put(entry.id(), entry);
         }
         for (SessionPersistence.SavedSession pending : PENDING_SAVES.values()) {
-            if (projectId == null || projectId.isBlank() || projectId.equals(pending.projectId())) {
+            if (projectId == null || P2SBackport.isBlank(projectId) || projectId.equals(pending.projectId())) {
                 latest.put(pending.id(), new SessionPersistence.SessionIndexEntry(pending.id(), pending.projectId(),
                         pending.title(), pending.createdAt(), pending.updatedAt(), pending.messageCount()));
             }
@@ -1482,7 +1554,7 @@ public final class ClientAgentManager {
             return;
         }
         SessionPersistence.SessionIndexEntry latestEntry = sessions.get(0);
-        if (latestEntry == null || latestEntry.id() == null || latestEntry.id().isBlank()) {
+        if (latestEntry == null || latestEntry.id() == null || P2SBackport.isBlank(latestEntry.id())) {
             return;
         }
         restoreSession(latestEntry.id());
@@ -1501,7 +1573,7 @@ public final class ClientAgentManager {
     }
 
     public static void restoreSession(String sessionId) {
-        if (sessionId == null || sessionId.isBlank()) {
+        if (sessionId == null || P2SBackport.isBlank(sessionId)) {
             return;
         }
         if (!ClientServerBridge.hasRequiredServer()) {
@@ -1576,7 +1648,7 @@ public final class ClientAgentManager {
                 }
             }
             if ((saved.planItems() != null && !saved.planItems().isEmpty())
-                    || (saved.planExplanation() != null && !saved.planExplanation().isBlank())) {
+                    || (saved.planExplanation() != null && !P2SBackport.isBlank(saved.planExplanation()))) {
                 List<ClientSessionState.PlanItem> items = new ArrayList<>();
                 if (saved.planItems() != null) {
                     for (SessionPersistence.PlanItemEntry entry : saved.planItems()) {
@@ -1644,7 +1716,7 @@ public final class ClientAgentManager {
         // rather than leaving it able to dispatch tools against the new project.
         closeCurrentSessionInternal(false);
         String projectId = ClientSessionState.getProjectId();
-        if (projectId != null && !projectId.isBlank()) {
+        if (projectId != null && !P2SBackport.isBlank(projectId)) {
             restoreLatestSession(projectId, false);
         }
     }
@@ -1685,21 +1757,21 @@ public final class ClientAgentManager {
 
     private static String buildStartPayload(LocalSession session) {
         JsonObject json = new JsonObject();
-        if (session != null && session.id != null && !session.id.isBlank()) {
+        if (session != null && session.id != null && !P2SBackport.isBlank(session.id)) {
             json.addProperty("sessionId", session.id);
         }
         String projectId = session == null ? "" : session.projectId;
-        if ((projectId == null || projectId.isBlank()) && ClientSessionState.hasProject()) {
+        if ((projectId == null || P2SBackport.isBlank(projectId)) && ClientSessionState.hasProject()) {
             projectId = ClientSessionState.getProjectId();
         }
-        if (projectId != null && !projectId.isBlank()) {
+        if (projectId != null && !P2SBackport.isBlank(projectId)) {
             json.addProperty("projectId", projectId);
         }
         String selectedWorkspacePath = session == null ? "" : session.selectedWorkspacePath;
-        if ((selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) && ClientSessionState.isActive()) {
+        if ((selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) && ClientSessionState.isActive()) {
             selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
         }
-        if (selectedWorkspacePath != null && !selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath != null && !P2SBackport.isBlank(selectedWorkspacePath)) {
             json.addProperty("selectedWorkspacePath", selectedWorkspacePath);
         }
         return GSON.toJson(json);
@@ -1714,7 +1786,7 @@ public final class ClientAgentManager {
             return currentSession;
         }
         String projectId = ClientSessionState.getProjectId();
-        if (projectId == null || projectId.isBlank()) {
+        if (projectId == null || P2SBackport.isBlank(projectId)) {
             postToClient(() -> ClientSessionState.onChatResponse(
                     "No project is open. Open or create a project first.",
                     false,
@@ -1725,9 +1797,9 @@ public final class ClientAgentManager {
 
         LocalSession session = new LocalSession();
         String existingSessionId = ClientSessionState.isActive() ? ClientSessionState.getSessionId() : "";
-        session.id = existingSessionId == null || existingSessionId.isBlank() ? UUID.randomUUID().toString() : existingSessionId;
+        session.id = existingSessionId == null || P2SBackport.isBlank(existingSessionId) ? UUID.randomUUID().toString() : existingSessionId;
         session.runs = new AgentRunGuard(session.id, connectionEpoch);
-        session.agent = createAgent(session, List.of());
+        session.agent = createAgent(session, P2SBackport.listOf());
         session.createdAt = System.currentTimeMillis();
         session.projectId = projectId;
         session.selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
@@ -1812,10 +1884,41 @@ public final class ClientAgentManager {
         mc.execute(action);
     }
 
-    private record PendingApproval(String path, String revision) {
-        PendingApproval {
+    private static final class PendingApproval {
+        private final String path;
+        private final String revision;
+
+        private PendingApproval(String path, String revision) {
             path = path == null ? "" : path;
             revision = revision == null ? "" : revision;
+            this.path = path;
+            this.revision = revision;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public String revision() {
+            return revision;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PendingApproval)) return false;
+            PendingApproval other = (PendingApproval) o;
+            return java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.revision, other.revision);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, revision);
+        }
+
+        @Override
+        public String toString() {
+            return "PendingApproval[path=" + this.path + ", revision=" + this.revision + "]";
         }
     }
 

@@ -263,57 +263,83 @@ public class P2SMultiLineTextEditor {
         }
 
         boolean selecting = P2SInputCompat.hasShiftDown();
-        return switch (keyCode) {
-            case P2SInputCompat.KEY_ENTER, P2SInputCompat.KEY_KP_ENTER -> {
+        switch (keyCode) {
+            case P2SInputCompat.KEY_ENTER:
+            case P2SInputCompat.KEY_KP_ENTER:
+            {
+
                 insertText("\n");
-                yield true;
-            }
-            case P2SInputCompat.KEY_BACKSPACE -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_BACKSPACE:
+            {
+
                 backspaceChar();
-                yield true;
-            }
-            case P2SInputCompat.KEY_DELETE -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_DELETE:
+            {
+
                 deleteChar();
-                yield true;
-            }
-            case P2SInputCompat.KEY_LEFT -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_LEFT:
+            {
+
                 moveCursorHorizontal(-1, selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_RIGHT -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_RIGHT:
+            {
+
                 moveCursorHorizontal(1, selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_UP -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_UP:
+            {
+
                 moveCursorVertical(-1, selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_DOWN -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_DOWN:
+            {
+
                 moveCursorVertical(1, selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_HOME -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_HOME:
+            {
+
                 moveCursorToLineStart(selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_END -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_END:
+            {
+
                 moveCursorToLineEnd(selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_PAGE_UP -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_PAGE_UP:
+            {
+
                 moveCursorVertical(-Math.max(1, visibleRows() - 1), selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_PAGE_DOWN -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_PAGE_DOWN:
+            {
+
                 moveCursorVertical(Math.max(1, visibleRows() - 1), selecting);
-                yield true;
-            }
-            case P2SInputCompat.KEY_TAB -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_TAB:
+            {
+
                 insertText("    ");
-                yield true;
-            }
-            default -> false;
-        };
+                return true;
+                        }
+            default:
+                return false;
+        }
     }
 
     public boolean charTyped(char codePoint, int modifiers) {
@@ -722,6 +748,51 @@ public class P2SMultiLineTextEditor {
         return text.substring(0, end) + ellipsis;
     }
 
-    private record SelectionRange(int startLine, int startColumn, int endLine, int endColumn) {
+    private static final class SelectionRange {
+        private final int startLine;
+        private final int startColumn;
+        private final int endLine;
+        private final int endColumn;
+
+        private SelectionRange(int startLine, int startColumn, int endLine, int endColumn) {
+            this.startLine = startLine;
+            this.startColumn = startColumn;
+            this.endLine = endLine;
+            this.endColumn = endColumn;
+        }
+
+        public int startLine() {
+            return startLine;
+        }
+
+        public int startColumn() {
+            return startColumn;
+        }
+
+        public int endLine() {
+            return endLine;
+        }
+
+        public int endColumn() {
+            return endColumn;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SelectionRange)) return false;
+            SelectionRange other = (SelectionRange) o;
+            return this.startLine == other.startLine && this.startColumn == other.startColumn && this.endLine == other.endLine && this.endColumn == other.endColumn;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(startLine, startColumn, endLine, endColumn);
+        }
+
+        @Override
+        public String toString() {
+            return "SelectionRange[startLine=" + this.startLine + ", startColumn=" + this.startColumn + ", endLine=" + this.endLine + ", endColumn=" + this.endColumn + "]";
+        }
     }
 }

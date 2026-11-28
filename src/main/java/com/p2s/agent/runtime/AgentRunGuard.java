@@ -61,6 +61,45 @@ public final class AgentRunGuard {
         running = false;
     }
 
-    public record RunIdentity(String sessionId, long connectionEpoch, UUID runId) {
+    public static final class RunIdentity {
+        private final String sessionId;
+        private final long connectionEpoch;
+        private final UUID runId;
+
+        public RunIdentity(String sessionId, long connectionEpoch, UUID runId) {
+            this.sessionId = sessionId;
+            this.connectionEpoch = connectionEpoch;
+            this.runId = runId;
+        }
+
+        public String sessionId() {
+            return sessionId;
+        }
+
+        public long connectionEpoch() {
+            return connectionEpoch;
+        }
+
+        public UUID runId() {
+            return runId;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof RunIdentity)) return false;
+            RunIdentity other = (RunIdentity) o;
+            return java.util.Objects.equals(this.sessionId, other.sessionId) && this.connectionEpoch == other.connectionEpoch && java.util.Objects.equals(this.runId, other.runId);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(sessionId, connectionEpoch, runId);
+        }
+
+        @Override
+        public String toString() {
+            return "RunIdentity[sessionId=" + this.sessionId + ", connectionEpoch=" + this.connectionEpoch + ", runId=" + this.runId + "]";
+        }
     }
 }

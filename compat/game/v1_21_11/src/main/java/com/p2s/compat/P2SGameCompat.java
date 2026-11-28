@@ -169,4 +169,12 @@ public final class P2SGameCompat {
     public static MutableComponent emptyText() {
         return Component.empty();
     }
+
+    public static net.minecraft.world.phys.Vec3 eyePosition(net.minecraft.world.entity.Entity entity) {
+        return entity.getEyePosition();
+    }
+
+    public static float yRot(net.minecraft.world.entity.Entity entity) {
+        return entity.getYRot();
+    }
 }

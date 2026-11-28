@@ -58,7 +58,9 @@ def compatSpecs = [
 	[facet: 'hud', tier: (findProperty('compat_hud') ?: 'v1_21').toString()],
 	[facet: 'gfx', tier: (findProperty('compat_gfx') ?: 'v1_21').toString()],
 	[facet: 'gui', tier: (findProperty('compat_gui') ?: 'v1_21').toString()],
-	[facet: 'mixins', tier: (findProperty('compat_mixins') ?: 'v1_21').toString()]
+	[facet: 'mixins', tier: (findProperty('compat_mixins') ?: 'v1_21').toString()],
+	[facet: 'logger', tier: (findProperty('compat_logger') ?: 'slf4j').toString()],
+	[facet: 'rhino', tier: (findProperty('compat_rhino') ?: 'modern').toString()]
 ]
 def compatCoreTier = (findProperty('compat_core') ?: '').toString().trim()
 if (compatCoreTier) {
@@ -176,13 +178,15 @@ if (splitEnv) {
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = targetJava
+	if (targetJava >= 9) {
+		it.options.release = targetJava
+	}
 }
 
 java {
 	withSourcesJar()
 
-	if (targetJava > 21) {
+	if (targetJava == 8 || targetJava > 21) {
 		toolchain {
 			languageVersion = JavaLanguageVersion.of(targetJava)
 		}

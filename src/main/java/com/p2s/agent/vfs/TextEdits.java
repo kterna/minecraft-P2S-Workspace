@@ -7,7 +7,40 @@ public final class TextEdits {
     private TextEdits() {
     }
 
-    public record Edit(String oldText, String newText) {
+    public static final class Edit {
+        private final String oldText;
+        private final String newText;
+
+        public Edit(String oldText, String newText) {
+            this.oldText = oldText;
+            this.newText = newText;
+        }
+
+        public String oldText() {
+            return oldText;
+        }
+
+        public String newText() {
+            return newText;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Edit)) return false;
+            Edit other = (Edit) o;
+            return java.util.Objects.equals(this.oldText, other.oldText) && java.util.Objects.equals(this.newText, other.newText);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(oldText, newText);
+        }
+
+        @Override
+        public String toString() {
+            return "Edit[oldText=" + this.oldText + ", newText=" + this.newText + "]";
+        }
     }
 
     /**
@@ -29,7 +62,7 @@ public final class TextEdits {
             }
             int first = current.indexOf(oldText);
             if (first < 0) {
-                String hint = current.contains(oldText.strip())
+                String hint = current.contains(com.p2s.P2SBackport.strip(oldText))
                         ? " (it matches after trimming whitespace; copy the exact text including indentation)"
                         : " (read the file again; it may have changed)";
                 throw new VfsException("Edit " + index + ": old_text not found" + hint);

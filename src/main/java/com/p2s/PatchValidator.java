@@ -8,57 +8,21 @@ import java.util.Map;
 import java.util.Set;
 
 public final class PatchValidator {
-    private static final Set<String> SUPPORTED_OPS = Set.of(
-            "insert_part",
-            "delete_part",
-            "replace_part",
-            "insert_actions",
-            "delete_actions",
-            "replace_actions",
-            "move_actions",
-            "update_palette"
-    );
+    private static final Set<String> SUPPORTED_OPS = P2SBackport.setOf("insert_part", "delete_part", "replace_part", "insert_actions", "delete_actions", "replace_actions", "move_actions", "update_palette");
 
     private static final String SUPPORTED_OPS_TEXT = "insert_part, delete_part, replace_part, insert_actions, delete_actions, replace_actions, move_actions, update_palette";
 
-    private static final Set<String> SUPPORTED_ACTION_TYPES = Set.of(
-            "box",
-            "plane",
-            "line",
-            "points"
-    );
+    private static final Set<String> SUPPORTED_ACTION_TYPES = P2SBackport.setOf("box", "plane", "line", "points");
 
-    private static final Set<String> LEGACY_ACTION_TYPES = Set.of(
-            "fill",
-            "frame",
-            "set"
-    );
+    private static final Set<String> LEGACY_ACTION_TYPES = P2SBackport.setOf("fill", "frame", "set");
 
-    private static final Set<String> SUPPORTED_BOX_MODES = Set.of(
-            "solid",
-            "shell",
-            "walls"
-    );
+    private static final Set<String> SUPPORTED_BOX_MODES = P2SBackport.setOf("solid", "shell", "walls");
 
-    private static final Set<String> SUPPORTED_PLANE_MODES = Set.of(
-            "solid",
-            "outline"
-    );
+    private static final Set<String> SUPPORTED_PLANE_MODES = P2SBackport.setOf("solid", "outline");
 
-    private static final Set<String> SUPPORTED_AXES = Set.of(
-            "x",
-            "y",
-            "z"
-    );
+    private static final Set<String> SUPPORTED_AXES = P2SBackport.setOf("x", "y", "z");
 
-    private static final Set<String> SUPPORTED_FACING = Set.of(
-            "north",
-            "south",
-            "east",
-            "west",
-            "up",
-            "down"
-    );
+    private static final Set<String> SUPPORTED_FACING = P2SBackport.setOf("north", "south", "east", "west", "up", "down");
 
     private PatchValidator() {
     }
@@ -91,7 +55,7 @@ public final class PatchValidator {
         validateBlockReferences(patch, candidateScript, result);
 
         String baseRevision = patch.baseRevision == null ? "" : patch.baseRevision.trim();
-        if (!baseRevision.isBlank() && currentRevision != null && !currentRevision.isBlank() && !baseRevision.equals(currentRevision)) {
+        if (!P2SBackport.isBlank(baseRevision) && currentRevision != null && !P2SBackport.isBlank(currentRevision) && !baseRevision.equals(currentRevision)) {
             result.addError("Patch base_revision mismatch");
         }
 
@@ -137,7 +101,7 @@ public final class PatchValidator {
             }
 
             String opName = normalize(op.op);
-            if (opName.isBlank()) {
+            if (P2SBackport.isBlank(opName)) {
                 result.addError(prefix + " missing op");
                 continue;
             }
@@ -151,41 +115,59 @@ public final class PatchValidator {
             }
 
             switch (opName) {
-                case "insert_part" -> {
+                case "insert_part":
+                    {
                     if (op.actionsAdd == null || op.actionsAdd.isEmpty()) {
                         result.addError(prefix + " insert_part requires actions_add");
                     }
                     validateAddActions(op.actionsAdd, prefix, result);
                 }
-                case "delete_part" -> {
+                    break;
+                case "delete_part":
+                    {
                     validateOldActions(op.oldActions, prefix, "delete_part", result);
                 }
-                case "replace_part" -> {
+                    break;
+                case "replace_part":
+                    {
                     validateOldActions(op.oldActions, prefix, "replace_part", result);
                     validateNewActions(op.newActions, prefix, "replace_part", result);
                 }
-                case "insert_actions" -> {
+                    break;
+                case "insert_actions":
+                    {
                     if (op.actionsAdd == null || op.actionsAdd.isEmpty()) {
                         result.addError(prefix + " insert_actions requires actions_add");
                     }
                     validateAddActions(op.actionsAdd, prefix, result);
                 }
-                case "delete_actions" -> {
+                    break;
+                case "delete_actions":
+                    {
                     validateOldActions(op.oldActions, prefix, "delete_actions", result);
                 }
-                case "replace_actions" -> {
+                    break;
+                case "replace_actions":
+                    {
                     validateOldActions(op.oldActions, prefix, "replace_actions", result);
                     validateNewActions(op.newActions, prefix, "replace_actions", result);
                 }
-                case "move_actions" -> {
+                    break;
+                case "move_actions":
+                    {
                     validateOldActions(op.oldActions, prefix, "move_actions", result);
                     validateOffset(op.offset, prefix, result);
                 }
-                case "update_palette" -> {
+                    break;
+                case "update_palette":
+                    {
                     validatePaletteEntries(op.entries, prefix, result);
                 }
-                default -> {
+                    break;
+                default:
+                    {
                 }
+                    break;
             }
         }
     }
@@ -240,7 +222,7 @@ public final class PatchValidator {
                 continue;
             }
             // new_value validation: if adding or modifying, new_value should resolve
-            if (entry.newValue != null && !entry.newValue.isBlank()) {
+            if (entry.newValue != null && !P2SBackport.isBlank(entry.newValue)) {
                 if (StructureBuilder.resolveDirectBlockState(entry.newValue.trim()) == null) {
                     result.addError(path + " new_value '" + entry.newValue + "' is not a valid block id");
                 }
@@ -257,7 +239,7 @@ public final class PatchValidator {
             return;
         }
         Map<String, String> palette = candidateScript == null || candidateScript.palette == null
-                ? Map.of()
+                ? P2SBackport.mapOf()
                 : candidateScript.palette;
 
         for (int i = 0; i < patch.operations.size(); i++) {
@@ -277,7 +259,7 @@ public final class PatchValidator {
                 for (int j = 0; j < op.entries.size(); j++) {
                     PatchModels.PaletteEntry entry = op.entries.get(j);
                     if (entry == null) continue;
-                    if (entry.newValue != null && !entry.newValue.isBlank()) {
+                    if (entry.newValue != null && !P2SBackport.isBlank(entry.newValue)) {
                         // Already validated in validatePaletteEntries
                     }
                 }
@@ -336,7 +318,8 @@ public final class PatchValidator {
         }
 
         switch (type) {
-            case "box" -> {
+            case "box":
+                {
                 if (!isVec3(action.from)) {
                     result.addError(path + " requires from=[x,y,z]");
                 }
@@ -344,13 +327,15 @@ public final class PatchValidator {
                     result.addError(path + " requires to=[x,y,z]");
                 }
                 String mode = normalize(action.mode);
-                if (mode.isBlank()) {
+                if (P2SBackport.isBlank(mode)) {
                     result.addError(path + " box requires mode=solid|shell|walls");
                 } else if (!SUPPORTED_BOX_MODES.contains(mode)) {
                     result.addError(path + " invalid box mode '" + action.mode + "'");
                 }
             }
-            case "plane" -> {
+                break;
+            case "plane":
+                {
                 if (!isVec3(action.from)) {
                     result.addError(path + " requires from=[x,y,z]");
                 }
@@ -358,13 +343,13 @@ public final class PatchValidator {
                     result.addError(path + " requires to=[x,y,z]");
                 }
                 String axis = normalize(action.axis);
-                if (axis.isBlank()) {
+                if (P2SBackport.isBlank(axis)) {
                     result.addError(path + " plane requires axis=x|y|z");
                 } else if (!SUPPORTED_AXES.contains(axis)) {
                     result.addError(path + " invalid axis '" + action.axis + "'");
                 }
                 String mode = normalize(action.mode);
-                if (mode.isBlank()) {
+                if (P2SBackport.isBlank(mode)) {
                     result.addError(path + " plane requires mode=solid|outline");
                 } else if (!SUPPORTED_PLANE_MODES.contains(mode)) {
                     result.addError(path + " invalid plane mode '" + action.mode + "'");
@@ -376,7 +361,9 @@ public final class PatchValidator {
                     }
                 }
             }
-            case "line" -> {
+                break;
+            case "line":
+                {
                 if (!isVec3(action.from)) {
                     result.addError(path + " requires from=[x,y,z]");
                 }
@@ -384,7 +371,9 @@ public final class PatchValidator {
                     result.addError(path + " requires to=[x,y,z]");
                 }
             }
-            case "points" -> {
+                break;
+            case "points":
+                {
                 if (action.at == null || action.at.isEmpty()) {
                     result.addError(path + " points requires non-empty at");
                 } else {
@@ -396,8 +385,11 @@ public final class PatchValidator {
                     }
                 }
             }
-            default -> {
+                break;
+            default:
+                {
             }
+                break;
         }
     }
 
@@ -410,7 +402,7 @@ public final class PatchValidator {
     }
 
     private static boolean isBlank(String value) {
-        return value == null || value.isBlank();
+        return value == null || P2SBackport.isBlank(value);
     }
 
     private static void validatePartBasics(StructureBuilder.VbsScriptV2 candidateScript, PatchModels.ValidationResult result) {
@@ -420,7 +412,7 @@ public final class PatchValidator {
         List<String> duplicateNames = new ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (StructureBuilder.StructurePart part : candidateScript.structures) {
-            if (part == null || part.name == null || part.name.isBlank()) {
+            if (part == null || part.name == null || P2SBackport.isBlank(part.name)) {
                 result.addError("Part has blank name");
                 continue;
             }
@@ -471,12 +463,16 @@ public final class PatchValidator {
     }
 
     private static int axisIndex(String axis) {
-        return switch (normalize(axis)) {
-            case "x" -> 0;
-            case "y" -> 1;
-            case "z" -> 2;
-            default -> -1;
-        };
+        switch (normalize(axis)) {
+            case "x":
+                return 0;
+            case "y":
+                return 1;
+            case "z":
+                return 2;
+            default:
+                return -1;
+        }
     }
 
     private static boolean checkVec(List<Integer> vec, int maxX, int maxY, int maxZ) {
@@ -526,11 +522,11 @@ public final class PatchValidator {
                 .append(stats.overriddenByHigherPriority).append(" by higher priority, ")
                 .append(stats.overriddenBySamePriority).append(" by same priority).");
         String topOverriders = formatTopCounts(stats.overriderCounts, 3);
-        if (!topOverriders.isBlank()) {
+        if (!P2SBackport.isBlank(topOverriders)) {
             sb.append(" Top overwriters: ").append(topOverriders).append(".");
         }
         String topOverridden = formatTopCounts(stats.overriddenCounts, 3);
-        if (!topOverridden.isBlank()) {
+        if (!P2SBackport.isBlank(topOverridden)) {
             sb.append(" Most overwritten: ").append(topOverridden).append(".");
         }
         result.addWarning(sb.toString());
@@ -552,7 +548,7 @@ public final class PatchValidator {
         List<String> parts = new ArrayList<>();
         for (int i = 0; i < size; i++) {
             Map.Entry<String, Integer> entry = entries.get(i);
-            if (entry.getKey() == null || entry.getKey().isBlank()) {
+            if (entry.getKey() == null || P2SBackport.isBlank(entry.getKey())) {
                 continue;
             }
             parts.add(entry.getKey() + "(+" + entry.getValue() + ")");

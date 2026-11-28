@@ -18,14 +18,14 @@ class ClientContextWindowTest {
     @Test
     void reviewAfterManyShortTurnsStillSeesTheFirstUserTask() {
         List<AgentMessage> raw = conversation(450);
-        var review = AgentMessage.User.of("Player review: APPLIED dome and walls");
+        com.p2s.agent.core.AgentMessage.User review = AgentMessage.User.of("Player review: APPLIED dome and walls");
         raw.add(review);
         ClientContextWindow window = window((request, signal, sink) -> {
             assertEquals(raw, request.messages());
             return assistant("done");
         }, (messages, signal) -> { throw new AssertionError("well under 128k"); });
         window.stream(context(raw), AbortSignal.none(), ignored -> {});
-        var restored = SessionTranscript.decode(SessionTranscript.encode("system", raw));
+        java.util.List<com.p2s.agent.core.AgentMessage> restored = SessionTranscript.decode(SessionTranscript.encode("system", raw));
         assertEquals(raw, restored);
         assertEquals(raw.get(0), restored.get(0));
         assertEquals(review, restored.get(restored.size() - 1));
@@ -34,27 +34,27 @@ class ClientContextWindowTest {
     @Test
     void compactMaintainsToolBatchesAndUpdatesPreviousSummaryOnlyWithTheNewPrefix() throws Exception {
         List<AgentMessage> raw = conversation(60);
-        var call = new AgentMessage.Assistant("", "", List.of(AgentMessage.ToolCall.valid("1", "read", "{}", new JsonObject())),
+        com.p2s.agent.core.AgentMessage.Assistant call = new AgentMessage.Assistant("", "", P2SBackport.listOf(AgentMessage.ToolCall.valid("1", "read", "{}", new JsonObject())),
                 AgentMessage.StopReason.TOOL_USE, "", 1);
         raw.add(call);
         raw.add(new AgentMessage.ToolResult("1", "read", new JsonObject(), false, 2));
         raw.add(AgentMessage.User.of("review recent"));
-        var checkpoint = ClientHistoryCompactor.compact(raw, ClientHistoryCompactor.Checkpoint.EMPTY, 128_000, 160,
+        ClientHistoryCompactor.Checkpoint checkpoint = ClientHistoryCompactor.compact(raw, ClientHistoryCompactor.Checkpoint.EMPTY, 128_000, 160,
                 ClientHistoryCompactor.Trigger.MANUAL, "", AbortSignal.none(), request -> {
                     String text = request.get(request.size() - 1).get("content").getAsString();
                     assertFalse(text.contains("review recent"));
                     assertTrue(text.contains("step 0 "));
                     return "summary one";
                 });
-        var first = checkpoint.project(raw);
+        java.util.List<com.p2s.agent.core.AgentMessage> first = checkpoint.project(raw);
         assertEquals(raw.get(0), first.get(0));
         assertTrue(first.contains(call));
         assertEquals(raw.get(raw.size() - 2), first.get(first.indexOf(call) + 1));
         assertEquals(raw.get(raw.size() - 1), first.get(first.size() - 1));
         assertEquals(checkpoint, ClientHistoryCompactor.Checkpoint.restore(checkpoint.firstKept(),
                 checkpoint.summary(), SessionTranscript.decode(SessionTranscript.encode("", raw))));
-        for (int i = 0; i < 40; i++) raw.add(assistant("later " + i + " " + "z".repeat(60)));
-        var second = ClientHistoryCompactor.compact(raw, checkpoint, 128_000, 160, ClientHistoryCompactor.Trigger.MANUAL,
+        for (int i = 0; i < 40; i++) raw.add(assistant("later " + i + " " + P2SBackport.repeat("z", 60)));
+        ClientHistoryCompactor.Checkpoint second = ClientHistoryCompactor.compact(raw, checkpoint, 128_000, 160, ClientHistoryCompactor.Trigger.MANUAL,
                 "", AbortSignal.none(), request -> {
                     String text = request.get(request.size() - 1).get("content").getAsString();
                     assertTrue(text.contains("summary one"));
@@ -74,8 +74,8 @@ class ClientContextWindowTest {
         assertEquals(4 + 4, ClientHistoryCompactor.textTokens("build a tower"));
         assertEquals(4 + 6, ClientHistoryCompactor.textTokens("建一座瞭望塔"));
         List<AgentMessage> raw = conversation(80);
-        var summaries = new AtomicInteger();
-        var window = new ClientContextWindow((ctx, signal, sink) -> {
+        java.util.concurrent.atomic.AtomicInteger summaries = new AtomicInteger();
+        ClientContextWindow window = new ClientContextWindow((ctx, signal, sink) -> {
             assertEquals(raw.get(0), ctx.messages().get(0));
             assertEquals(raw.get(raw.size() - 1), ctx.messages().get(ctx.messages().size() - 1));
             assertTrue(ctx.messages().size() < raw.size());
@@ -92,8 +92,8 @@ class ClientContextWindowTest {
 
     @Test
     void retriesOnlyOneOverflowAndDoesNotAppendThePromptTwice() {
-        var count = new AtomicInteger();
-        var summaries = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger count = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger summaries = new AtomicInteger();
         List<AgentMessage> raw = conversation(80);
         ClientContextWindow window = window((ctx, signal, sink) -> {
             if (count.incrementAndGet() == 2) {
@@ -113,10 +113,10 @@ class ClientContextWindowTest {
 
     @Test
     void failedOrCancelledSummaryDoesNotAdvanceTheCheckpointOrRetryTheRequest() {
-        for (boolean abort : List.of(true, false)) {
-            var signal = AbortSignal.create();
-            var calls = new AtomicInteger();
-            var window = new ClientContextWindow((context, s, sink) -> {
+        for (boolean abort : P2SBackport.listOf(true, false)) {
+            com.p2s.agent.core.AbortSignal signal = AbortSignal.create();
+            java.util.concurrent.atomic.AtomicInteger calls = new AtomicInteger();
+            ClientContextWindow window = new ClientContextWindow((context, s, sink) -> {
                 calls.incrementAndGet();
                 return AgentMessage.Assistant.failure(AgentMessage.StopReason.ERROR, "prompt is too long");
             }, () -> new ClientContextWindow.Settings(true, 128000, 20000, ""), (messages, s) -> {
@@ -131,15 +131,15 @@ class ClientContextWindowTest {
 
     @Test
     void oversizedLatestBatchIsSummarizedAsAUnitWhenTheProviderRejectsIt() {
-        var count = new AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger count = new AtomicInteger();
         List<AgentMessage> raw = new ArrayList<>();
         raw.add(AgentMessage.User.of("test"));
-        raw.add(new AgentMessage.Assistant("", "", List.of(AgentMessage.ToolCall.valid("1", "read", "{}", new JsonObject())),
+        raw.add(new AgentMessage.Assistant("", "", P2SBackport.listOf(AgentMessage.ToolCall.valid("1", "read", "{}", new JsonObject())),
                 AgentMessage.StopReason.TOOL_USE, "", 1));
         JsonObject payload = new JsonObject();
-        payload.addProperty("data", "a".repeat(18000));
+        payload.addProperty("data", P2SBackport.repeat("a", 18000));
         raw.add(new AgentMessage.ToolResult("1", "read", payload, false, 2));
-        var window = window((context, signal, sink) -> {
+        ClientContextWindow window = window((context, signal, sink) -> {
             if (count.incrementAndGet() == 1) {
                 return AgentMessage.Assistant.failure(AgentMessage.StopReason.ERROR, "maximum context length");
             }
@@ -158,9 +158,9 @@ class ClientContextWindowTest {
         assertEquals("请用石砖。", AgentPrompt.migrate("请用石砖。"));
         assertFalse(AgentPrompt.compose(true, "请用石砖。").contains("propose_patch"));
 
-        var failure = AgentMessage.Assistant.failure(AgentMessage.StopReason.ERROR, "network disconnected");
-        var truncated = new AgentMessage.Assistant("partial", "private thinking", List.of(), AgentMessage.StopReason.LENGTH, "", 14L);
-        List<AgentMessage> messages = List.of(AgentMessage.User.of("keep me"), failure, truncated);
+        com.p2s.agent.core.AgentMessage.Assistant failure = AgentMessage.Assistant.failure(AgentMessage.StopReason.ERROR, "network disconnected");
+        com.p2s.agent.core.AgentMessage.Assistant truncated = new AgentMessage.Assistant("partial", "private thinking", P2SBackport.listOf(), AgentMessage.StopReason.LENGTH, "", 14L);
+        List<AgentMessage> messages = P2SBackport.listOf(AgentMessage.User.of("keep me"), failure, truncated);
         assertEquals(messages, SessionTranscript.decode(SessionTranscript.encode("system", messages)));
     }
 
@@ -170,17 +170,17 @@ class ClientContextWindowTest {
     }
 
     private static StreamFunction.Context context(List<AgentMessage> raw) {
-        return new StreamFunction.Context("system", raw, List.of());
+        return new StreamFunction.Context("system", raw, P2SBackport.listOf());
     }
 
     private static List<AgentMessage> conversation(int count) {
         List<AgentMessage> raw = new ArrayList<>();
         raw.add(AgentMessage.User.of("Build a round observatory"));
-        for (int i = 0; i < count; i++) raw.add(assistant("step " + i + " " + "x".repeat(40)));
+        for (int i = 0; i < count; i++) raw.add(assistant("step " + i + " " + P2SBackport.repeat("x", 40)));
         return raw;
     }
 
     private static AgentMessage.Assistant assistant(String value) {
-        return new AgentMessage.Assistant(value, "", List.of(), AgentMessage.StopReason.STOP, "", 17L);
+        return new AgentMessage.Assistant(value, "", P2SBackport.listOf(), AgentMessage.StopReason.STOP, "", 17L);
     }
 }

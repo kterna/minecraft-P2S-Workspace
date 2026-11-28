@@ -37,7 +37,7 @@ public final class OpenAiMessageCodec {
      */
     public static List<JsonObject> toWire(String systemPrompt, List<AgentMessage> messages) {
         List<JsonObject> wire = new ArrayList<>();
-        if (systemPrompt != null && !systemPrompt.isBlank()) {
+        if (systemPrompt != null && !com.p2s.P2SBackport.isBlank(systemPrompt)) {
             JsonObject system = new JsonObject();
             system.addProperty("role", "system");
             system.addProperty("content", systemPrompt);
@@ -48,7 +48,8 @@ public final class OpenAiMessageCodec {
             if (encoded == null) {
                 continue;
             }
-            if (message instanceof AgentMessage.Assistant assistant) {
+            if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 if (!assistant.thinking().isEmpty()) {
                     encoded.addProperty("reasoning_content", assistant.thinking());
                 }
@@ -75,13 +76,15 @@ public final class OpenAiMessageCodec {
     }
 
     public static JsonObject encode(AgentMessage message) {
-        if (message instanceof AgentMessage.User user) {
+        if (message instanceof AgentMessage.User) {
+            AgentMessage.User user = (AgentMessage.User) message;
             JsonObject json = new JsonObject();
             json.addProperty("role", "user");
             json.addProperty("content", user.content());
             return json;
         }
-        if (message instanceof AgentMessage.Assistant assistant) {
+        if (message instanceof AgentMessage.Assistant) {
+            AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
             JsonObject json = new JsonObject();
             json.addProperty("role", "assistant");
             if (assistant.text().isEmpty()) {
@@ -108,10 +111,11 @@ public final class OpenAiMessageCodec {
             }
             return json;
         }
-        if (message instanceof AgentMessage.ToolResult result) {
+        if (message instanceof AgentMessage.ToolResult) {
+            AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
             JsonObject json = new JsonObject();
             json.addProperty("role", "tool");
-            if (!result.toolCallId().isBlank()) {
+            if (!com.p2s.P2SBackport.isBlank(result.toolCallId())) {
                 json.addProperty("tool_call_id", result.toolCallId());
             }
             json.addProperty("content", GSON.toJson(result.content()));
@@ -122,7 +126,7 @@ public final class OpenAiMessageCodec {
 
     private static String normalizedArguments(AgentMessage.ToolCall call) {
         String raw = call.rawArguments();
-        return raw.isBlank() ? GSON.toJson(call.arguments()) : raw;
+        return com.p2s.P2SBackport.isBlank(raw) ? GSON.toJson(call.arguments()) : raw;
     }
 
     /** Parse persisted or legacy wire history. Leading system messages become the system prompt. */
@@ -141,7 +145,7 @@ public final class OpenAiMessageCodec {
             String role = string(json, "role");
             if ("system".equals(role)) {
                 if (leading) {
-                    if (!system.isEmpty()) {
+                    if (system.length() > 0) {
                         system.append("\n\n");
                     }
                     system.append(contentText(json.get("content")));
@@ -153,17 +157,25 @@ public final class OpenAiMessageCodec {
             }
             leading = false;
             switch (role) {
-                case "user" -> messages.add(new AgentMessage.User(contentText(json.get("content")), 0L));
-                case "assistant" -> messages.add(decodeAssistant(json, toolNames));
-                case "tool" -> {
+                case "user":
+                    messages.add(new AgentMessage.User(contentText(json.get("content")), 0L));
+                    break;
+                case "assistant":
+                    messages.add(decodeAssistant(json, toolNames));
+                    break;
+                case "tool":
+                    {
                     String id = string(json, "tool_call_id");
                     JsonObject content = parseToolContent(contentText(json.get("content")));
                     messages.add(new AgentMessage.ToolResult(id, toolNames.getOrDefault(id, string(json, "name")),
                             content, isErrorPayload(content), 0L));
                 }
-                default -> {
+                    break;
+                default:
+                    {
                     // Unknown roles are not sent to providers.
                 }
+                    break;
             }
         }
         return new Decoded(system.toString(), messages);
@@ -212,7 +224,7 @@ public final class OpenAiMessageCodec {
     }
 
     static JsonObject parseToolContent(String text) {
-        if (text != null && !text.isBlank()) {
+        if (text != null && !com.p2s.P2SBackport.isBlank(text)) {
             try {
                 JsonElement parsed = com.p2s.P2SJson.parse(text);
                 if (parsed.isJsonObject()) {
@@ -268,9 +280,40 @@ public final class OpenAiMessageCodec {
         }
     }
 
-    public record Decoded(String systemPrompt, List<AgentMessage> messages) {
-        public Decoded {
-            messages = List.copyOf(messages);
+    public static final class Decoded {
+        private final String systemPrompt;
+        private final List<AgentMessage> messages;
+
+        public Decoded(String systemPrompt, List<AgentMessage> messages) {
+            messages = com.p2s.P2SBackport.listCopyOf(messages);
+            this.systemPrompt = systemPrompt;
+            this.messages = messages;
+        }
+
+        public String systemPrompt() {
+            return systemPrompt;
+        }
+
+        public List<AgentMessage> messages() {
+            return messages;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Decoded)) return false;
+            Decoded other = (Decoded) o;
+            return java.util.Objects.equals(this.systemPrompt, other.systemPrompt) && java.util.Objects.equals(this.messages, other.messages);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(systemPrompt, messages);
+        }
+
+        @Override
+        public String toString() {
+            return "Decoded[systemPrompt=" + this.systemPrompt + ", messages=" + this.messages + "]";
         }
     }
 }

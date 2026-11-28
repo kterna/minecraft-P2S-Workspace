@@ -46,7 +46,8 @@ class AgentToolsV2Test {
             JsonObject payload = new JsonObject();
             payload.addProperty("ok", true);
             switch (tool) {
-                case "get_project_state" -> {
+                case "get_project_state":
+                    {
                     JsonArray files = new JsonArray();
                     JsonObject file = new JsonObject();
                     file.addProperty("path", "workspace/house.toml");
@@ -54,11 +55,15 @@ class AgentToolsV2Test {
                     payload.add("workspace_files", files);
                     payload.add("pending_paths", new JsonArray());
                 }
-                case "workspace_text" -> {
+                    break;
+                case "workspace_text":
+                    {
                     payload.addProperty("workspace_toml", toml);
                     payload.addProperty("staged_revision", revision);
                 }
-                case "stage_workspace_file" -> {
+                    break;
+                case "stage_workspace_file":
+                    {
                     staged.add(args.deepCopy());
                     if (args.has("base_revision") && !args.get("base_revision").getAsString().equals(revision)) {
                         payload.addProperty("ok", false);
@@ -71,8 +76,11 @@ class AgentToolsV2Test {
                     payload.addProperty("staged_revision", revision);
                     payload.addProperty("changed_blocks", 3);
                 }
-                default -> {
+                    break;
+                default:
+                    {
                 }
+                    break;
             }
             return payload;
         }
@@ -89,7 +97,7 @@ class AgentToolsV2Test {
 
         @Override
         public Set<String> skillScope() {
-            return Set.of();
+            return P2SBackport.setOf();
         }
 
         @Override
@@ -110,15 +118,15 @@ class AgentToolsV2Test {
 
     @Test
     void defaultProfilesAdvertiseImplementedV2ToolsAfterMapping() throws Exception {
-        for (String profile : List.of("general-planner", "block-id-searcher", "patch-planner")) {
-            try (var stream = getClass().getResourceAsStream("/p2s_default_profiles/" + profile + ".json")) {
+        for (String profile : P2SBackport.listOf("general-planner", "block-id-searcher", "patch-planner")) {
+            try (java.io.InputStream stream = getClass().getResourceAsStream("/p2s_default_profiles/" + profile + ".json")) {
                 assertNotNull(stream, profile);
                 JsonObject definition = P2SJson.parse(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
                 Set<String> configured = new LinkedHashSet<>();
                 definition.getAsJsonArray("allowed_tools").forEach(entry -> configured.add(entry.getAsString()));
                 Set<String> expected = configured.stream().flatMap(name -> ToolCatalogV2.fromLegacy(name).stream())
                         .collect(Collectors.toSet());
-                var bundle = AgentToolsV2.create(new FakeHost(true), SubagentManager.v2AllowedTools(configured));
+                AgentToolsV2.Bundle bundle = AgentToolsV2.create(new FakeHost(true), SubagentManager.v2AllowedTools(configured));
                 Set<String> advertised = bundle.agentTools(() -> true, null).stream()
                         .map(AgentTool::name).collect(Collectors.toSet());
                 assertEquals(expected, advertised, profile);
@@ -180,7 +188,7 @@ class AgentToolsV2Test {
     @Test
     void wholeFileWritesUseTheRevisionReadByThisRun() throws Exception {
         FakeHost host = new FakeHost(false);
-        var tools = tools(host);
+        Map<String, AgentTool> tools = tools(host);
         JsonObject args = new JsonObject();
         args.addProperty("path", "workspace/house.toml");
         args.addProperty("content", host.toml);

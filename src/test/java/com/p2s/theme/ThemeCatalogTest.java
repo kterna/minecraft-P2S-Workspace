@@ -19,21 +19,17 @@ class ThemeCatalogTest {
     private final List<String> errors = new ArrayList<>();
 
     private Path write(String name, String... entries) throws IOException {
-        return Files.writeString(directory.resolve(name), """
-                {"version":2,"default":"ember","themes":[%s]}
-                """.formatted(String.join(",", entries)));
+        return com.p2s.P2SBackport.writeString(directory.resolve(name), String.format("{\"version\":2,\"default\":\"ember\",\"themes\":[%s]}\n", String.join(",", entries)));
     }
 
     private static String theme(String id, String name, String colors) {
-        return """
-                {"id":"%s","name":"%s","colors":{%s}}
-                """.formatted(id, name, colors);
+        return String.format("{\"id\":\"%s\",\"name\":\"%s\",\"colors\":{%s}}\n", id, name, colors);
     }
 
     @Test
     void builtinsExposeEightNamesAndEveryPreviewFieldAsArgb() {
-        assertEquals(List.of("余烬", "冰川", "靛夜", "陶笺", "苔庭", "暮藤", "砂纸", "石墨"),
-                catalog.available().stream().map(P2STheme::name).toList());
+        assertEquals(com.p2s.P2SBackport.listOf("余烬", "冰川", "靛夜", "陶笺", "苔庭", "暮藤", "砂纸", "石墨"),
+                com.p2s.P2SBackport.toList(catalog.available().stream().map(P2STheme::name)));
         assertEquals("ember", catalog.current().id());
         assertEquals(35, ThemePack.FIELDS.size());
         for (P2STheme theme : catalog.available()) {
@@ -69,7 +65,7 @@ class ThemeCatalogTest {
         String original = theme("dusk", "Dusk", "\"panel\":\"#554433\"");
         write("player.json", original);
         catalog.reload(directory, "dusk", errors::add);
-        var observed = new ArrayList<Integer>();
+        java.util.ArrayList<Integer> observed = new ArrayList<Integer>();
         catalog.addListener(() -> observed.add(catalog.current().color("panel")));
 
         write("player.json", theme("leak", "Incomplete import", ""), theme("dusk", "Dusk", "\"panel\":\"#543\""));
@@ -85,14 +81,14 @@ class ThemeCatalogTest {
 
         write("player.json", theme("dusk", "Dusk again", "\"panel\":\"#010203\""));
         catalog.reload(directory, "dusk", errors::add);
-        assertEquals(List.of(0xff010203), observed);
+        assertEquals(com.p2s.P2SBackport.listOf(0xff010203), observed);
         assertEquals("Dusk again", catalog.current().name());
     }
 
     @Test
     void malformedPackAndInvalidTypesReportFileAndOffendingField() throws Exception {
-        Files.writeString(directory.resolve("syntax.json"), "{invalid: ");
-        Files.writeString(directory.resolve("version.json"), "{\"version\":1,\"themes\":[]}");
+        com.p2s.P2SBackport.writeString(directory.resolve("syntax.json"), "{invalid: ");
+        com.p2s.P2SBackport.writeString(directory.resolve("version.json"), "{\"version\":1,\"themes\":[]}");
         write("typo.json", theme("x", "X", "\"fonttt\":\"#123456\""));
         write("numeric.json", theme("x", "X", "\"info\":17"));
         write("duplicate.json", theme("dup", "First", ""), theme("dup", "Second", ""));
@@ -101,9 +97,7 @@ class ThemeCatalogTest {
         assertEquals(8, catalog.available().size());
         assertEquals("glacier", catalog.current().id());
         assertEquals(5, errors.size(), errors.toString());
-        for (String prefix : List.of("syntax.json [$]", "version.json [version]",
-                "typo.json [themes[0].colors.fonttt]", "numeric.json [themes[0].colors.info]",
-                "duplicate.json [themes[1].id]")) {
+        for (String prefix : com.p2s.P2SBackport.listOf("syntax.json [$]", "version.json [version]", "typo.json [themes[0].colors.fonttt]", "numeric.json [themes[0].colors.info]", "duplicate.json [themes[1].id]")) {
             assertTrue(errors.stream().anyMatch(e -> e.startsWith(prefix)), prefix + " in " + errors);
         }
     }

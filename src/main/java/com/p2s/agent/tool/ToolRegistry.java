@@ -21,7 +21,7 @@ public final class ToolRegistry {
 
     private ToolRegistry(Map<String, Handler> handlers, Set<String> allowedTools, Function<String, ToolDefinition> catalog) {
         this.handlers = Collections.unmodifiableMap(new LinkedHashMap<>(handlers));
-        this.allowedTools = allowedTools == null ? null : Set.copyOf(allowedTools);
+        this.allowedTools = allowedTools == null ? null : com.p2s.P2SBackport.setCopyOf(allowedTools);
         this.catalog = catalog;
     }
 
@@ -84,30 +84,72 @@ public final class ToolRegistry {
         JsonObject execute(Invocation invocation) throws Exception;
     }
 
-    public record Invocation(String id, String name, JsonElement arguments, com.p2s.agent.core.AbortSignal signal) {
-        public Invocation {
+    public static final class Invocation {
+        private final String id;
+        private final String name;
+        private final JsonElement arguments;
+        private final com.p2s.agent.core.AbortSignal signal;
+
+        public Invocation(String id, String name, JsonElement arguments, com.p2s.agent.core.AbortSignal signal) {
             id = id == null ? "" : id;
             name = name == null ? "" : name;
             arguments = arguments == null ? JsonNull.INSTANCE : arguments.deepCopy();
             signal = signal == null ? com.p2s.agent.core.AbortSignal.none() : signal;
+            this.id = id;
+            this.name = name;
+            this.arguments = arguments;
+            this.signal = signal;
         }
 
         public Invocation(String id, String name, JsonElement arguments) {
             this(id, name, arguments, null);
         }
 
-        @Override
         public JsonElement arguments() {
             return arguments.deepCopy();
         }
-    }
 
-    public record Result(Invocation invocation, JsonObject payload) {
-        public Result {
-            payload = payload.deepCopy();
+        public String id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public com.p2s.agent.core.AbortSignal signal() {
+            return signal;
         }
 
         @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Invocation)) return false;
+            Invocation other = (Invocation) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.arguments, other.arguments) && java.util.Objects.equals(this.signal, other.signal);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, name, arguments, signal);
+        }
+
+        @Override
+        public String toString() {
+            return "Invocation[id=" + this.id + ", name=" + this.name + ", arguments=" + this.arguments + ", signal=" + this.signal + "]";
+        }
+    }
+
+    public static final class Result {
+        private final Invocation invocation;
+        private final JsonObject payload;
+
+        public Result(Invocation invocation, JsonObject payload) {
+            payload = payload.deepCopy();
+            this.invocation = invocation;
+            this.payload = payload;
+        }
+
         public JsonObject payload() {
             return payload.deepCopy();
         }
@@ -119,6 +161,28 @@ public final class ToolRegistry {
             payload.addProperty("error", message);
             payload.addProperty("error_code", code);
             return new Result(invocation, payload);
+        }
+
+        public Invocation invocation() {
+            return invocation;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Result)) return false;
+            Result other = (Result) o;
+            return java.util.Objects.equals(this.invocation, other.invocation) && java.util.Objects.equals(this.payload, other.payload);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(invocation, payload);
+        }
+
+        @Override
+        public String toString() {
+            return "Result[invocation=" + this.invocation + ", payload=" + this.payload + "]";
         }
     }
 

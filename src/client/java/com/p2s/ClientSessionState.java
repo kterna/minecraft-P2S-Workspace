@@ -121,7 +121,7 @@ public final class ClientSessionState {
         currentWorkspaceToml = normalizeWorkspaceText(currentWorkspaceTomlValue);
 
         updateWorkspaceFiles(workspaceFilesJson);
-        if (sessionActive && !selectedWorkspacePath.isBlank() && !currentWorkspaceToml.isBlank()) {
+        if (sessionActive && !P2SBackport.isBlank(selectedWorkspacePath) && !P2SBackport.isBlank(currentWorkspaceToml)) {
             workspaceFileTomls.put(selectedWorkspacePath, currentWorkspaceToml);
         }
         updateCheckpoints(checkpointsJson);
@@ -176,7 +176,7 @@ public final class ClientSessionState {
 
     public static synchronized void onChatResponse(String text, boolean hasStructure, String newStatus, String messageKey, String messageArgsJson) {
         String resolved = P2SI18n.resolve(messageKey, messageArgsJson, text).getString();
-        if (resolved != null && !resolved.isBlank()) {
+        if (resolved != null && !P2SBackport.isBlank(resolved)) {
             addMessage(P2SI18n.ROLE_ASSISTANT, resolved.trim());
         }
         if (newStatus != null) {
@@ -186,10 +186,10 @@ public final class ClientSessionState {
 
     public static synchronized void onBuildProgress(String phase, String currentPart, int progress, int blocksPlaced) {
         StringBuilder sb = new StringBuilder();
-        if (phase != null && !phase.isBlank()) {
+        if (phase != null && !P2SBackport.isBlank(phase)) {
             sb.append(phase);
         }
-        if (currentPart != null && !currentPart.isBlank()) {
+        if (currentPart != null && !P2SBackport.isBlank(currentPart)) {
             if (sb.length() > 0) {
                 sb.append(' ');
             }
@@ -216,25 +216,25 @@ public final class ClientSessionState {
     }
 
     public static synchronized void addUserMessage(String text) {
-        if (text != null && !text.isBlank()) {
+        if (text != null && !P2SBackport.isBlank(text)) {
             addMessage(P2SI18n.ROLE_USER, text.trim());
         }
     }
 
     public static synchronized void addSystemMessage(String text) {
-        if (text != null && !text.isBlank()) {
+        if (text != null && !P2SBackport.isBlank(text)) {
             addMessage(P2SI18n.ROLE_SYSTEM, text.trim());
         }
     }
 
     public static synchronized void addToolCallMessage(String summary, String detail) {
-        if (summary != null && !summary.isBlank()) {
+        if (summary != null && !P2SBackport.isBlank(summary)) {
             addMessage(P2SI18n.ROLE_SYSTEM, summary.trim(), MESSAGE_KIND_TOOL_CALL, detail);
         }
     }
 
     public static synchronized void addToolErrorMessage(String summary, String detail) {
-        if (summary != null && !summary.isBlank()) {
+        if (summary != null && !P2SBackport.isBlank(summary)) {
             addMessage(P2SI18n.ROLE_SYSTEM, summary.trim(), MESSAGE_KIND_TOOL_ERROR, detail);
         }
     }
@@ -250,7 +250,7 @@ public final class ClientSessionState {
                 continue;
             }
             String step = item.step() == null ? "" : item.step().trim();
-            if (step.isBlank()) {
+            if (P2SBackport.isBlank(step)) {
                 continue;
             }
             planItems.add(new PlanItem(step, normalizePlanStatus(item.status())));
@@ -262,7 +262,7 @@ public final class ClientSessionState {
     }
 
     public static synchronized List<PlanItem> getPlanItems() {
-        return List.copyOf(planItems);
+        return P2SBackport.listCopyOf(planItems);
     }
 
     public static synchronized void clearPlan() {
@@ -274,11 +274,11 @@ public final class ClientSessionState {
         List<ChoiceOption> normalized = new ArrayList<>();
         if (options != null) {
             for (ChoiceOption option : options) {
-                if (option == null || option.id() == null || option.id().isBlank()) {
+                if (option == null || option.id() == null || P2SBackport.isBlank(option.id())) {
                     continue;
                 }
                 String label = option.label() == null ? "" : option.label().trim();
-                if (label.isBlank()) {
+                if (P2SBackport.isBlank(label)) {
                     continue;
                 }
                 normalized.add(new ChoiceOption(
@@ -290,7 +290,7 @@ public final class ClientSessionState {
         }
         pendingChoice = normalized.isEmpty()
                 ? null
-                : new ChoiceRequest(requestId == null ? "" : requestId.trim(), prompt == null ? "" : prompt.trim(), List.copyOf(normalized));
+                : new ChoiceRequest(requestId == null ? "" : requestId.trim(), prompt == null ? "" : prompt.trim(), P2SBackport.listCopyOf(normalized));
     }
 
     public static synchronized ChoiceRequest getPendingChoice() {
@@ -348,10 +348,10 @@ public final class ClientSessionState {
     }
 
     static synchronized void addMessage(String id, String role, String text, String kind, String detail) {
-        if (text == null || text.isBlank()) {
+        if (text == null || P2SBackport.isBlank(text)) {
             return;
         }
-        String messageId = (id == null || id.isBlank()) ? UUID.randomUUID().toString() : id.trim();
+        String messageId = (id == null || P2SBackport.isBlank(id)) ? UUID.randomUUID().toString() : id.trim();
         messages.add(new ChatMessage(
                 messageId,
                 P2SI18n.normalizeRole(role),
@@ -484,15 +484,15 @@ public final class ClientSessionState {
     /** Every workspace file with a staged change, the selected one first. */
     public static synchronized List<String> getPendingWorkspacePaths() {
         java.util.LinkedHashSet<String> paths = new java.util.LinkedHashSet<>();
-        if (hasPendingPatch && pendingPath != null && !pendingPath.isBlank()) {
+        if (hasPendingPatch && pendingPath != null && !P2SBackport.isBlank(pendingPath)) {
             paths.add(pendingPath);
         }
         for (WorkspaceFileInfo file : workspaceFiles) {
-            if (file != null && file.hasPendingPatch() && file.path() != null && !file.path().isBlank()) {
+            if (file != null && file.hasPendingPatch() && file.path() != null && !P2SBackport.isBlank(file.path())) {
                 paths.add(file.path());
             }
         }
-        return List.copyOf(paths);
+        return P2SBackport.listCopyOf(paths);
     }
 
     public static synchronized boolean hasAnyPendingPatch() {
@@ -581,7 +581,7 @@ public final class ClientSessionState {
 
     public static synchronized boolean setSelectedWorkspacePath(String workspacePath) {
         String normalized = normalizeWorkspacePath(workspacePath);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             selectedWorkspacePath = "";
             return true;
         }
@@ -599,19 +599,19 @@ public final class ClientSessionState {
         if (selected == null) {
             return "";
         }
-        if (selected.path() != null && !selected.path().isBlank()) {
+        if (selected.path() != null && !P2SBackport.isBlank(selected.path())) {
             return selected.path();
         }
         return selected.name() == null ? "" : selected.name();
     }
 
     public static synchronized List<WorkspaceFileInfo> getWorkspaceFiles() {
-        return List.copyOf(workspaceFiles);
+        return P2SBackport.listCopyOf(workspaceFiles);
     }
 
     public static synchronized String getWorkspaceFileToml(String workspacePath) {
         String normalized = normalizeWorkspacePath(workspacePath);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return "";
         }
         String value = workspaceFileTomls.get(normalized);
@@ -619,15 +619,15 @@ public final class ClientSessionState {
     }
 
     public static synchronized Map<String, String> getWorkspaceFileTomls() {
-        return Map.copyOf(workspaceFileTomls);
+        return P2SBackport.mapCopyOf(workspaceFileTomls);
     }
 
     public static synchronized void setWorkspaceFileToml(String workspacePath, String workspaceToml) {
         String normalized = normalizeWorkspacePath(workspacePath);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return;
         }
-        if (workspaceToml == null || workspaceToml.isBlank()) {
+        if (workspaceToml == null || P2SBackport.isBlank(workspaceToml)) {
             workspaceFileTomls.remove(normalized);
             return;
         }
@@ -635,7 +635,7 @@ public final class ClientSessionState {
     }
 
     private static String normalizeWorkspaceText(String workspaceToml) {
-        if (workspaceToml == null || workspaceToml.isBlank()) {
+        if (workspaceToml == null || P2SBackport.isBlank(workspaceToml)) {
             return "";
         }
         return workspaceToml.replace("\r\n", "\n").replace('\r', '\n');
@@ -644,7 +644,7 @@ public final class ClientSessionState {
     private static synchronized void updateWorkspaceFiles(String workspaceFilesJson) {
         workspaceFiles.clear();
         List<String> validPaths = new ArrayList<>();
-        if (workspaceFilesJson == null || workspaceFilesJson.isBlank()) {
+        if (workspaceFilesJson == null || P2SBackport.isBlank(workspaceFilesJson)) {
             workspaceFileTomls.clear();
             selectedWorkspacePath = "";
             return;
@@ -662,7 +662,7 @@ public final class ClientSessionState {
                 }
                 JsonObject obj = element.getAsJsonObject();
                 String path = normalizeWorkspacePath(getString(obj, "path"));
-                if (path.isBlank()) {
+                if (P2SBackport.isBlank(path)) {
                     continue;
                 }
                 validPaths.add(path);
@@ -688,14 +688,14 @@ public final class ClientSessionState {
         } catch (Exception ignored) {
         }
         workspaceFileTomls.keySet().removeIf(path -> !validPaths.contains(path));
-        if (!selectedWorkspacePath.isBlank() && !validPaths.contains(selectedWorkspacePath)) {
+        if (!P2SBackport.isBlank(selectedWorkspacePath) && !validPaths.contains(selectedWorkspacePath)) {
             selectedWorkspacePath = "";
         }
     }
 
     private static WorkspaceFileInfo findWorkspaceFile(String workspacePath) {
         String normalized = normalizeWorkspacePath(workspacePath);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return null;
         }
         for (WorkspaceFileInfo file : workspaceFiles) {
@@ -708,7 +708,7 @@ public final class ClientSessionState {
 
     private static synchronized void updateCheckpoints(String checkpointsJson) {
         checkpoints.clear();
-        if (checkpointsJson != null && !checkpointsJson.isBlank()) {
+        if (checkpointsJson != null && !P2SBackport.isBlank(checkpointsJson)) {
             try {
                 JsonElement root = P2SJson.parse(checkpointsJson);
                 if (root.isJsonArray()) {
@@ -719,7 +719,7 @@ public final class ClientSessionState {
                         }
                         JsonObject obj = element.getAsJsonObject();
                         String id = getString(obj, "id").trim();
-                        if (id.isBlank()) {
+                        if (P2SBackport.isBlank(id)) {
                             continue;
                         }
                         checkpoints.add(new CheckpointInfo(id, getString(obj, "label"), getString(obj, "revision")));
@@ -738,7 +738,7 @@ public final class ClientSessionState {
     }
 
     public static synchronized List<CheckpointInfo> getCheckpoints() {
-        return List.copyOf(checkpoints);
+        return P2SBackport.listCopyOf(checkpoints);
     }
 
     public static synchronized CheckpointInfo getSelectedCheckpoint() {
@@ -773,7 +773,7 @@ public final class ClientSessionState {
     }
 
     public static synchronized boolean selectCheckpointById(String checkpointId) {
-        if (checkpointId == null || checkpointId.isBlank()) {
+        if (checkpointId == null || P2SBackport.isBlank(checkpointId)) {
             return false;
         }
         String target = checkpointId.trim();
@@ -805,12 +805,16 @@ public final class ClientSessionState {
 
     private static String normalizePlanStatus(String raw) {
         String value = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
-        return switch (value) {
-            case "completed" -> "completed";
-            case "in_progress" -> "in_progress";
-            case "pending" -> "pending";
-            default -> "pending";
-        };
+        switch (value) {
+            case "completed":
+                return "completed";
+            case "in_progress":
+                return "in_progress";
+            case "pending":
+                return "pending";
+            default:
+                return "pending";
+        }
     }
 
     private static String normalizeWorkspacePath(String value) {
@@ -856,63 +860,415 @@ public final class ClientSessionState {
 
     private static String normalizeMessageKind(String kind) {
         String value = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
-        return switch (value) {
-            case MESSAGE_KIND_TOOL_CALL -> MESSAGE_KIND_TOOL_CALL;
-            case MESSAGE_KIND_TOOL_ERROR -> MESSAGE_KIND_TOOL_ERROR;
-            default -> MESSAGE_KIND_NORMAL;
-        };
-    }
-
-    public record ChatMessage(String id, String role, String text, String kind, String detail) {
-    }
-
-    public record SessionViewSnapshot(
-            String projectId,
-            String selectedWorkspacePath,
-            List<ChatMessage> messages,
-            String planExplanation,
-            List<PlanItem> planItems,
-            ChoiceRequest pendingChoice
-    ) {
-        public SessionViewSnapshot {
-            messages = List.copyOf(messages);
-            planItems = List.copyOf(planItems);
-            if (pendingChoice != null) {
-                pendingChoice = new ChoiceRequest(pendingChoice.requestId(), pendingChoice.prompt(),
-                        List.copyOf(pendingChoice.options()));
-            }
+        switch (value) {
+            case MESSAGE_KIND_TOOL_CALL:
+                return MESSAGE_KIND_TOOL_CALL;
+            case MESSAGE_KIND_TOOL_ERROR:
+                return MESSAGE_KIND_TOOL_ERROR;
+            default:
+                return MESSAGE_KIND_NORMAL;
         }
     }
 
-    public record PlanItem(String step, String status) {
+    public static final class ChatMessage {
+        private final String id;
+        private final String role;
+        private final String text;
+        private final String kind;
+        private final String detail;
+
+        public ChatMessage(String id, String role, String text, String kind, String detail) {
+            this.id = id;
+            this.role = role;
+            this.text = text;
+            this.kind = kind;
+            this.detail = detail;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String role() {
+            return role;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        public String kind() {
+            return kind;
+        }
+
+        public String detail() {
+            return detail;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ChatMessage)) return false;
+            ChatMessage other = (ChatMessage) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.role, other.role) && java.util.Objects.equals(this.text, other.text) && java.util.Objects.equals(this.kind, other.kind) && java.util.Objects.equals(this.detail, other.detail);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, role, text, kind, detail);
+        }
+
+        @Override
+        public String toString() {
+            return "ChatMessage[id=" + this.id + ", role=" + this.role + ", text=" + this.text + ", kind=" + this.kind + ", detail=" + this.detail + "]";
+        }
     }
 
-    public record ChoiceOption(String id, String label, String description) {
+    public static final class SessionViewSnapshot {
+        private final String projectId;
+        private final String selectedWorkspacePath;
+        private final List<ChatMessage> messages;
+        private final String planExplanation;
+        private final List<PlanItem> planItems;
+        private final ChoiceRequest pendingChoice;
+
+        public SessionViewSnapshot(String projectId, String selectedWorkspacePath, List<ChatMessage> messages, String planExplanation, List<PlanItem> planItems, ChoiceRequest pendingChoice) {
+            messages = P2SBackport.listCopyOf(messages);
+            planItems = P2SBackport.listCopyOf(planItems);
+            if (pendingChoice != null) {
+            pendingChoice = new ChoiceRequest(pendingChoice.requestId(), pendingChoice.prompt(),
+            P2SBackport.listCopyOf(pendingChoice.options()));
+            }
+            this.projectId = projectId;
+            this.selectedWorkspacePath = selectedWorkspacePath;
+            this.messages = messages;
+            this.planExplanation = planExplanation;
+            this.planItems = planItems;
+            this.pendingChoice = pendingChoice;
+        }
+
+        public String projectId() {
+            return projectId;
+        }
+
+        public String selectedWorkspacePath() {
+            return selectedWorkspacePath;
+        }
+
+        public List<ChatMessage> messages() {
+            return messages;
+        }
+
+        public String planExplanation() {
+            return planExplanation;
+        }
+
+        public List<PlanItem> planItems() {
+            return planItems;
+        }
+
+        public ChoiceRequest pendingChoice() {
+            return pendingChoice;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SessionViewSnapshot)) return false;
+            SessionViewSnapshot other = (SessionViewSnapshot) o;
+            return java.util.Objects.equals(this.projectId, other.projectId) && java.util.Objects.equals(this.selectedWorkspacePath, other.selectedWorkspacePath) && java.util.Objects.equals(this.messages, other.messages) && java.util.Objects.equals(this.planExplanation, other.planExplanation) && java.util.Objects.equals(this.planItems, other.planItems) && java.util.Objects.equals(this.pendingChoice, other.pendingChoice);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(projectId, selectedWorkspacePath, messages, planExplanation, planItems, pendingChoice);
+        }
+
+        @Override
+        public String toString() {
+            return "SessionViewSnapshot[projectId=" + this.projectId + ", selectedWorkspacePath=" + this.selectedWorkspacePath + ", messages=" + this.messages + ", planExplanation=" + this.planExplanation + ", planItems=" + this.planItems + ", pendingChoice=" + this.pendingChoice + "]";
+        }
     }
 
-    public record ChoiceRequest(String requestId, String prompt, List<ChoiceOption> options) {
+    public static final class PlanItem {
+        private final String step;
+        private final String status;
+
+        public PlanItem(String step, String status) {
+            this.step = step;
+            this.status = status;
+        }
+
+        public String step() {
+            return step;
+        }
+
+        public String status() {
+            return status;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PlanItem)) return false;
+            PlanItem other = (PlanItem) o;
+            return java.util.Objects.equals(this.step, other.step) && java.util.Objects.equals(this.status, other.status);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(step, status);
+        }
+
+        @Override
+        public String toString() {
+            return "PlanItem[step=" + this.step + ", status=" + this.status + "]";
+        }
     }
 
-    public record CheckpointInfo(String id, String label, String revision) {
+    public static final class ChoiceOption {
+        private final String id;
+        private final String label;
+        private final String description;
+
+        public ChoiceOption(String id, String label, String description) {
+            this.id = id;
+            this.label = label;
+            this.description = description;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ChoiceOption)) return false;
+            ChoiceOption other = (ChoiceOption) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.label, other.label) && java.util.Objects.equals(this.description, other.description);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, label, description);
+        }
+
+        @Override
+        public String toString() {
+            return "ChoiceOption[id=" + this.id + ", label=" + this.label + ", description=" + this.description + "]";
+        }
     }
 
-    public record WorkspaceFileInfo(
-            String path,
-            String name,
-            String type,
-            String areaTag,
-            String summary,
-            boolean hasPendingPatch,
-            String revision,
-            int originX,
-            int originY,
-            int originZ,
-            boolean hasSize,
-            int sizeX,
-            int sizeY,
-            int sizeZ,
-            int pendingChangedBlocks,
-            String pendingRevision
-    ) {
+    public static final class ChoiceRequest {
+        private final String requestId;
+        private final String prompt;
+        private final List<ChoiceOption> options;
+
+        public ChoiceRequest(String requestId, String prompt, List<ChoiceOption> options) {
+            this.requestId = requestId;
+            this.prompt = prompt;
+            this.options = options;
+        }
+
+        public String requestId() {
+            return requestId;
+        }
+
+        public String prompt() {
+            return prompt;
+        }
+
+        public List<ChoiceOption> options() {
+            return options;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ChoiceRequest)) return false;
+            ChoiceRequest other = (ChoiceRequest) o;
+            return java.util.Objects.equals(this.requestId, other.requestId) && java.util.Objects.equals(this.prompt, other.prompt) && java.util.Objects.equals(this.options, other.options);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(requestId, prompt, options);
+        }
+
+        @Override
+        public String toString() {
+            return "ChoiceRequest[requestId=" + this.requestId + ", prompt=" + this.prompt + ", options=" + this.options + "]";
+        }
+    }
+
+    public static final class CheckpointInfo {
+        private final String id;
+        private final String label;
+        private final String revision;
+
+        public CheckpointInfo(String id, String label, String revision) {
+            this.id = id;
+            this.label = label;
+            this.revision = revision;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public String revision() {
+            return revision;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof CheckpointInfo)) return false;
+            CheckpointInfo other = (CheckpointInfo) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.label, other.label) && java.util.Objects.equals(this.revision, other.revision);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, label, revision);
+        }
+
+        @Override
+        public String toString() {
+            return "CheckpointInfo[id=" + this.id + ", label=" + this.label + ", revision=" + this.revision + "]";
+        }
+    }
+
+    public static final class WorkspaceFileInfo {
+        private final String path;
+        private final String name;
+        private final String type;
+        private final String areaTag;
+        private final String summary;
+        private final boolean hasPendingPatch;
+        private final String revision;
+        private final int originX;
+        private final int originY;
+        private final int originZ;
+        private final boolean hasSize;
+        private final int sizeX;
+        private final int sizeY;
+        private final int sizeZ;
+        private final int pendingChangedBlocks;
+        private final String pendingRevision;
+
+        public WorkspaceFileInfo(String path, String name, String type, String areaTag, String summary, boolean hasPendingPatch, String revision, int originX, int originY, int originZ, boolean hasSize, int sizeX, int sizeY, int sizeZ, int pendingChangedBlocks, String pendingRevision) {
+            this.path = path;
+            this.name = name;
+            this.type = type;
+            this.areaTag = areaTag;
+            this.summary = summary;
+            this.hasPendingPatch = hasPendingPatch;
+            this.revision = revision;
+            this.originX = originX;
+            this.originY = originY;
+            this.originZ = originZ;
+            this.hasSize = hasSize;
+            this.sizeX = sizeX;
+            this.sizeY = sizeY;
+            this.sizeZ = sizeZ;
+            this.pendingChangedBlocks = pendingChangedBlocks;
+            this.pendingRevision = pendingRevision;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String type() {
+            return type;
+        }
+
+        public String areaTag() {
+            return areaTag;
+        }
+
+        public String summary() {
+            return summary;
+        }
+
+        public boolean hasPendingPatch() {
+            return hasPendingPatch;
+        }
+
+        public String revision() {
+            return revision;
+        }
+
+        public int originX() {
+            return originX;
+        }
+
+        public int originY() {
+            return originY;
+        }
+
+        public int originZ() {
+            return originZ;
+        }
+
+        public boolean hasSize() {
+            return hasSize;
+        }
+
+        public int sizeX() {
+            return sizeX;
+        }
+
+        public int sizeY() {
+            return sizeY;
+        }
+
+        public int sizeZ() {
+            return sizeZ;
+        }
+
+        public int pendingChangedBlocks() {
+            return pendingChangedBlocks;
+        }
+
+        public String pendingRevision() {
+            return pendingRevision;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof WorkspaceFileInfo)) return false;
+            WorkspaceFileInfo other = (WorkspaceFileInfo) o;
+            return java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.type, other.type) && java.util.Objects.equals(this.areaTag, other.areaTag) && java.util.Objects.equals(this.summary, other.summary) && this.hasPendingPatch == other.hasPendingPatch && java.util.Objects.equals(this.revision, other.revision) && this.originX == other.originX && this.originY == other.originY && this.originZ == other.originZ && this.hasSize == other.hasSize && this.sizeX == other.sizeX && this.sizeY == other.sizeY && this.sizeZ == other.sizeZ && this.pendingChangedBlocks == other.pendingChangedBlocks && java.util.Objects.equals(this.pendingRevision, other.pendingRevision);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, name, type, areaTag, summary, hasPendingPatch, revision, originX, originY, originZ, hasSize, sizeX, sizeY, sizeZ, pendingChangedBlocks, pendingRevision);
+        }
+
+        @Override
+        public String toString() {
+            return "WorkspaceFileInfo[path=" + this.path + ", name=" + this.name + ", type=" + this.type + ", areaTag=" + this.areaTag + ", summary=" + this.summary + ", hasPendingPatch=" + this.hasPendingPatch + ", revision=" + this.revision + ", originX=" + this.originX + ", originY=" + this.originY + ", originZ=" + this.originZ + ", hasSize=" + this.hasSize + ", sizeX=" + this.sizeX + ", sizeY=" + this.sizeY + ", sizeZ=" + this.sizeZ + ", pendingChangedBlocks=" + this.pendingChangedBlocks + ", pendingRevision=" + this.pendingRevision + "]";
+        }
     }
 }

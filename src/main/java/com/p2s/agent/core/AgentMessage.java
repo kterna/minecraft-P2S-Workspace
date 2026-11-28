@@ -12,13 +12,44 @@ public interface AgentMessage {
 
     long timestamp();
 
-    record User(String content, long timestamp) implements AgentMessage {
-        public User {
+    public final class User implements AgentMessage {
+        private final String content;
+        private final long timestamp;
+
+        public User(String content, long timestamp) {
             content = content == null ? "" : content;
+            this.content = content;
+            this.timestamp = timestamp;
         }
 
         public static User of(String content) {
             return new User(content, System.currentTimeMillis());
+        }
+
+        public String content() {
+            return content;
+        }
+
+        public long timestamp() {
+            return timestamp;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof User)) return false;
+            User other = (User) o;
+            return java.util.Objects.equals(this.content, other.content) && this.timestamp == other.timestamp;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(content, timestamp);
+        }
+
+        @Override
+        public String toString() {
+            return "User[content=" + this.content + ", timestamp=" + this.timestamp + "]";
         }
     }
 
@@ -28,23 +59,31 @@ public interface AgentMessage {
      * thought signatures); it is null for failed replies and history from older versions.
      * {@code usage} is informational and never persisted.
      */
-    record Assistant(
-            String text,
-            String thinking,
-            List<ToolCall> toolCalls,
-            StopReason stopReason,
-            String errorMessage,
-            long timestamp,
-            Replay replay,
-            Usage usage
-    ) implements AgentMessage {
-        public Assistant {
+    public final class Assistant implements AgentMessage {
+        private final String text;
+        private final String thinking;
+        private final List<ToolCall> toolCalls;
+        private final StopReason stopReason;
+        private final String errorMessage;
+        private final long timestamp;
+        private final Replay replay;
+        private final Usage usage;
+
+        public Assistant(String text, String thinking, List<ToolCall> toolCalls, StopReason stopReason, String errorMessage, long timestamp, Replay replay, Usage usage) {
             text = text == null ? "" : text;
             thinking = thinking == null ? "" : thinking;
-            toolCalls = toolCalls == null ? List.of() : List.copyOf(toolCalls);
+            toolCalls = toolCalls == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(toolCalls);
             stopReason = stopReason == null ? StopReason.STOP : stopReason;
             errorMessage = errorMessage == null ? "" : errorMessage;
             usage = usage == null ? Usage.NONE : usage;
+            this.text = text;
+            this.thinking = thinking;
+            this.toolCalls = toolCalls;
+            this.stopReason = stopReason;
+            this.errorMessage = errorMessage;
+            this.timestamp = timestamp;
+            this.replay = replay;
+            this.usage = usage;
         }
 
         public Assistant(String text, String thinking, List<ToolCall> toolCalls, StopReason stopReason,
@@ -53,7 +92,7 @@ public interface AgentMessage {
         }
 
         public static Assistant failure(StopReason reason, String message) {
-            return new Assistant("", "", List.of(), reason, message, System.currentTimeMillis());
+            return new Assistant("", "", com.p2s.P2SBackport.listOf(), reason, message, System.currentTimeMillis());
         }
 
         public boolean failed() {
@@ -71,6 +110,56 @@ public interface AgentMessage {
         public Assistant withUsage(Usage value) {
             return new Assistant(text, thinking, toolCalls, stopReason, errorMessage, timestamp, replay, value);
         }
+
+        public String text() {
+            return text;
+        }
+
+        public String thinking() {
+            return thinking;
+        }
+
+        public List<ToolCall> toolCalls() {
+            return toolCalls;
+        }
+
+        public StopReason stopReason() {
+            return stopReason;
+        }
+
+        public String errorMessage() {
+            return errorMessage;
+        }
+
+        public long timestamp() {
+            return timestamp;
+        }
+
+        public Replay replay() {
+            return replay;
+        }
+
+        public Usage usage() {
+            return usage;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Assistant)) return false;
+            Assistant other = (Assistant) o;
+            return java.util.Objects.equals(this.text, other.text) && java.util.Objects.equals(this.thinking, other.thinking) && java.util.Objects.equals(this.toolCalls, other.toolCalls) && java.util.Objects.equals(this.stopReason, other.stopReason) && java.util.Objects.equals(this.errorMessage, other.errorMessage) && this.timestamp == other.timestamp && java.util.Objects.equals(this.replay, other.replay) && java.util.Objects.equals(this.usage, other.usage);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(text, thinking, toolCalls, stopReason, errorMessage, timestamp, replay, usage);
+        }
+
+        @Override
+        public String toString() {
+            return "Assistant[text=" + this.text + ", thinking=" + this.thinking + ", toolCalls=" + this.toolCalls + ", stopReason=" + this.stopReason + ", errorMessage=" + this.errorMessage + ", timestamp=" + this.timestamp + ", replay=" + this.replay + ", usage=" + this.usage + "]";
+        }
     }
 
     /**
@@ -79,15 +168,23 @@ public interface AgentMessage {
      * when {@code api}, {@code provider} and {@code model} match the current request: signatures
      * are bound to the model that produced them.
      */
-    record Replay(String api, String provider, String model, JsonObject data) {
-        public Replay {
+    public final class Replay {
+        private final String api;
+        private final String provider;
+        private final String model;
+        private final JsonObject data;
+
+        public Replay(String api, String provider, String model, JsonObject data) {
             api = api == null ? "" : api;
             provider = provider == null ? "" : provider;
             model = model == null ? "" : model;
             data = data == null ? new JsonObject() : data.deepCopy();
+            this.api = api;
+            this.provider = provider;
+            this.model = model;
+            this.data = data;
         }
 
-        @Override
         public JsonObject data() {
             return data.deepCopy();
         }
@@ -95,28 +192,153 @@ public interface AgentMessage {
         public boolean matches(String api, String provider, String model) {
             return this.api.equals(api) && this.provider.equals(provider) && this.model.equals(model);
         }
+
+        public String api() {
+            return api;
+        }
+
+        public String provider() {
+            return provider;
+        }
+
+        public String model() {
+            return model;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Replay)) return false;
+            Replay other = (Replay) o;
+            return java.util.Objects.equals(this.api, other.api) && java.util.Objects.equals(this.provider, other.provider) && java.util.Objects.equals(this.model, other.model) && java.util.Objects.equals(this.data, other.data);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(api, provider, model, data);
+        }
+
+        @Override
+        public String toString() {
+            return "Replay[api=" + this.api + ", provider=" + this.provider + ", model=" + this.model + ", data=" + this.data + "]";
+        }
     }
 
     /** Token counts reported by the provider; zero when it reported none. */
-    record Usage(long input, long output, long cacheRead, long cacheWrite, long reasoning) {
+    public final class Usage {
+        private final long input;
+        private final long output;
+        private final long cacheRead;
+        private final long cacheWrite;
+        private final long reasoning;
+
+        public Usage(long input, long output, long cacheRead, long cacheWrite, long reasoning) {
+            this.input = input;
+            this.output = output;
+            this.cacheRead = cacheRead;
+            this.cacheWrite = cacheWrite;
+            this.reasoning = reasoning;
+        }
+
         public static final Usage NONE = new Usage(0, 0, 0, 0, 0);
 
         public boolean isEmpty() {
             return input == 0 && output == 0 && cacheRead == 0 && cacheWrite == 0 && reasoning == 0;
         }
-    }
 
-    record ToolResult(String toolCallId, String toolName, JsonObject content, boolean isError, long timestamp)
-            implements AgentMessage {
-        public ToolResult {
-            toolCallId = toolCallId == null ? "" : toolCallId;
-            toolName = toolName == null ? "" : toolName;
-            content = content == null ? new JsonObject() : content.deepCopy();
+        public long input() {
+            return input;
+        }
+
+        public long output() {
+            return output;
+        }
+
+        public long cacheRead() {
+            return cacheRead;
+        }
+
+        public long cacheWrite() {
+            return cacheWrite;
+        }
+
+        public long reasoning() {
+            return reasoning;
         }
 
         @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Usage)) return false;
+            Usage other = (Usage) o;
+            return this.input == other.input && this.output == other.output && this.cacheRead == other.cacheRead && this.cacheWrite == other.cacheWrite && this.reasoning == other.reasoning;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(input, output, cacheRead, cacheWrite, reasoning);
+        }
+
+        @Override
+        public String toString() {
+            return "Usage[input=" + this.input + ", output=" + this.output + ", cacheRead=" + this.cacheRead + ", cacheWrite=" + this.cacheWrite + ", reasoning=" + this.reasoning + "]";
+        }
+    }
+
+    public final class ToolResult implements AgentMessage {
+        private final String toolCallId;
+        private final String toolName;
+        private final JsonObject content;
+        private final boolean isError;
+        private final long timestamp;
+
+        public ToolResult(String toolCallId, String toolName, JsonObject content, boolean isError, long timestamp) {
+            toolCallId = toolCallId == null ? "" : toolCallId;
+            toolName = toolName == null ? "" : toolName;
+            content = content == null ? new JsonObject() : content.deepCopy();
+            this.toolCallId = toolCallId;
+            this.toolName = toolName;
+            this.content = content;
+            this.isError = isError;
+            this.timestamp = timestamp;
+        }
+
         public JsonObject content() {
             return content.deepCopy();
+        }
+
+        public String toolCallId() {
+            return toolCallId;
+        }
+
+        public String toolName() {
+            return toolName;
+        }
+
+        public boolean isError() {
+            return isError;
+        }
+
+        public long timestamp() {
+            return timestamp;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ToolResult)) return false;
+            ToolResult other = (ToolResult) o;
+            return java.util.Objects.equals(this.toolCallId, other.toolCallId) && java.util.Objects.equals(this.toolName, other.toolName) && java.util.Objects.equals(this.content, other.content) && this.isError == other.isError && this.timestamp == other.timestamp;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(toolCallId, toolName, content, isError, timestamp);
+        }
+
+        @Override
+        public String toString() {
+            return "ToolResult[toolCallId=" + this.toolCallId + ", toolName=" + this.toolName + ", content=" + this.content + ", isError=" + this.isError + ", timestamp=" + this.timestamp + "]";
         }
     }
 
@@ -134,13 +356,24 @@ public interface AgentMessage {
      * argument text was not a complete JSON object; such calls are reported back to the
      * model as errors and are never executed.
      */
-    record ToolCall(String id, String name, String rawArguments, JsonObject arguments, String argumentError) {
-        public ToolCall {
+    public final class ToolCall {
+        private final String id;
+        private final String name;
+        private final String rawArguments;
+        private final JsonObject arguments;
+        private final String argumentError;
+
+        public ToolCall(String id, String name, String rawArguments, JsonObject arguments, String argumentError) {
             id = id == null ? "" : id;
             name = name == null ? "" : name;
             rawArguments = rawArguments == null ? "" : rawArguments;
             arguments = arguments == null ? null : arguments.deepCopy();
             argumentError = argumentError == null ? "" : argumentError;
+            this.id = id;
+            this.name = name;
+            this.rawArguments = rawArguments;
+            this.arguments = arguments;
+            this.argumentError = argumentError;
         }
 
         public static ToolCall valid(String id, String name, String rawArguments, JsonObject arguments) {
@@ -151,13 +384,46 @@ public interface AgentMessage {
             return new ToolCall(id, name, rawArguments, null, error);
         }
 
-        @Override
         public JsonObject arguments() {
             return arguments == null ? null : arguments.deepCopy();
         }
 
         public boolean hasValidArguments() {
             return arguments != null && argumentError.isEmpty();
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String rawArguments() {
+            return rawArguments;
+        }
+
+        public String argumentError() {
+            return argumentError;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ToolCall)) return false;
+            ToolCall other = (ToolCall) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.rawArguments, other.rawArguments) && java.util.Objects.equals(this.arguments, other.arguments) && java.util.Objects.equals(this.argumentError, other.argumentError);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, name, rawArguments, arguments, argumentError);
+        }
+
+        @Override
+        public String toString() {
+            return "ToolCall[id=" + this.id + ", name=" + this.name + ", rawArguments=" + this.rawArguments + ", arguments=" + this.arguments + ", argumentError=" + this.argumentError + "]";
         }
     }
 }

@@ -42,19 +42,17 @@ public final class P2SClientConfig {
     private static final int DEFAULT_MAX_BLOCKS_PER_COMMIT = P2SDefaults.DEFAULT_MAX_BLOCKS_PER_COMMIT;
     private static final boolean DEFAULT_CONFIRM_REQUIRED = P2SDefaults.DEFAULT_CONFIRM_REQUIRED;
     private static final int DEFAULT_RISK_AUTO_APPLY_THRESHOLD = P2SDefaults.DEFAULT_RISK_AUTO_APPLY_THRESHOLD;
-    private static final String DEFAULT_COMPACT_PROMPT = """
-            You are performing a CONTEXT CHECKPOINT COMPACTION for a Prompt2Structure client session.
-            Create a concise handoff summary for another model that will continue the same task.
-
-            Include:
-            - Current progress and key decisions already made
-            - User preferences, constraints, and current project/workspace context if available
-            - Pending patch or pending choice details if they exist
-            - Important coordinates, paths, block IDs, tool results, or references needed to continue
-            - Clear next steps for the next model
-
-            Be concise, structured, and focused on helping the next model continue without redoing completed work.
-            """;
+    private static final String DEFAULT_COMPACT_PROMPT = "You are performing a CONTEXT CHECKPOINT COMPACTION for a Prompt2Structure client session.\n"
+            + "Create a concise handoff summary for another model that will continue the same task.\n"
+            + "\n"
+            + "Include:\n"
+            + "- Current progress and key decisions already made\n"
+            + "- User preferences, constraints, and current project/workspace context if available\n"
+            + "- Pending patch or pending choice details if they exist\n"
+            + "- Important coordinates, paths, block IDs, tool results, or references needed to continue\n"
+            + "- Clear next steps for the next model\n"
+            + "\n"
+            + "Be concise, structured, and focused on helping the next model continue without redoing completed work.\n";
 
     private static String selectionItemId = DEFAULT_SELECTION_ITEM_ID;
     private static String apiUrl = DEFAULT_API_URL;
@@ -256,10 +254,10 @@ public final class P2SClientConfig {
     public static synchronized List<String> getWorkspaceFolders(String projectId) {
         String key = normalizeProjectKey(projectId);
         if (key == null) {
-            return List.of();
+            return P2SBackport.listOf();
         }
         List<String> folders = workspaceFoldersByProject.get(key);
-        return folders == null ? List.of() : List.copyOf(folders);
+        return folders == null ? P2SBackport.listOf() : P2SBackport.listCopyOf(folders);
     }
 
     public static synchronized void addWorkspaceFolder(String projectId, String folderPath, boolean persist) {
@@ -268,7 +266,7 @@ public final class P2SClientConfig {
         if (key == null || normalizedFolder == null) {
             return;
         }
-        List<String> current = new ArrayList<>(workspaceFoldersByProject.getOrDefault(key, List.of()));
+        List<String> current = new ArrayList<>(workspaceFoldersByProject.getOrDefault(key, P2SBackport.listOf()));
         LinkedHashSet<String> merged = new LinkedHashSet<>(normalizeFolderList(current));
         merged.add(normalizedFolder);
         workspaceFoldersByProject.put(key, new ArrayList<>(merged));
@@ -287,7 +285,7 @@ public final class P2SClientConfig {
         if (slash <= 0) {
             return;
         }
-        Set<String> folders = new LinkedHashSet<>(workspaceFoldersByProject.getOrDefault(key, List.of()));
+        Set<String> folders = new LinkedHashSet<>(workspaceFoldersByProject.getOrDefault(key, P2SBackport.listOf()));
         while (slash > 0) {
             folders.add(normalizedPath.substring(0, slash));
             slash = normalizedPath.lastIndexOf('/', slash - 1);
@@ -304,7 +302,7 @@ public final class P2SClientConfig {
         if (key == null || normalizedFolder == null) {
             return;
         }
-        List<String> current = new ArrayList<>(workspaceFoldersByProject.getOrDefault(key, List.of()));
+        List<String> current = new ArrayList<>(workspaceFoldersByProject.getOrDefault(key, P2SBackport.listOf()));
         current.removeIf(folder -> folder.equals(normalizedFolder) || folder.startsWith(normalizedFolder + "/"));
         if (current.isEmpty()) {
             workspaceFoldersByProject.remove(key);
@@ -454,9 +452,12 @@ public final class P2SClientConfig {
         Map<String, List<String>> loadedFolders = new LinkedHashMap<>();
         try {
             if (Files.exists(CONFIG_PATH)) {
-                JsonObject root = P2SJson.parse(Files.readString(CONFIG_PATH)).getAsJsonObject();
-                if (root.get("theme") instanceof JsonPrimitive value && value.isString()) {
-                    loadedTheme = value.getAsString();
+                JsonObject root = P2SJson.parse(P2SBackport.readString(CONFIG_PATH)).getAsJsonObject();
+                if (root.get("theme") instanceof JsonPrimitive) {
+                    JsonPrimitive value = (JsonPrimitive) root.get("theme");
+                    if (value.isString()) {
+                        loadedTheme = value.getAsString();
+                    }
                 }
                 loaded = root.has("selectionItem") ? root.get("selectionItem").getAsString() : null;
                 loadedApiUrl = root.has("apiUrl") ? root.get("apiUrl").getAsString() : null;
@@ -547,8 +548,8 @@ public final class P2SClientConfig {
         toolset = "legacy".equalsIgnoreCase(loadedToolset == null ? "" : loadedToolset.trim()) ? "legacy" : "v2";
         String prompt = loadedSystemPrompt == null ? "" : loadedSystemPrompt.trim();
         extraInstructions = hasExtraInstructions ? prompt : AgentPrompt.migrate(prompt);
-        if (!hasExtraInstructions && !prompt.isBlank()) {
-            P2SMod.LOGGER.info("Migrated legacy system prompt: {}", extraInstructions.isBlank()
+        if (!hasExtraInstructions && !P2SBackport.isBlank(prompt)) {
+            P2SMod.LOGGER.info("Migrated legacy system prompt: {}", P2SBackport.isBlank(extraInstructions)
                     ? "using the current built-in tool instructions" : "preserved player instructions");
         }
         autoCompactEnabled = loadedAutoCompactEnabled == null ? DEFAULT_AUTO_COMPACT_ENABLED : loadedAutoCompactEnabled;
@@ -566,7 +567,7 @@ public final class P2SClientConfig {
         Integer riskThreshold = normalizeThreshold(loadedRiskAutoApplyThreshold);
         riskAutoApplyThreshold = riskThreshold == null ? DEFAULT_RISK_AUTO_APPLY_THRESHOLD : riskThreshold;
         String loadedCompact = loadedCompactPrompt == null ? "" : loadedCompactPrompt.trim();
-        compactPrompt = loadedCompact.isBlank() ? DEFAULT_COMPACT_PROMPT : loadedCompact;
+        compactPrompt = P2SBackport.isBlank(loadedCompact) ? DEFAULT_COMPACT_PROMPT : loadedCompact;
         workspaceFoldersByProject.clear();
         workspaceFoldersByProject.putAll(loadedFolders);
         save();
@@ -595,7 +596,7 @@ public final class P2SClientConfig {
             }
             root.addProperty("autoApplyPatch", autoApplyPatch);
             root.addProperty("toolset", toolset);
-            if (!themeId.isBlank()) root.addProperty("theme", themeId);
+            if (!P2SBackport.isBlank(themeId)) root.addProperty("theme", themeId);
             root.addProperty("extraInstructions", extraInstructions);
             root.addProperty("autoCompactEnabled", autoCompactEnabled);
             root.addProperty("contextWindowTokens", contextWindowTokens);
@@ -609,7 +610,7 @@ public final class P2SClientConfig {
 
             JsonObject foldersRoot = new JsonObject();
             for (Map.Entry<String, List<String>> entry : workspaceFoldersByProject.entrySet()) {
-                if (entry.getKey() == null || entry.getKey().isBlank()) {
+                if (entry.getKey() == null || P2SBackport.isBlank(entry.getKey())) {
                     continue;
                 }
                 List<String> folders = normalizeFolderList(entry.getValue());
@@ -623,7 +624,7 @@ public final class P2SClientConfig {
                 foldersRoot.add(entry.getKey(), arr);
             }
             root.add("workspaceFoldersByProject", foldersRoot);
-            Files.writeString(CONFIG_PATH, GSON.toJson(root));
+            P2SBackport.writeString(CONFIG_PATH, GSON.toJson(root));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing client config {}: {}", CONFIG_PATH, e.getMessage());
         }
@@ -650,7 +651,7 @@ public final class P2SClientConfig {
     }
 
     private static String normalizeNonBlank(String value) {
-        if (value == null || value.isBlank()) {
+        if (value == null || P2SBackport.isBlank(value)) {
             return null;
         }
         return value.trim();
@@ -671,15 +672,15 @@ public final class P2SClientConfig {
     }
 
     private static String normalizeProjectKey(String projectId) {
-        if (projectId == null || projectId.isBlank()) {
+        if (projectId == null || P2SBackport.isBlank(projectId)) {
             return null;
         }
         String normalized = projectId.trim();
-        return normalized.isBlank() ? null : normalized;
+        return P2SBackport.isBlank(normalized) ? null : normalized;
     }
 
     private static String normalizeFolderPath(String folderPath) {
-        if (folderPath == null || folderPath.isBlank()) {
+        if (folderPath == null || P2SBackport.isBlank(folderPath)) {
             return null;
         }
         String normalized = folderPath.trim().replace('\\', '/');
@@ -690,7 +691,7 @@ public final class P2SClientConfig {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
         normalized = normalized.replaceAll("/{2,}", "/");
-        return normalized.isBlank() ? null : normalized;
+        return P2SBackport.isBlank(normalized) ? null : normalized;
     }
 
     private static List<String> normalizeFolderList(Iterable<String> folders) {

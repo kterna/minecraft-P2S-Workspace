@@ -33,8 +33,8 @@ class VfsTest {
         assertEquals("A2", overlay.read("workspace/z.toml"));
         assertFalse(overlay.exists("workspace/b.toml"));
         assertTrue(overlay.isDirectory("workspace/new"));
-        assertEquals(List.of("workspace/new", "workspace/z.toml"),
-                overlay.list("workspace").stream().map(VirtualFs.Entry::path).sorted().toList());
+        assertEquals(com.p2s.P2SBackport.listOf("workspace/new", "workspace/z.toml"),
+                com.p2s.P2SBackport.toList(overlay.list("workspace").stream().map(VirtualFs.Entry::path).sorted()));
         assertTrue(base.log.isEmpty(), "nothing reaches the base before commit");
 
         assertTrue(overlay.commit().stream().allMatch(OverlayFs.CommitResult::ok));
@@ -51,7 +51,7 @@ class VfsTest {
         overlay.move("workspace/a.toml", "workspace/b.toml");
         assertEquals("A", overlay.read("workspace/b.toml"));
         overlay.commit();
-        assertEquals(List.of("move workspace/a.toml workspace/b.toml"), base.log);
+        assertEquals(com.p2s.P2SBackport.listOf("move workspace/a.toml workspace/b.toml"), base.log);
     }
 
     @Test
@@ -64,20 +64,20 @@ class VfsTest {
     @Test
     void editsMustMatchExactlyOnce() throws Exception {
         String text = "a = 1\nb = 2\nb = 2\n";
-        assertEquals("a = 9\nb = 2\nb = 2\n", TextEdits.apply(text, List.of(new TextEdits.Edit("a = 1", "a = 9"))));
+        assertEquals("a = 9\nb = 2\nb = 2\n", TextEdits.apply(text, com.p2s.P2SBackport.listOf(new TextEdits.Edit("a = 1", "a = 9"))));
         VfsException twice = assertThrows(VfsException.class,
-                () -> TextEdits.apply(text, List.of(new TextEdits.Edit("b = 2", "b = 3"))));
+                () -> TextEdits.apply(text, com.p2s.P2SBackport.listOf(new TextEdits.Edit("b = 2", "b = 3"))));
         assertTrue(twice.getMessage().contains("2 times"));
         VfsException missing = assertThrows(VfsException.class,
-                () -> TextEdits.apply(text, List.of(new TextEdits.Edit("a = 1", "x"), new TextEdits.Edit("c", "d"))));
+                () -> TextEdits.apply(text, com.p2s.P2SBackport.listOf(new TextEdits.Edit("a = 1", "x"), new TextEdits.Edit("c", "d"))));
         assertTrue(missing.getMessage().startsWith("Edit 2"));
-        assertEquals("x = 1\n", TextEdits.apply("x = 0\r\n", List.of(new TextEdits.Edit("x = 0\n", "x = 1\n"))));
+        assertEquals("x = 1\n", TextEdits.apply("x = 0\r\n", com.p2s.P2SBackport.listOf(new TextEdits.Edit("x = 0\n", "x = 1\n"))));
     }
 
     @Test
     void workspaceDocumentsRoundTripAndSetPart() throws Exception {
         JsonObject document = WorkspaceDocs.parse(MemoryFs.sampleToml());
-        assertEquals(List.of("walls", "roof"), WorkspaceDocs.partNames(document));
+        assertEquals(com.p2s.P2SBackport.listOf("walls", "roof"), WorkspaceDocs.partNames(document));
         assertFalse(document.toString().contains("\"facing\":\"\""), "empty optional fields are dropped");
         String printed = WorkspaceDocs.print(document);
         assertEquals(WorkspaceDocs.parse(printed), document);
@@ -86,7 +86,7 @@ class VfsTest {
         JsonObject appended = WorkspaceDocs.parse(WorkspaceDocs.setPart(printed, "walls", actions, true, null));
         assertEquals(2, appended.getAsJsonArray("parts").get(0).getAsJsonObject().getAsJsonArray("actions").size());
         JsonObject created = WorkspaceDocs.parse(WorkspaceDocs.setPart(printed, "lights", actions, false, 5));
-        assertEquals(List.of("walls", "roof", "lights"), WorkspaceDocs.partNames(created));
+        assertEquals(com.p2s.P2SBackport.listOf("walls", "roof", "lights"), WorkspaceDocs.partNames(created));
         assertThrows(VfsException.class, () -> WorkspaceDocs.parse("[[part]\nname = 1"));
     }
 }

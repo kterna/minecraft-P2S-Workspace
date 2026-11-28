@@ -27,46 +27,358 @@ public final class SessionPersistence {
     private SessionPersistence() {
     }
 
-    public record SessionIndexEntry(String id, String projectId, String title, long createdAt, long updatedAt, int messageCount) {
-    }
+    public static final class SessionIndexEntry {
+        private final String id;
+        private final String projectId;
+        private final String title;
+        private final long createdAt;
+        private final long updatedAt;
+        private final int messageCount;
 
-    public record SavedSession(
-            String id,
-            String projectId,
-            String title,
-            long createdAt,
-            long updatedAt,
-            int messageCount,
-            List<JsonObject> llmHistory,
-            List<ChatMessageEntry> chatLog,
-            List<PlanItemEntry> planItems,
-            String planExplanation,
-            String selectedWorkspacePath,
-            ChoiceRequestEntry pendingChoice,
-            JsonObject scriptStore,
-            int firstKept,
-            String contextSummary
-    ) {
-        public SavedSession {
-            scriptStore = scriptStore == null ? new JsonObject() : scriptStore.deepCopy();
+        public SessionIndexEntry(String id, String projectId, String title, long createdAt, long updatedAt, int messageCount) {
+            this.id = id;
+            this.projectId = projectId;
+            this.title = title;
+            this.createdAt = createdAt;
+            this.updatedAt = updatedAt;
+            this.messageCount = messageCount;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String projectId() {
+            return projectId;
+        }
+
+        public String title() {
+            return title;
+        }
+
+        public long createdAt() {
+            return createdAt;
+        }
+
+        public long updatedAt() {
+            return updatedAt;
+        }
+
+        public int messageCount() {
+            return messageCount;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SessionIndexEntry)) return false;
+            SessionIndexEntry other = (SessionIndexEntry) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.projectId, other.projectId) && java.util.Objects.equals(this.title, other.title) && this.createdAt == other.createdAt && this.updatedAt == other.updatedAt && this.messageCount == other.messageCount;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, projectId, title, createdAt, updatedAt, messageCount);
+        }
+
+        @Override
+        public String toString() {
+            return "SessionIndexEntry[id=" + this.id + ", projectId=" + this.projectId + ", title=" + this.title + ", createdAt=" + this.createdAt + ", updatedAt=" + this.updatedAt + ", messageCount=" + this.messageCount + "]";
         }
     }
 
-    public record ChatMessageEntry(String id, String role, String text, String kind, String detail) {
+    public static final class SavedSession {
+        private final String id;
+        private final String projectId;
+        private final String title;
+        private final long createdAt;
+        private final long updatedAt;
+        private final int messageCount;
+        private final List<JsonObject> llmHistory;
+        private final List<ChatMessageEntry> chatLog;
+        private final List<PlanItemEntry> planItems;
+        private final String planExplanation;
+        private final String selectedWorkspacePath;
+        private final ChoiceRequestEntry pendingChoice;
+        private final JsonObject scriptStore;
+        private final int firstKept;
+        private final String contextSummary;
+
+        public SavedSession(String id, String projectId, String title, long createdAt, long updatedAt, int messageCount, List<JsonObject> llmHistory, List<ChatMessageEntry> chatLog, List<PlanItemEntry> planItems, String planExplanation, String selectedWorkspacePath, ChoiceRequestEntry pendingChoice, JsonObject scriptStore, int firstKept, String contextSummary) {
+            scriptStore = scriptStore == null ? new JsonObject() : scriptStore.deepCopy();
+            this.id = id;
+            this.projectId = projectId;
+            this.title = title;
+            this.createdAt = createdAt;
+            this.updatedAt = updatedAt;
+            this.messageCount = messageCount;
+            this.llmHistory = llmHistory;
+            this.chatLog = chatLog;
+            this.planItems = planItems;
+            this.planExplanation = planExplanation;
+            this.selectedWorkspacePath = selectedWorkspacePath;
+            this.pendingChoice = pendingChoice;
+            this.scriptStore = scriptStore;
+            this.firstKept = firstKept;
+            this.contextSummary = contextSummary;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String projectId() {
+            return projectId;
+        }
+
+        public String title() {
+            return title;
+        }
+
+        public long createdAt() {
+            return createdAt;
+        }
+
+        public long updatedAt() {
+            return updatedAt;
+        }
+
+        public int messageCount() {
+            return messageCount;
+        }
+
+        public List<JsonObject> llmHistory() {
+            return llmHistory;
+        }
+
+        public List<ChatMessageEntry> chatLog() {
+            return chatLog;
+        }
+
+        public List<PlanItemEntry> planItems() {
+            return planItems;
+        }
+
+        public String planExplanation() {
+            return planExplanation;
+        }
+
+        public String selectedWorkspacePath() {
+            return selectedWorkspacePath;
+        }
+
+        public ChoiceRequestEntry pendingChoice() {
+            return pendingChoice;
+        }
+
+        public JsonObject scriptStore() {
+            return scriptStore;
+        }
+
+        public int firstKept() {
+            return firstKept;
+        }
+
+        public String contextSummary() {
+            return contextSummary;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SavedSession)) return false;
+            SavedSession other = (SavedSession) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.projectId, other.projectId) && java.util.Objects.equals(this.title, other.title) && this.createdAt == other.createdAt && this.updatedAt == other.updatedAt && this.messageCount == other.messageCount && java.util.Objects.equals(this.llmHistory, other.llmHistory) && java.util.Objects.equals(this.chatLog, other.chatLog) && java.util.Objects.equals(this.planItems, other.planItems) && java.util.Objects.equals(this.planExplanation, other.planExplanation) && java.util.Objects.equals(this.selectedWorkspacePath, other.selectedWorkspacePath) && java.util.Objects.equals(this.pendingChoice, other.pendingChoice) && java.util.Objects.equals(this.scriptStore, other.scriptStore) && this.firstKept == other.firstKept && java.util.Objects.equals(this.contextSummary, other.contextSummary);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, projectId, title, createdAt, updatedAt, messageCount, llmHistory, chatLog, planItems, planExplanation, selectedWorkspacePath, pendingChoice, scriptStore, firstKept, contextSummary);
+        }
+
+        @Override
+        public String toString() {
+            return "SavedSession[id=" + this.id + ", projectId=" + this.projectId + ", title=" + this.title + ", createdAt=" + this.createdAt + ", updatedAt=" + this.updatedAt + ", messageCount=" + this.messageCount + ", llmHistory=" + this.llmHistory + ", chatLog=" + this.chatLog + ", planItems=" + this.planItems + ", planExplanation=" + this.planExplanation + ", selectedWorkspacePath=" + this.selectedWorkspacePath + ", pendingChoice=" + this.pendingChoice + ", scriptStore=" + this.scriptStore + ", firstKept=" + this.firstKept + ", contextSummary=" + this.contextSummary + "]";
+        }
     }
 
-    public record PlanItemEntry(String step, String status) {
+    public static final class ChatMessageEntry {
+        private final String id;
+        private final String role;
+        private final String text;
+        private final String kind;
+        private final String detail;
+
+        public ChatMessageEntry(String id, String role, String text, String kind, String detail) {
+            this.id = id;
+            this.role = role;
+            this.text = text;
+            this.kind = kind;
+            this.detail = detail;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String role() {
+            return role;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        public String kind() {
+            return kind;
+        }
+
+        public String detail() {
+            return detail;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ChatMessageEntry)) return false;
+            ChatMessageEntry other = (ChatMessageEntry) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.role, other.role) && java.util.Objects.equals(this.text, other.text) && java.util.Objects.equals(this.kind, other.kind) && java.util.Objects.equals(this.detail, other.detail);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, role, text, kind, detail);
+        }
+
+        @Override
+        public String toString() {
+            return "ChatMessageEntry[id=" + this.id + ", role=" + this.role + ", text=" + this.text + ", kind=" + this.kind + ", detail=" + this.detail + "]";
+        }
     }
 
-    public record ChoiceRequestEntry(String requestId, String prompt, List<ChoiceOptionEntry> options) {
+    public static final class PlanItemEntry {
+        private final String step;
+        private final String status;
+
+        public PlanItemEntry(String step, String status) {
+            this.step = step;
+            this.status = status;
+        }
+
+        public String step() {
+            return step;
+        }
+
+        public String status() {
+            return status;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PlanItemEntry)) return false;
+            PlanItemEntry other = (PlanItemEntry) o;
+            return java.util.Objects.equals(this.step, other.step) && java.util.Objects.equals(this.status, other.status);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(step, status);
+        }
+
+        @Override
+        public String toString() {
+            return "PlanItemEntry[step=" + this.step + ", status=" + this.status + "]";
+        }
     }
 
-    public record ChoiceOptionEntry(String id, String label, String description) {
+    public static final class ChoiceRequestEntry {
+        private final String requestId;
+        private final String prompt;
+        private final List<ChoiceOptionEntry> options;
+
+        public ChoiceRequestEntry(String requestId, String prompt, List<ChoiceOptionEntry> options) {
+            this.requestId = requestId;
+            this.prompt = prompt;
+            this.options = options;
+        }
+
+        public String requestId() {
+            return requestId;
+        }
+
+        public String prompt() {
+            return prompt;
+        }
+
+        public List<ChoiceOptionEntry> options() {
+            return options;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ChoiceRequestEntry)) return false;
+            ChoiceRequestEntry other = (ChoiceRequestEntry) o;
+            return java.util.Objects.equals(this.requestId, other.requestId) && java.util.Objects.equals(this.prompt, other.prompt) && java.util.Objects.equals(this.options, other.options);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(requestId, prompt, options);
+        }
+
+        @Override
+        public String toString() {
+            return "ChoiceRequestEntry[requestId=" + this.requestId + ", prompt=" + this.prompt + ", options=" + this.options + "]";
+        }
+    }
+
+    public static final class ChoiceOptionEntry {
+        private final String id;
+        private final String label;
+        private final String description;
+
+        public ChoiceOptionEntry(String id, String label, String description) {
+            this.id = id;
+            this.label = label;
+            this.description = description;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ChoiceOptionEntry)) return false;
+            ChoiceOptionEntry other = (ChoiceOptionEntry) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.label, other.label) && java.util.Objects.equals(this.description, other.description);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, label, description);
+        }
+
+        @Override
+        public String toString() {
+            return "ChoiceOptionEntry[id=" + this.id + ", label=" + this.label + ", description=" + this.description + "]";
+        }
     }
 
     public static synchronized void saveSession(SavedSession session) {
         warnIfLegacyDataExists();
-        if (session == null || session.id() == null || session.id().isBlank()) {
+        if (session == null || session.id() == null || com.p2s.P2SBackport.isBlank(session.id())) {
             return;
         }
         try {
@@ -143,7 +455,7 @@ public final class SessionPersistence {
                 sessionJson.add("scriptStore", session.scriptStore());
             }
 
-            Files.writeString(SESSIONS_DIR.resolve(session.id() + ".json"), GSON.toJson(sessionJson));
+            com.p2s.P2SBackport.writeString(SESSIONS_DIR.resolve(session.id() + ".json"), GSON.toJson(sessionJson));
             updateIndex(session);
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving session {}: {}", session.id(), e.getMessage());
@@ -158,7 +470,7 @@ public final class SessionPersistence {
             if (!Files.exists(INDEX_PATH)) {
                 return entries;
             }
-            JsonElement root = com.p2s.P2SJson.parse(Files.readString(INDEX_PATH));
+            JsonElement root = com.p2s.P2SJson.parse(com.p2s.P2SBackport.readString(INDEX_PATH));
             if (!root.isJsonArray()) {
                 return entries;
             }
@@ -168,7 +480,7 @@ public final class SessionPersistence {
                 }
                 JsonObject obj = elem.getAsJsonObject();
                 String id = getStr(obj, "id");
-                if (id.isBlank()) {
+                if (com.p2s.P2SBackport.isBlank(id)) {
                     continue;
                 }
                 entries.add(new SessionIndexEntry(
@@ -189,8 +501,8 @@ public final class SessionPersistence {
 
     public static synchronized List<SessionIndexEntry> listSessions(String projectId) {
         String normalizedProjectId = projectId == null ? "" : projectId.trim();
-        if (normalizedProjectId.isBlank()) {
-            return List.of();
+        if (com.p2s.P2SBackport.isBlank(normalizedProjectId)) {
+            return com.p2s.P2SBackport.listOf();
         }
         List<SessionIndexEntry> filtered = new ArrayList<>();
         for (SessionIndexEntry entry : listSessions()) {
@@ -204,7 +516,7 @@ public final class SessionPersistence {
     public static synchronized SavedSession loadSession(String id) {
         warnIfLegacyDataExists();
         ensureDirectories();
-        if (id == null || id.isBlank()) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
             return null;
         }
         try {
@@ -212,7 +524,7 @@ public final class SessionPersistence {
             if (!Files.exists(sessionFile)) {
                 return null;
             }
-            JsonObject root = com.p2s.P2SJson.parse(Files.readString(sessionFile)).getAsJsonObject();
+            JsonObject root = com.p2s.P2SJson.parse(com.p2s.P2SBackport.readString(sessionFile)).getAsJsonObject();
 
             List<JsonObject> llmHistory = new ArrayList<>();
             if (root.has("llmHistory") && root.get("llmHistory").isJsonArray()) {
@@ -301,7 +613,7 @@ public final class SessionPersistence {
     public static synchronized boolean deleteSession(String id) {
         warnIfLegacyDataExists();
         ensureDirectories();
-        if (id == null || id.isBlank()) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
             return false;
         }
         try {
@@ -321,7 +633,7 @@ public final class SessionPersistence {
             if (!Files.exists(LEGACY_DIR) || !Files.isDirectory(LEGACY_DIR)) {
                 return false;
             }
-            try (var entries = Files.list(LEGACY_DIR)) {
+            try (java.util.stream.Stream<java.nio.file.Path> entries = Files.list(LEGACY_DIR)) {
                 return entries.findAny().isPresent();
             }
         } catch (Exception ignored) {
@@ -370,7 +682,7 @@ public final class SessionPersistence {
                         obj.addProperty("messageCount", entry.messageCount());
                         arr.add(obj);
                     });
-            Files.writeString(INDEX_PATH, GSON.toJson(arr));
+            com.p2s.P2SBackport.writeString(INDEX_PATH, GSON.toJson(arr));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing session index: {}", e.getMessage());
         }

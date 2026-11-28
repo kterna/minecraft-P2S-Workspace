@@ -33,13 +33,22 @@ public final class LlmTransports {
 
     public static HttpTransport create(LlmRequestConfig cfg) {
         Supplier<LlmRequestConfig> fixed = () -> cfg;
-        return switch (cfg.api()) {
-            case OPENAI_COMPLETIONS, MISTRAL -> new OpenAiChatCompletions(fixed);
-            case OPENAI_RESPONSES -> new OpenAiResponses(fixed);
-            case ANTHROPIC_MESSAGES -> new AnthropicMessages(fixed);
-            case GOOGLE_GENERATIVE_AI, GOOGLE_VERTEX -> new GoogleGenerativeAi(fixed);
-            case BEDROCK_CONVERSE -> new BedrockConverse(fixed);
-        };
+        switch (cfg.api()) {
+            case OPENAI_COMPLETIONS:
+            case MISTRAL:
+                return new OpenAiChatCompletions(fixed);
+            case OPENAI_RESPONSES:
+                return new OpenAiResponses(fixed);
+            case ANTHROPIC_MESSAGES:
+                return new AnthropicMessages(fixed);
+            case GOOGLE_GENERATIVE_AI:
+            case GOOGLE_VERTEX:
+                return new GoogleGenerativeAi(fixed);
+            case BEDROCK_CONVERSE:
+                return new BedrockConverse(fixed);
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     /**
@@ -62,7 +71,7 @@ public final class LlmTransports {
         OpenAiMessageCodec.Decoded decoded = OpenAiMessageCodec.fromWire(wireMessages);
         boolean chat = cfg.api() == LlmApi.OPENAI_COMPLETIONS || cfg.api() == LlmApi.MISTRAL;
         List<AgentMessage> messages = chat ? decoded.messages() : flatten(decoded.messages());
-        return new StreamFunction.Context(decoded.systemPrompt(), messages, List.of());
+        return new StreamFunction.Context(decoded.systemPrompt(), messages, com.p2s.P2SBackport.listOf());
     }
 
     /** Tool calls and results as text, consecutive user turns merged; replay data dropped. */
@@ -71,16 +80,18 @@ public final class LlmTransports {
         for (AgentMessage message : messages) {
             String text;
             boolean user;
-            if (message instanceof AgentMessage.User u) {
-                text = u.content();
+            if (message instanceof AgentMessage.User) {
+                text = ((AgentMessage.User) message).content();
                 user = true;
-            } else if (message instanceof AgentMessage.ToolResult result) {
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
                 text = "[tool result " + result.toolName() + "]\n" + GSON.toJson(result.content());
                 user = true;
-            } else if (message instanceof AgentMessage.Assistant assistant) {
+            } else if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 StringBuilder builder = new StringBuilder(assistant.text());
                 for (AgentMessage.ToolCall call : assistant.toolCalls()) {
-                    if (!builder.isEmpty()) {
+                    if (builder.length() > 0) {
                         builder.append('\n');
                     }
                     builder.append("[tool call ").append(call.name()).append("] ").append(TransportSupport.argumentsText(call));
@@ -90,19 +101,21 @@ public final class LlmTransports {
             } else {
                 continue;
             }
-            if (text.isBlank()) {
+            if (com.p2s.P2SBackport.isBlank(text)) {
                 continue;
             }
             AgentMessage last = out.isEmpty() ? null : out.get(out.size() - 1);
-            if (user && last instanceof AgentMessage.User previous) {
+            if (user && last instanceof AgentMessage.User) {
+                AgentMessage.User previous = (AgentMessage.User) last;
                 out.set(out.size() - 1, new AgentMessage.User(previous.content() + "\n\n" + text, previous.timestamp()));
-            } else if (!user && last instanceof AgentMessage.Assistant previous) {
-                out.set(out.size() - 1, new AgentMessage.Assistant(previous.text() + "\n\n" + text, "", List.of(),
+            } else if (!user && last instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant previous = (AgentMessage.Assistant) last;
+                out.set(out.size() - 1, new AgentMessage.Assistant(previous.text() + "\n\n" + text, "", com.p2s.P2SBackport.listOf(),
                         AgentMessage.StopReason.STOP, "", previous.timestamp()));
             } else if (user) {
                 out.add(new AgentMessage.User(text, message.timestamp()));
             } else {
-                out.add(new AgentMessage.Assistant(text, "", List.of(), AgentMessage.StopReason.STOP, "", message.timestamp()));
+                out.add(new AgentMessage.Assistant(text, "", com.p2s.P2SBackport.listOf(), AgentMessage.StopReason.STOP, "", message.timestamp()));
             }
         }
         return out;

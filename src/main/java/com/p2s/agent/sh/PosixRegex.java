@@ -108,18 +108,28 @@ public final class PosixRegex {
     }
 
     private static String posixClass(String name) {
-        return switch (name) {
-            case "alpha" -> "\\p{Alpha}";
-            case "digit" -> "\\p{Digit}";
-            case "alnum" -> "\\p{Alnum}";
-            case "upper" -> "\\p{Upper}";
-            case "lower" -> "\\p{Lower}";
-            case "space" -> "\\s";
-            case "blank" -> " \\t";
-            case "punct" -> "\\p{Punct}";
-            case "xdigit" -> "\\p{XDigit}";
-            default -> throw new ShellError("unknown character class [:" + name + ":]");
-        };
+        switch (name) {
+            case "alpha":
+                return "\\p{Alpha}";
+            case "digit":
+                return "\\p{Digit}";
+            case "alnum":
+                return "\\p{Alnum}";
+            case "upper":
+                return "\\p{Upper}";
+            case "lower":
+                return "\\p{Lower}";
+            case "space":
+                return "\\s";
+            case "blank":
+                return " \\t";
+            case "punct":
+                return "\\p{Punct}";
+            case "xdigit":
+                return "\\p{XDigit}";
+            default:
+                throw new ShellError("unknown character class [:" + name + ":]");
+        }
     }
 
     /** sed replacement: {@code &} is the match, {@code \1}..{@code \9} are groups, {@code \n} a newline. */

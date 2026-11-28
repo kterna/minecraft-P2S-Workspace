@@ -24,11 +24,10 @@ class ToolCatalogV2Test {
             assertTrue(names.add(tool.name()), "duplicate " + tool.name());
             JsonObject function = tool.declaration().getAsJsonObject("function");
             assertEquals(tool.name(), function.get("name").getAsString());
-            assertFalse(function.get("description").getAsString().isBlank(), tool.name());
+            assertFalse(com.p2s.P2SBackport.isBlank(function.get("description").getAsString()), tool.name());
             assertEquals("object", function.getAsJsonObject("parameters").get("type").getAsString(), tool.name());
         }
-        assertTrue(names.containsAll(List.of("ls", "read", "grep", "find", "edit", "write", "set_part", "script", "sh",
-                "inspect_world", "ask_user", "task")));
+        assertTrue(names.containsAll(com.p2s.P2SBackport.listOf("ls", "read", "grep", "find", "edit", "write", "set_part", "script", "sh", "inspect_world", "ask_user", "task")));
     }
 
     @Test
@@ -44,13 +43,13 @@ class ToolCatalogV2Test {
 
     @Test
     void writingToolsAreBarriersAndReadsMayRunInParallel() {
-        for (String read : List.of("ls", "read", "grep", "find", "project_info", "inspect_world", "task_status")) {
+        for (String read : com.p2s.P2SBackport.listOf("ls", "read", "grep", "find", "project_info", "inspect_world", "task_status")) {
             assertTrue(ToolCatalogV2.find(read).readOnly(), read);
         }
-        for (String write : List.of("edit", "write", "set_part", "move", "delete", "script", "sh", "ask_user", "update_plan")) {
+        for (String write : com.p2s.P2SBackport.listOf("edit", "write", "set_part", "move", "delete", "script", "sh", "ask_user", "update_plan")) {
             assertFalse(ToolCatalogV2.find(write).readOnly(), write);
         }
-        assertTrue(ToolCatalogV2.NOT_CALLABLE_FROM_SCRIPTS.containsAll(List.of("script", "sh", "ask_user")));
+        assertTrue(ToolCatalogV2.NOT_CALLABLE_FROM_SCRIPTS.containsAll(com.p2s.P2SBackport.listOf("script", "sh", "ask_user")));
     }
 
     @Test
@@ -58,14 +57,14 @@ class ToolCatalogV2Test {
         JsonObject declaration = com.p2s.P2SJson.parse(
                 "{\"type\":\"function\",\"function\":{\"name\":\"measure_room\",\"description\":\"d\",\"parameters\":{\"type\":\"object\"}}}")
                 .getAsJsonObject();
-        ToolExtensions.register("test-mod", declaration, Set.of(), (context, args) -> new JsonObject());
+        ToolExtensions.register("test-mod", declaration, com.p2s.P2SBackport.setOf(), (context, args) -> new JsonObject());
         assertNotNull(ToolCatalogV2.find("measure_room"));
         assertEquals("measure_room", ToolCatalogV2.all().get(ToolCatalogV2.all().size() - 1).name());
-        assertThrows(IllegalArgumentException.class, () -> ToolExtensions.register("test-mod", declaration, Set.of(),
+        assertThrows(IllegalArgumentException.class, () -> ToolExtensions.register("test-mod", declaration, com.p2s.P2SBackport.setOf(),
                 (context, args) -> new JsonObject()));
         JsonObject shadow = com.p2s.P2SJson.parse(
                 "{\"type\":\"function\",\"function\":{\"name\":\"read\",\"description\":\"d\"}}").getAsJsonObject();
-        assertThrows(IllegalArgumentException.class, () -> ToolExtensions.register("test-mod", shadow, Set.of(),
+        assertThrows(IllegalArgumentException.class, () -> ToolExtensions.register("test-mod", shadow, com.p2s.P2SBackport.setOf(),
                 (context, args) -> new JsonObject()));
     }
 

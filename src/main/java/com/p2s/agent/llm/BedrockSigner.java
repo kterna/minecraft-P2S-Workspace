@@ -30,7 +30,7 @@ final class BedrockSigner {
         Map<String, String> signed = new TreeMap<>();
         signed.put("host", host);
         signed.put("x-amz-date", timestamp);
-        if (!sessionToken.isBlank()) signed.put("x-amz-security-token", sessionToken);
+        if (!com.p2s.P2SBackport.isBlank(sessionToken)) signed.put("x-amz-security-token", sessionToken);
         for (Map.Entry<String, String> entry : signed.entrySet()) request.header(entry.getKey(), entry.getValue());
         List<String> query = new ArrayList<>();
         for (int i = 0; i < url.querySize(); i++) {

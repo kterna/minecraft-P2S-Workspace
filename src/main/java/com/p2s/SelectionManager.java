@@ -72,7 +72,15 @@ public final class SelectionManager {
         ));
     }
 
-    public record Selection(BlockPos pos1, BlockPos pos2) {
+    public static final class Selection {
+        private final BlockPos pos1;
+        private final BlockPos pos2;
+
+        public Selection(BlockPos pos1, BlockPos pos2) {
+            this.pos1 = pos1;
+            this.pos2 = pos2;
+        }
+
         public Selection withPos1(BlockPos pos) {
             return new Selection(pos, pos2);
         }
@@ -126,6 +134,32 @@ public final class SelectionManager {
                     max.getY() - min.getY() + 1,
                     max.getZ() - min.getZ() + 1
             );
+        }
+
+        public BlockPos pos1() {
+            return pos1;
+        }
+
+        public BlockPos pos2() {
+            return pos2;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Selection)) return false;
+            Selection other = (Selection) o;
+            return java.util.Objects.equals(this.pos1, other.pos1) && java.util.Objects.equals(this.pos2, other.pos2);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(pos1, pos2);
+        }
+
+        @Override
+        public String toString() {
+            return "Selection[pos1=" + this.pos1 + ", pos2=" + this.pos2 + "]";
         }
     }
 }

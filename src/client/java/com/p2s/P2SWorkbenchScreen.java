@@ -79,9 +79,61 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     /** Vanilla hideGui before this screen hid the hotbar, crosshair and hand; null when untouched. */
     private Boolean previousHideGui;
 
-    private record Hit(int x1, int y1, int x2, int y2, Runnable action) {
+    private static final class Hit {
+        private final int x1;
+        private final int y1;
+        private final int x2;
+        private final int y2;
+        private final Runnable action;
+
+        private Hit(int x1, int y1, int x2, int y2, Runnable action) {
+            this.x1 = x1;
+            this.y1 = y1;
+            this.x2 = x2;
+            this.y2 = y2;
+            this.action = action;
+        }
+
         boolean contains(double x, double y) {
             return x >= x1 && x < x2 && y >= y1 && y < y2;
+        }
+
+        public int x1() {
+            return x1;
+        }
+
+        public int y1() {
+            return y1;
+        }
+
+        public int x2() {
+            return x2;
+        }
+
+        public int y2() {
+            return y2;
+        }
+
+        public Runnable action() {
+            return action;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Hit)) return false;
+            Hit other = (Hit) o;
+            return this.x1 == other.x1 && this.y1 == other.y1 && this.x2 == other.x2 && this.y2 == other.y2 && java.util.Objects.equals(this.action, other.action);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(x1, y1, x2, y2, action);
+        }
+
+        @Override
+        public String toString() {
+            return "Hit[x1=" + this.x1 + ", y1=" + this.y1 + ", x2=" + this.x2 + ", y2=" + this.y2 + ", action=" + this.action + "]";
         }
     }
 
@@ -130,11 +182,11 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         input.setBordered(false);
         input.setValue(draft);
         input.setResponder(value -> draft = value);
-        addRenderableWidget(input);
+        p2sAddRenderableWidget(input);
         reason = new P2SEditBoxBase(font, 0, 0, 10, 12, P2SI18n.tr("screen.p2s.wb.discard_reason"));
         reason.setMaxLength(500);
         reason.setBordered(false);
-        addRenderableWidget(reason);
+        p2sAddRenderableWidget(reason);
         layoutInputs();
         if (tab == Tab.CHAT && !collapsed) {
             setInitialFocus(input);
@@ -197,9 +249,15 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             renderTopBar(gfx, mouseX, mouseY, pw);
             renderTabs(gfx, mouseX, mouseY, pw);
             switch (tab) {
-                case CHAT -> renderChat(gfx, mouseX, mouseY, pw);
-                case FILES -> renderFiles(gfx, mouseX, mouseY, pw);
-                case REVIEW -> renderReview(gfx, mouseX, mouseY, pw);
+                case CHAT:
+                    renderChat(gfx, mouseX, mouseY, pw);
+                    break;
+                case FILES:
+                    renderFiles(gfx, mouseX, mouseY, pw);
+                    break;
+                case REVIEW:
+                    renderReview(gfx, mouseX, mouseY, pw);
+                    break;
             }
             if (tab == Tab.CHAT) {
                 renderInputBar(gfx, mouseX, mouseY, pw);
@@ -251,7 +309,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         String project = ClientSessionState.hasProject() ? ClientSessionState.getProjectName()
                 : P2SI18n.tr("screen.p2s.wb.no_project").getString();
         String file = ClientSessionState.getSelectedWorkspaceLabel();
-        String crumb = "/ " + project + (file == null || file.isBlank() ? "" : "  /  " + file);
+        String crumb = "/ " + project + (file == null || P2SBackport.isBlank(file) ? "" : "  /  " + file);
         int right = pw - PAD - 34;
         gfx.drawString(font, ellipsize(crumb, right - x), x, 6, c("text"), false);
         button(gfx, "menu", pw - PAD - 32, 3, pw - PAD - 16, TOP - 4, "⋯", menuOpen, mouseX, mouseY,
@@ -267,11 +325,20 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         int x = PAD;
         int pending = pendingFiles().size();
         for (Tab t : Tab.values()) {
-            String label = switch (t) {
-                case CHAT -> P2SI18n.tr("screen.p2s.wb.tab.chat").getString();
-                case FILES -> P2SI18n.tr("screen.p2s.wb.tab.files").getString();
-                case REVIEW -> P2SI18n.tr("screen.p2s.wb.tab.review").getString();
-            };
+            String label;
+            switch (t) {
+                case CHAT:
+                    label = P2SI18n.tr("screen.p2s.wb.tab.chat").getString();
+                    break;
+                case FILES:
+                    label = P2SI18n.tr("screen.p2s.wb.tab.files").getString();
+                    break;
+                case REVIEW:
+                    label = P2SI18n.tr("screen.p2s.wb.tab.review").getString();
+                    break;
+                default:
+                    throw new AssertionError("Unreachable switch branch");
+            }
             int w = font.width(label) + 10 + (t == Tab.REVIEW && pending > 0 ? font.width(" " + pending) + 4 : 0);
             boolean selected = tab == t;
             float h = hoverAmount("tab" + t, mouseX, mouseY, x, y, x + w, y + TABS);
@@ -352,7 +419,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         if (ClientSessionState.isStreaming()) {
             String text = ClientSessionState.getStreamingText();
-            if (text != null && !text.isBlank()) {
+            if (text != null && !P2SBackport.isBlank(text)) {
                 y = renderAgentText(gfx, text + (System.currentTimeMillis() / 500 % 2 == 0 ? "▌" : ""), y, w);
             }
         }
@@ -458,7 +525,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         int bodyH = 0;
         for (ClientSessionState.ChatMessage tool : tools) {
             bodyH += LINE + 1;
-            if (expanded.contains(tool.id()) && tool.detail() != null && !tool.detail().isBlank()) {
+            if (expanded.contains(tool.id()) && tool.detail() != null && !P2SBackport.isBlank(tool.detail())) {
                 bodyH += wrap(tool.detail(), w - 22).size() * LINE + 2;
             }
         }
@@ -482,7 +549,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         for (ClientSessionState.ChatMessage tool : tools) {
             boolean error = ClientSessionState.MESSAGE_KIND_TOOL_ERROR.equals(tool.kind());
             gfx.drawString(font, error ? "✕" : "✓", x + 5, ly, error ? c("tool-failed") : c("tool-done"), false);
-            boolean hasDetail = tool.detail() != null && !tool.detail().isBlank();
+            boolean hasDetail = tool.detail() != null && !P2SBackport.isBlank(tool.detail());
             String summary = (hasDetail ? (expanded.contains(tool.id()) ? "▾ " : "▸ ") : "") + tool.text();
             gfx.drawString(font, ellipsize(summary, w - 22), x + 16, ly, error ? c("danger") : c("muted"), false);
             if (hasDetail && ly >= clipTop && ly + LINE <= clipBottom) {
@@ -682,7 +749,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         y += LINE + 2;
         String risk = ClientSessionState.getPendingRisk();
         String summary = ClientSessionState.getPreviewSummary();
-        if (path.equals(ClientSessionState.getPendingPath()) && summary != null && !summary.isBlank()) {
+        if (path.equals(ClientSessionState.getPendingPath()) && summary != null && !P2SBackport.isBlank(summary)) {
             gfx.fill(PAD, y - 1, PAD + 2, y + LINE * Math.min(3, wrap(summary, w - 8).size()), c("accent"));
             for (FormattedCharSequence line : wrap(summary, w - 8)) {
                 gfx.drawString(font, line, PAD + 6, y, c("text"), false);
@@ -698,7 +765,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.counts", placed, removed).getString(), PAD, y, c("muted"), false);
             y += LINE;
             if (preview.bounds() != null) {
-                var b = preview.bounds();
+                net.minecraft.world.phys.AABB b = preview.bounds();
                 String size = (int) b.getXsize() + " × " + (int) b.getYsize() + " × " + (int) b.getZsize();
                 gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.size", size).getString(), PAD, y, c("muted"), false);
                 y += LINE;
@@ -706,7 +773,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             if (s.has("materials") && s.getAsJsonArray("materials").size() > 0) {
                 gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.materials").getString(), PAD, y + 4, c("muted"), false);
                 int mx = PAD + font.width(P2SI18n.tr("screen.p2s.wb.review.materials").getString()) + 4;
-                for (var element : s.getAsJsonArray("materials")) {
+                for (com.google.gson.JsonElement element : s.getAsJsonArray("materials")) {
                     JsonObject material = element.getAsJsonObject();
                     ItemStack icon = iconFor(material.get("block").getAsString());
                     if (mx + 18 > PAD + w) {
@@ -723,13 +790,13 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.loading").getString(), PAD, y, c("faint"), false);
             y += LINE;
         }
-        if (risk != null && !risk.isBlank() && path.equals(ClientSessionState.getPendingPath())) {
+        if (risk != null && !P2SBackport.isBlank(risk) && path.equals(ClientSessionState.getPendingPath())) {
             int color = "high".equals(risk) ? c("danger") : "medium".equals(risk) ? c("warning") : c("success");
             gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.risk", risk).getString(), PAD, y, color, false);
             y += LINE;
         }
         String detail = ClientSessionState.getPreviewDetail();
-        if (path.equals(ClientSessionState.getPendingPath()) && detail != null && !detail.isBlank()) {
+        if (path.equals(ClientSessionState.getPendingPath()) && detail != null && !P2SBackport.isBlank(detail)) {
             for (FormattedCharSequence line : wrap(detail, w)) {
                 gfx.drawString(font, line, PAD, y, c("warning"), false);
                 y += LINE;
@@ -761,10 +828,18 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             int fg;
             String sign;
             switch (row.kind()) {
-                case ADD -> { bg = c("diff-add-bg"); fg = c("diff-add-text"); sign = "+"; }
-                case REMOVE -> { bg = c("diff-remove-bg"); fg = c("diff-remove-text"); sign = "-"; }
-                case FOLD -> { bg = c("inset"); fg = c("faint"); sign = ""; }
-                default -> { bg = 0; fg = c("muted"); sign = " "; }
+                case ADD:
+                    { bg = c("diff-add-bg"); fg = c("diff-add-text"); sign = "+"; }
+                    break;
+                case REMOVE:
+                    { bg = c("diff-remove-bg"); fg = c("diff-remove-text"); sign = "-"; }
+                    break;
+                case FOLD:
+                    { bg = c("inset"); fg = c("faint"); sign = ""; }
+                    break;
+                default:
+                    { bg = 0; fg = c("muted"); sign = " "; }
+                    break;
             }
             if (bg != 0) {
                 gfx.fill(PAD, y - 1, PAD + w, y + LINE - 1, bg);
@@ -860,7 +935,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         if (filePath.isEmpty() || files.stream().noneMatch(f -> f.path().equals(filePath))) {
             String selected = ClientSessionState.getSelectedWorkspacePath();
-            filePath = selected != null && !selected.isBlank() ? selected : files.get(0).path();
+            filePath = selected != null && !P2SBackport.isBlank(selected) ? selected : files.get(0).path();
         }
         int listW = Math.min(96, (pw - PAD * 2) / 3);
         int lx = PAD;
@@ -1083,13 +1158,19 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         double step = vertical * LINE * 3;
         switch (tab) {
-            case CHAT -> {
+            case CHAT:
+                {
                 chatScroll -= step;
                 int view = contentBottom() - contentTop();
                 stickBottom = chatScroll >= chatContentHeight - view - 1;
             }
-            case REVIEW -> reviewScroll -= step;
-            case FILES -> fileScroll -= step;
+                break;
+            case REVIEW:
+                reviewScroll -= step;
+                break;
+            case FILES:
+                fileScroll -= step;
+                break;
         }
         return true;
     }
@@ -1277,7 +1358,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     }
 
     private static String dots() {
-        return ".".repeat((int) (System.currentTimeMillis() / 400 % 4));
+        return P2SBackport.repeat(".", (int) (System.currentTimeMillis() / 400 % 4));
     }
 
     private void centered(P2SGfx gfx, String text, int pw, int y, int color) {

@@ -84,7 +84,14 @@ public final class P2SWorldRenderCompat {
         return type -> new AlphaVertexConsumer(buffers.getBuffer(RenderType.translucent()), alpha);
     }
 
-    private record AlphaVertexConsumer(VertexConsumer delegate, float alpha) implements VertexConsumer {
+    private static final class AlphaVertexConsumer implements VertexConsumer {
+        private final VertexConsumer delegate;
+        private final float alpha;
+
+        private AlphaVertexConsumer(VertexConsumer delegate, float alpha) {
+            this.delegate = delegate;
+            this.alpha = alpha;
+        }
         @Override
         public VertexConsumer vertex(double x, double y, double z) {
             delegate.vertex(x, y, z);

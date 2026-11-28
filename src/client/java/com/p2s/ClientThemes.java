@@ -21,7 +21,7 @@ public final class ClientThemes {
         P2SCommandCompat.registerThemeCommand(
                 ClientThemes::reload,
                 ClientThemes::select,
-                () -> P2STheme.available().stream().map(P2STheme::id).toList(),
+                () -> P2SBackport.toList(P2STheme.available().stream().map(P2STheme::id)),
                 () -> P2STheme.current().name()
         );
     }
@@ -37,7 +37,7 @@ public final class ClientThemes {
         String requested = P2SClientConfig.getThemeId();
         List<String> errors = new ArrayList<>();
         P2STheme.reload(directory, requested, errors::add);
-        if (requested.isBlank()) P2SClientConfig.setThemeId(P2STheme.current().id());
+        if (P2SBackport.isBlank(requested)) P2SClientConfig.setThemeId(P2STheme.current().id());
         for (String reason : errors) {
             P2SMod.LOGGER.warn("P2S theme: {}", reason);
             startupMessages.add(P2SI18n.tr("message.p2s.theme.invalid", reason));

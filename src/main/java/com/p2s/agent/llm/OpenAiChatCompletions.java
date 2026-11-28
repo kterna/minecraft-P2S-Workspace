@@ -42,7 +42,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
     protected HttpCall prepare(Context context, LlmRequestConfig cfg) {
         String url = cfg.apiUrl();
         if (cfg.api() == LlmApi.MISTRAL) {
-            url = TransportSupport.endpoint(url.isBlank() ? "https://api.mistral.ai/v1" : url, "chat/completions", false);
+            url = TransportSupport.endpoint(com.p2s.P2SBackport.isBlank(url) ? "https://api.mistral.ai/v1" : url, "chat/completions", false);
         }
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Authorization", "Bearer " + cfg.apiKey());
@@ -110,7 +110,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             for (TransportSupport.ToolSpec spec : TransportSupport.toolSpecs(context.tools())) {
                 JsonObject function = new JsonObject();
                 function.addProperty("name", spec.name());
-                if (!spec.description().isBlank()) {
+                if (!com.p2s.P2SBackport.isBlank(spec.description())) {
                     function.addProperty("description", spec.description());
                 }
                 function.add("parameters", spec.parameters());
@@ -133,45 +133,66 @@ public final class OpenAiChatCompletions extends HttpTransport {
         }
         boolean on = level.enabled();
         switch (compat.thinkingFormat()) {
-            case "openai" -> {
+            case "openai":
+                {
                 if (on) {
                     body.addProperty("reasoning_effort", openAiEffort(level));
                 }
             }
-            case "deepseek" -> {
+                break;
+            case "deepseek":
+                {
                 JsonObject thinking = new JsonObject();
                 thinking.addProperty("type", on ? "enabled" : "disabled");
                 body.add("thinking", thinking);
             }
-            case "openrouter" -> {
+                break;
+            case "openrouter":
+                {
                 JsonObject reasoning = new JsonObject();
                 reasoning.addProperty("effort", on ? openAiEffort(level) : "none");
                 body.add("reasoning", reasoning);
             }
-            case "qwen" -> body.addProperty("enable_thinking", on);
-            case "mistral" -> body.addProperty("reasoning_effort", on ? "high" : "none");
-            default -> {
+                break;
+            case "qwen":
+                body.addProperty("enable_thinking", on);
+                break;
+            case "mistral":
+                body.addProperty("reasoning_effort", on ? "high" : "none");
+                break;
+            default:
+                {
                 // "none": the server has no thinking switch, or the model name selects it.
             }
+                break;
         }
     }
 
     static String openAiEffort(ThinkingLevel level) {
-        return switch (level) {
-            case OFF -> "none";
-            case MINIMAL -> "minimal";
-            case LOW -> "low";
-            case MEDIUM -> "medium";
-            case HIGH -> "high";
-            case XHIGH, MAX -> "xhigh";
-        };
+        switch (level) {
+            case OFF:
+                return "none";
+            case MINIMAL:
+                return "minimal";
+            case LOW:
+                return "low";
+            case MEDIUM:
+                return "medium";
+            case HIGH:
+                return "high";
+            case XHIGH:
+            case MAX:
+                return "xhigh";
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     static List<JsonObject> requestMessages(String systemPrompt, List<AgentMessage> messages, LlmRequestConfig cfg,
                                             ChatCompat compat) {
         Function<String, String> ids = compat.mistral() ? TransportSupport::mistralToolId : Function.identity();
         List<JsonObject> wire = new ArrayList<>();
-        if (systemPrompt != null && !systemPrompt.isBlank()) {
+        if (systemPrompt != null && !com.p2s.P2SBackport.isBlank(systemPrompt)) {
             JsonObject system = new JsonObject();
             system.addProperty("role", "system");
             system.addProperty("content", systemPrompt);
@@ -179,25 +200,28 @@ public final class OpenAiChatCompletions extends HttpTransport {
         }
         Map<String, String> toolNames = new LinkedHashMap<>();
         for (AgentMessage message : messages) {
-            if (message instanceof AgentMessage.User user) {
+            if (message instanceof AgentMessage.User) {
+                AgentMessage.User user = (AgentMessage.User) message;
                 JsonObject json = new JsonObject();
                 json.addProperty("role", "user");
                 json.addProperty("content", user.content());
                 wire.add(json);
-            } else if (message instanceof AgentMessage.Assistant assistant) {
+            } else if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 JsonObject json = assistantMessage(assistant, cfg, compat, ids);
                 assistant.toolCalls().forEach(call -> toolNames.put(call.id(), call.name()));
                 if (json != null) {
                     wire.add(json);
                 }
-            } else if (message instanceof AgentMessage.ToolResult result) {
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
                 JsonObject json = new JsonObject();
                 json.addProperty("role", "tool");
-                if (!result.toolCallId().isBlank()) {
+                if (!com.p2s.P2SBackport.isBlank(result.toolCallId())) {
                     json.addProperty("tool_call_id", ids.apply(result.toolCallId()));
                 }
                 if (compat.mistral()) {
-                    json.addProperty("name", result.toolName().isBlank()
+                    json.addProperty("name", com.p2s.P2SBackport.isBlank(result.toolName())
                             ? toolNames.getOrDefault(result.toolCallId(), "") : result.toolName());
                 }
                 json.addProperty("content", GSON.toJson(result.content()));
@@ -214,7 +238,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
         JsonObject replay = TransportSupport.replay(assistant, cfg);
         boolean sameModel = replay != null;
         String thinking = assistant.thinking();
-        boolean echoThinking = !thinking.isBlank() && !"never".equals(compat.echoReasoning())
+        boolean echoThinking = !com.p2s.P2SBackport.isBlank(thinking) && !"never".equals(compat.echoReasoning())
                 && (sameModel || (assistant.replay() == null && compat.requiresReasoningContent())
                     || "always".equals(compat.echoReasoning()));
         if (compat.mistral() && echoThinking) {
@@ -228,7 +252,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             chunk.addProperty("type", "thinking");
             chunk.add("thinking", parts);
             content.add(chunk);
-            if (!assistant.text().isBlank()) {
+            if (!com.p2s.P2SBackport.isBlank(assistant.text())) {
                 JsonObject text = new JsonObject();
                 text.addProperty("type", "text");
                 text.addProperty("text", assistant.text());
@@ -242,7 +266,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
         }
         if (!compat.mistral() && echoThinking) {
             String field = replay == null ? "reasoning_content" : Json.string(replay, "reasoningField");
-            if (field.isBlank()) {
+            if (com.p2s.P2SBackport.isBlank(field)) {
                 field = "reasoning_content";
             }
             json.addProperty(field, thinking);
@@ -267,7 +291,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
                 calls.add(encoded);
             }
             json.add("tool_calls", calls);
-        } else if (assistant.text().isBlank() && !(json.get("content") instanceof JsonArray)) {
+        } else if (com.p2s.P2SBackport.isBlank(assistant.text()) && !(json.get("content") instanceof JsonArray)) {
             return null; // Providers reject assistant turns with neither content nor tool calls.
         }
         return json;
@@ -308,7 +332,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             return true;
         });
         if (signal.isAborted()) {
-            return new AgentMessage.Assistant(state.text.toString(), state.thinking.toString(), List.of(),
+            return new AgentMessage.Assistant(state.text.toString(), state.thinking.toString(), com.p2s.P2SBackport.listOf(),
                     StopReason.ABORTED, "Operation aborted", System.currentTimeMillis());
         }
         return state.finish();
@@ -343,10 +367,10 @@ public final class OpenAiChatCompletions extends HttpTransport {
                 break;
             }
         }
-        if (!thinking.isEmpty()) {
+        if (thinking.length() > 0) {
             sink.accept(new AssistantMessageEvent.ThinkingDelta(thinking.toString()));
         }
-        if (!content.isEmpty()) {
+        if (content.length() > 0) {
             sink.accept(new AssistantMessageEvent.TextDelta(content.toString()));
         }
         String finish = Json.string(choice, "finish_reason");
@@ -374,9 +398,9 @@ public final class OpenAiChatCompletions extends HttpTransport {
             calls.add(ToolCallAssembler.decode("", Json.string(function, "name"), function.get("arguments")));
         }
         StopReason reason = truncated ? StopReason.LENGTH : calls.isEmpty() ? StopReason.STOP : StopReason.TOOL_USE;
-        if (calls.isEmpty() && content.toString().isBlank() && thinking.toString().isBlank()) {
+        if (calls.isEmpty() && com.p2s.P2SBackport.isBlank(content.toString()) && com.p2s.P2SBackport.isBlank(thinking.toString())) {
             return AgentMessage.Assistant.failure(StopReason.ERROR,
-                    "Model returned an empty response" + (finish.isBlank() ? "" : " (finish_reason=" + finish + ")"));
+                    "Model returned an empty response" + (com.p2s.P2SBackport.isBlank(finish) ? "" : " (finish_reason=" + finish + ")"));
         }
         JsonObject replay = new JsonObject();
         if (!field.isEmpty()) {
@@ -402,7 +426,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
     /** Non-streamed plain-text request over persisted history (compaction). */
     static JsonObject buildCompletionBody(List<JsonObject> wireMessages, LlmRequestConfig cfg) {
         OpenAiMessageCodec.Decoded decoded = OpenAiMessageCodec.fromWire(wireMessages);
-        return buildRequestBody(new StreamFunction.Context(decoded.systemPrompt(), decoded.messages(), List.of()),
+        return buildRequestBody(new StreamFunction.Context(decoded.systemPrompt(), decoded.messages(), com.p2s.P2SBackport.listOf()),
                 cfg.withStreaming(false));
     }
 
@@ -487,7 +511,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             }
             JsonObject choice = choices.get(0).getAsJsonObject();
             String finish = Json.string(choice, "finish_reason");
-            if (!finish.isBlank()) {
+            if (!com.p2s.P2SBackport.isBlank(finish)) {
                 finishReason = finish;
             }
             JsonObject delta = Json.object(choice, "delta");
@@ -579,13 +603,13 @@ public final class OpenAiChatCompletions extends HttpTransport {
             String key = "reasoning.text".equals(type) ? "text" : "reasoning.summary".equals(type) ? "summary" : null;
             if (key != null && last != null && type.equals(Json.string(last, "type"))) {
                 // Distinct indexes/IDs are distinct reasoning items even when their types match.
-                for (String field : List.of("id", "index")) {
+                for (String field : com.p2s.P2SBackport.listOf("id", "index")) {
                     if (last.has(field) && detail.has(field) && !last.get(field).equals(detail.get(field))) {
                         reasoningDetails.add(detail.deepCopy());
                         return;
                     }
                 }
-                for (String field : List.of("id", "format", "index")) {
+                for (String field : com.p2s.P2SBackport.listOf("id", "format", "index")) {
                     if (Json.string(last, field).isEmpty() && detail.has(field)) {
                         last.add(field, detail.get(field).deepCopy());
                     }
@@ -601,17 +625,17 @@ public final class OpenAiChatCompletions extends HttpTransport {
 
         AgentMessage.Assistant finish() {
             long now = System.currentTimeMillis();
-            if (!providerError.isBlank()) {
-                return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.ERROR,
+            if (!com.p2s.P2SBackport.isBlank(providerError)) {
+                return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         providerError, now);
             }
-            boolean completed = done || !finishReason.isBlank();
+            boolean completed = done || !com.p2s.P2SBackport.isBlank(finishReason);
             if (!completed && !tools.isEmpty()) {
-                return new AgentMessage.Assistant(text.toString(), thinking.toString(), List.of(), StopReason.ERROR,
+                return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         "The stream ended before the response completed; its tool calls were not executed", now);
             }
-            if (!completed && text.isEmpty()) {
-                return new AgentMessage.Assistant("", thinking.toString(), List.of(), StopReason.ERROR,
+            if (!completed && text.length() == 0) {
+                return new AgentMessage.Assistant("", thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         "The stream ended without a response", now);
             }
             if (!completed) {
@@ -619,9 +643,9 @@ public final class OpenAiChatCompletions extends HttpTransport {
             }
             boolean truncated = isLength(finishReason);
             List<AgentMessage.ToolCall> calls = tools.finish(truncated);
-            if (calls.isEmpty() && text.toString().isBlank() && thinking.toString().isBlank()) {
+            if (calls.isEmpty() && com.p2s.P2SBackport.isBlank(text.toString()) && com.p2s.P2SBackport.isBlank(thinking.toString())) {
                 return AgentMessage.Assistant.failure(StopReason.ERROR, "Model returned an empty response"
-                        + (finishReason.isBlank() ? "" : " (finish_reason=" + finishReason + ")"));
+                        + (com.p2s.P2SBackport.isBlank(finishReason) ? "" : " (finish_reason=" + finishReason + ")"));
             }
             StopReason reason = truncated ? StopReason.LENGTH : calls.isEmpty() ? StopReason.STOP : StopReason.TOOL_USE;
             JsonObject replay = new JsonObject();

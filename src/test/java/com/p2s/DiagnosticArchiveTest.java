@@ -19,42 +19,36 @@ import static org.junit.jupiter.api.Assertions.*;
 class DiagnosticArchiveTest {
     @Test
     void masksSecretsAcrossJsonTextAndEntryNames() throws Exception {
-        JsonObject config = P2SJson.parse("""
-                {"apiKey":"configured-secret","maxTokens":4096,"headers":{"Authorization":"Bearer other-secret"}}
-                """).getAsJsonObject();
-        var archive = new DiagnosticArchive(config, "active-secret");
-        var snapshot = P2SJson.parse("""
-                {"content":"password=from-user, configured-secret other-secret active-secret","quoted":"He said \\"abc\\""}
-                """);
+        JsonObject config = P2SJson.parse("{\"apiKey\":\"configured-secret\",\"maxTokens\":4096,\"headers\":{\"Authorization\":\"Bearer other-secret\"}}\n").getAsJsonObject();
+        DiagnosticArchive archive = new DiagnosticArchive(config, "active-secret");
+        com.google.gson.JsonElement snapshot = P2SJson.parse("{\"content\":\"password=from-user, configured-secret other-secret active-secret\",\"quoted\":\"He said \\\"abc\\\"\"}\n");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(bytes)) {
+        try (java.util.zip.ZipOutputStream zip = new ZipOutputStream(bytes)) {
             archive.writeJson(zip, "config.json", config);
             archive.writeJson(zip, "session.json", snapshot);
             archive.writeText(zip, "workspace/staged/configured-secret.toml", "x-api-key: extra\nBearer another");
             assertThrows(IOException.class, () -> archive.writeText(zip, "workspace/../bad.toml", ""));
         }
-        try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+        try (java.util.zip.ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
             assertEquals("config.json", zip.getNextEntry().getName());
-            var safe = P2SJson.parse(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            com.google.gson.JsonObject safe = P2SJson.parse(new String(P2SBackport.readAllBytes(zip), StandardCharsets.UTF_8)).getAsJsonObject();
             assertEquals("***", safe.get("apiKey").getAsString());
             assertEquals(4096, safe.get("maxTokens").getAsInt());
             assertEquals("***", safe.get("headers").getAsString());
             assertEquals("session.json", zip.getNextEntry().getName());
-            var json = P2SJson.parse(new String(zip.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
+            com.google.gson.JsonObject json = P2SJson.parse(new String(P2SBackport.readAllBytes(zip), StandardCharsets.UTF_8)).getAsJsonObject();
             assertEquals("password=***, *** *** ***", json.get("content").getAsString());
             assertEquals("He said \"abc\"", json.get("quoted").getAsString());
             assertEquals("workspace/staged/_redacted_.toml", zip.getNextEntry().getName());
-            assertEquals("x-api-key: ***\nBearer ***", new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            assertEquals("x-api-key: ***\nBearer ***", new String(P2SBackport.readAllBytes(zip), StandardCharsets.UTF_8));
         }
     }
 
     @Test
     void redactsConfiguredProviderCredentialsAndInlineLogHeaders() {
-        JsonObject config = P2SJson.parse("""
-                {"llm":{"headers":{"X-Proxy-Custom":"opaque-proxy-value"},"providerOptions":{
-                "accessKeyId":"access-example","secretAccessKey":"secret-example","sessionToken":"session-example"}}}
-                """).getAsJsonObject();
-        var archive = new DiagnosticArchive(config, "");
+        JsonObject config = P2SJson.parse("{\"llm\":{\"headers\":{\"X-Proxy-Custom\":\"opaque-proxy-value\"},\"providerOptions\":{\n"
+                + "\"accessKeyId\":\"access-example\",\"secretAccessKey\":\"secret-example\",\"sessionToken\":\"session-example\"}}}\n").getAsJsonObject();
+        DiagnosticArchive archive = new DiagnosticArchive(config, "");
         String safe = archive.clean(config).toString() + archive.clean(
                 "opaque-proxy-value access-example secret-example session-example\n"
                 + "[INFO] Cookie: SID=first-private; sessionid=second-private\n"
@@ -64,28 +58,26 @@ class DiagnosticArchiveTest {
             assertFalse(safe.contains(value), safe);
         }
         assertTrue(safe.contains("status 200"));
-        assertEquals("trace password=***", archive.clean("trace password=\"" + "z".repeat(60_000) + "\""));
+        assertEquals("trace password=***", archive.clean("trace password=\"" + P2SBackport.repeat("z", 60_000) + "\""));
     }
 
     @Test
     void removesArbitraryNestedHeaderValuesFromBothSessionEntriesAndKeepsVisibleErrors() throws Exception {
-        JsonObject snapshot = P2SJson.parse("""
-                {"llmHistory":[{"role":"assistant","tool_calls":[{"id":"a","function":{"name":"read"}}]},
-                 {"role":"assistant","p2sRawAssistant":{"errorMessage":"upstream stream interrupted"}}],
-                 "chatLog":[{"role":"assistant","text":"HTTP 400 temperature setting rejected","detail":""}]}
-                """).getAsJsonObject();
+        JsonObject snapshot = P2SJson.parse("{\"llmHistory\":[{\"role\":\"assistant\",\"tool_calls\":[{\"id\":\"a\",\"function\":{\"name\":\"read\"}}]},\n"
+                + " {\"role\":\"assistant\",\"p2sRawAssistant\":{\"errorMessage\":\"upstream stream interrupted\"}}],\n"
+                + " \"chatLog\":[{\"role\":\"assistant\",\"text\":\"HTTP 400 temperature setting rejected\",\"detail\":\"\"}]}\n").getAsJsonObject();
         JsonObject fn = snapshot.getAsJsonArray("llmHistory").get(0).getAsJsonObject()
                 .getAsJsonArray("tool_calls").get(0).getAsJsonObject().getAsJsonObject("function");
         fn.addProperty("arguments", "{\"headers\":{\"Unusual-Header\":\"nested-opaque\"},\"limit\":7}");
-        var archive = new DiagnosticArchive(new JsonObject(), "");
-        var bytes = new ByteArrayOutputStream();
-        try (var zip = new ZipOutputStream(bytes)) {
+        DiagnosticArchive archive = new DiagnosticArchive(new JsonObject(), "");
+        java.io.ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zip = new ZipOutputStream(bytes)) {
             archive.writeSession(zip, snapshot);
         }
-        try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+        try (java.util.zip.ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
             for (String name : new String[]{"session.json","transcript.md"}) {
                 assertEquals(name, zip.getNextEntry().getName());
-                String content = new String(zip.readAllBytes(), StandardCharsets.UTF_8);
+                String content = new String(P2SBackport.readAllBytes(zip), StandardCharsets.UTF_8);
                 assertFalse(content.contains("nested-opaque"));
                 assertTrue(content.contains("HTTP 400 temperature setting rejected"));
                 assertTrue(content.contains("upstream stream interrupted"));
@@ -98,7 +90,7 @@ class DiagnosticArchiveTest {
     @Test
     void filtersLogAndIncludesOnlyRelatedContinuationLines(@TempDir Path dir) throws Exception {
         Path log = dir.resolve("latest.log");
-        Files.writeString(log, "[Render/INFO] unrelated\n\tat uninteresting\n[x/ERROR] failure\n"
+        P2SBackport.writeString(log, "[Render/INFO] unrelated\n\tat uninteresting\n[x/ERROR] failure\n"
                 + "\tat caller\n[Render/INFO] unrelated\n[x/INFO] (prompt2structure) compacted\n");
         String result = DiagnosticArchive.logExcerpt(log);
         assertTrue(result.contains("failure\n\tat caller"));
@@ -109,12 +101,10 @@ class DiagnosticArchiveTest {
 
     @Test
     void transcriptIncludesToolArgumentsResultsAndClientErrors() {
-        JsonObject session = P2SJson.parse("""
-                {"llmHistory":[{"role":"user","content":"build"},{"role":"assistant","tool_calls":[
-                    {"id":"a","function":{"name":"read","arguments":"house.toml"}}]},
-                    {"role":"tool","tool_call_id":"a","content":"file contents"}],
-                 "chatLog":[{"role":"system","text":"request failed","detail":"timeout"}]}
-                """).getAsJsonObject();
+        JsonObject session = P2SJson.parse("{\"llmHistory\":[{\"role\":\"user\",\"content\":\"build\"},{\"role\":\"assistant\",\"tool_calls\":[\n"
+                + "    {\"id\":\"a\",\"function\":{\"name\":\"read\",\"arguments\":\"house.toml\"}}]},\n"
+                + "    {\"role\":\"tool\",\"tool_call_id\":\"a\",\"content\":\"file contents\"}],\n"
+                + " \"chatLog\":[{\"role\":\"system\",\"text\":\"request failed\",\"detail\":\"timeout\"}]}\n").getAsJsonObject();
         String text = DiagnosticArchive.transcript(session);
         for (String s : new String[]{"build","read (a)","house.toml","file contents","request failed","timeout"}) {
             assertTrue(text.contains(s), s);

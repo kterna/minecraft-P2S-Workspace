@@ -63,7 +63,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
         String nameDraft = nameInput == null ? "" : nameInput.getValue();
         String descriptionDraft = descriptionInput == null ? "" : descriptionInput.getValue();
 
-        clearWidgets();
+        p2sClearWidgets();
         rowButtons.clear();
         openButtons.clear();
 
@@ -80,13 +80,13 @@ public class P2SProjectListScreen extends P2SScreenBase {
         nameInput.setMaxLength(120);
         nameInput.setValue(nameDraft);
         P2SWidgetCompat.setHint(nameInput, P2SI18n.tr("screen.p2s.projects.name_hint"));
-        addRenderableWidget(nameInput);
+        p2sAddRenderableWidget(nameInput);
 
         descriptionInput = new P2SThemedEditBox(this.font, left + inputWidth + INPUT_GAP, inputY, panelWidth - inputWidth - INPUT_GAP, INPUT_HEIGHT, P2SI18n.tr("screen.p2s.projects.remark"));
         descriptionInput.setMaxLength(240);
         descriptionInput.setValue(descriptionDraft);
         P2SWidgetCompat.setHint(descriptionInput, P2SI18n.tr("screen.p2s.projects.remark_hint"));
-        addRenderableWidget(descriptionInput);
+        p2sAddRenderableWidget(descriptionInput);
 
         for (int i = 0; i < visibleRows; i++) {
             int rowY = listTop + i * (ROW_HEIGHT + 2);
@@ -96,24 +96,24 @@ public class P2SProjectListScreen extends P2SScreenBase {
                     .bounds(left, rowY, listWidth, ROW_HEIGHT)
                     .build();
             rowButtons.add(rowBtn);
-            addRenderableWidget(rowBtn);
+            p2sAddRenderableWidget(rowBtn);
 
             Button openBtn = P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.open"), btn -> openProject(row))
                     .bounds(left + listWidth + 4, rowY, BUTTON_WIDTH, ROW_HEIGHT)
                     .build();
             openButtons.add(openBtn);
-            addRenderableWidget(openBtn);
+            p2sAddRenderableWidget(openBtn);
         }
 
         int bottomY = listTop + visibleRows * (ROW_HEIGHT + 2) + 4;
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> {
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> {
             if (scroll > 0) {
                 scroll--;
                 refreshRows();
             }
         }).bounds(left, bottomY, 50, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> {
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> {
             int maxScroll = maxScroll();
             if (scroll < maxScroll) {
                 scroll++;
@@ -121,16 +121,16 @@ public class P2SProjectListScreen extends P2SScreenBase {
             }
         }).bounds(left + 56, bottomY, 60, 20).build());
 
-        createButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.projects.create"), btn -> createProject())
+        createButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.projects.create"), btn -> createProject())
                 .bounds(left + 124, bottomY, 100, 20).build());
 
-        renameButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.rename"), btn -> renameProject())
+        renameButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.rename"), btn -> renameProject())
                 .bounds(left + 230, bottomY, 80, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.refresh"), btn -> loadProjects())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.refresh"), btn -> loadProjects())
                 .bounds(left + 316, bottomY, 60, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(left + panelWidth - 60, bottomY, 60, 20).build());
 
         refreshRows();
@@ -317,7 +317,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
     }
 
     private ProjectEntry findSelectedProject() {
-        if (selectedProjectId == null || selectedProjectId.isBlank()) {
+        if (selectedProjectId == null || com.p2s.P2SBackport.isBlank(selectedProjectId)) {
             return null;
         }
         for (ProjectEntry entry : projects) {
@@ -339,10 +339,10 @@ public class P2SProjectListScreen extends P2SScreenBase {
         JsonObject args = new JsonObject();
         String name = nameInput == null ? "" : nameInput.getValue().trim();
         String description = descriptionInput == null ? "" : descriptionInput.getValue().trim();
-        if (!name.isBlank()) {
+        if (!com.p2s.P2SBackport.isBlank(name)) {
             args.addProperty("name", name);
         }
-        if (!description.isBlank()) {
+        if (!com.p2s.P2SBackport.isBlank(description)) {
             args.addProperty("description", description);
         }
 
@@ -514,7 +514,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
     }
 
     private static String shortError(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || com.p2s.P2SBackport.isBlank(raw)) {
             return P2SI18n.tr("screen.p2s.common.unknown").getString();
         }
         return raw.length() > 80 ? raw.substring(0, 77) + "..." : raw;
@@ -624,7 +624,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
             createButton.active = !loading && selection.complete();
         }
 
-        if (statusText != null && !statusText.getString().isBlank()) {
+        if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left, this.height - 20, color(statusColor), false);
         }
     }
@@ -659,30 +659,165 @@ public class P2SProjectListScreen extends P2SScreenBase {
         return false;
     }
 
-    private record SelectionSnapshot(
-            boolean complete,
-            BlockPos pos1,
-            BlockPos pos2,
-            BlockPos min,
-            BlockPos max,
-            int sizeX,
-            int sizeY,
-            int sizeZ
-    ) {
+    private static final class SelectionSnapshot {
+        private final boolean complete;
+        private final BlockPos pos1;
+        private final BlockPos pos2;
+        private final BlockPos min;
+        private final BlockPos max;
+        private final int sizeX;
+        private final int sizeY;
+        private final int sizeZ;
+
+        private SelectionSnapshot(boolean complete, BlockPos pos1, BlockPos pos2, BlockPos min, BlockPos max, int sizeX, int sizeY, int sizeZ) {
+            this.complete = complete;
+            this.pos1 = pos1;
+            this.pos2 = pos2;
+            this.min = min;
+            this.max = max;
+            this.sizeX = sizeX;
+            this.sizeY = sizeY;
+            this.sizeZ = sizeZ;
+        }
+
+        public boolean complete() {
+            return complete;
+        }
+
+        public BlockPos pos1() {
+            return pos1;
+        }
+
+        public BlockPos pos2() {
+            return pos2;
+        }
+
+        public BlockPos min() {
+            return min;
+        }
+
+        public BlockPos max() {
+            return max;
+        }
+
+        public int sizeX() {
+            return sizeX;
+        }
+
+        public int sizeY() {
+            return sizeY;
+        }
+
+        public int sizeZ() {
+            return sizeZ;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SelectionSnapshot)) return false;
+            SelectionSnapshot other = (SelectionSnapshot) o;
+            return this.complete == other.complete && java.util.Objects.equals(this.pos1, other.pos1) && java.util.Objects.equals(this.pos2, other.pos2) && java.util.Objects.equals(this.min, other.min) && java.util.Objects.equals(this.max, other.max) && this.sizeX == other.sizeX && this.sizeY == other.sizeY && this.sizeZ == other.sizeZ;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(complete, pos1, pos2, min, max, sizeX, sizeY, sizeZ);
+        }
+
+        @Override
+        public String toString() {
+            return "SelectionSnapshot[complete=" + this.complete + ", pos1=" + this.pos1 + ", pos2=" + this.pos2 + ", min=" + this.min + ", max=" + this.max + ", sizeX=" + this.sizeX + ", sizeY=" + this.sizeY + ", sizeZ=" + this.sizeZ + "]";
+        }
     }
 
-    private record ProjectEntry(
-            String id,
-            String name,
-            String description,
-            long updatedAt,
-            int workspaceCount,
-            int originX,
-            int originY,
-            int originZ,
-            int sizeX,
-            int sizeY,
-            int sizeZ
-    ) {
+    private static final class ProjectEntry {
+        private final String id;
+        private final String name;
+        private final String description;
+        private final long updatedAt;
+        private final int workspaceCount;
+        private final int originX;
+        private final int originY;
+        private final int originZ;
+        private final int sizeX;
+        private final int sizeY;
+        private final int sizeZ;
+
+        private ProjectEntry(String id, String name, String description, long updatedAt, int workspaceCount, int originX, int originY, int originZ, int sizeX, int sizeY, int sizeZ) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.updatedAt = updatedAt;
+            this.workspaceCount = workspaceCount;
+            this.originX = originX;
+            this.originY = originY;
+            this.originZ = originZ;
+            this.sizeX = sizeX;
+            this.sizeY = sizeY;
+            this.sizeZ = sizeZ;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public long updatedAt() {
+            return updatedAt;
+        }
+
+        public int workspaceCount() {
+            return workspaceCount;
+        }
+
+        public int originX() {
+            return originX;
+        }
+
+        public int originY() {
+            return originY;
+        }
+
+        public int originZ() {
+            return originZ;
+        }
+
+        public int sizeX() {
+            return sizeX;
+        }
+
+        public int sizeY() {
+            return sizeY;
+        }
+
+        public int sizeZ() {
+            return sizeZ;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ProjectEntry)) return false;
+            ProjectEntry other = (ProjectEntry) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.description, other.description) && this.updatedAt == other.updatedAt && this.workspaceCount == other.workspaceCount && this.originX == other.originX && this.originY == other.originY && this.originZ == other.originZ && this.sizeX == other.sizeX && this.sizeY == other.sizeY && this.sizeZ == other.sizeZ;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, name, description, updatedAt, workspaceCount, originX, originY, originZ, sizeX, sizeY, sizeZ);
+        }
+
+        @Override
+        public String toString() {
+            return "ProjectEntry[id=" + this.id + ", name=" + this.name + ", description=" + this.description + ", updatedAt=" + this.updatedAt + ", workspaceCount=" + this.workspaceCount + ", originX=" + this.originX + ", originY=" + this.originY + ", originZ=" + this.originZ + ", sizeX=" + this.sizeX + ", sizeY=" + this.sizeY + ", sizeZ=" + this.sizeZ + "]";
+        }
     }
 }

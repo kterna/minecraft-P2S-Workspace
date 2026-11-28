@@ -66,7 +66,7 @@ public final class StructurePatchEngine {
 
         LinkedHashMap<String, StructureBuilder.StructurePart> parts = new LinkedHashMap<>();
         for (StructureBuilder.StructurePart part : working.structures) {
-            if (part == null || part.name == null || part.name.isBlank()) {
+            if (part == null || part.name == null || P2SBackport.isBlank(part.name)) {
                 continue;
             }
             parts.put(part.name, copyPart(part));
@@ -74,7 +74,7 @@ public final class StructurePatchEngine {
 
         for (int i = 0; i < patch.operations.size(); i++) {
             PatchModels.PatchOperation op = patch.operations.get(i);
-            if (op == null || op.op == null || op.op.isBlank()) {
+            if (op == null || op.op == null || P2SBackport.isBlank(op.op)) {
                 continue;
             }
             String opName = op.op.trim().toLowerCase();
@@ -82,20 +82,40 @@ public final class StructurePatchEngine {
                 P2SMod.LOGGER.info("[DEBUG] PatchEngine operation: op={}, part={}, priority={}", opName, op.part, op.priority);
             }
 
-            PatchModels.VerificationError err = switch (opName) {
-                case "insert_part" -> applyInsertPart(parts, op, i);
-                case "delete_part" -> applyDeletePart(parts, op, i);
-                case "replace_part" -> applyReplacePart(parts, op, i);
-                case "insert_actions" -> applyInsertActions(parts, op, i);
-                case "delete_actions" -> applyDeleteActions(parts, op, i);
-                case "replace_actions" -> applyReplaceActions(parts, op, i);
-                case "move_actions" -> applyMoveActions(parts, op, i);
-                case "update_palette" -> applyUpdatePalette(working, op, i);
-                default -> {
+            PatchModels.VerificationError err;
+            switch (opName) {
+                case "insert_part":
+                    err = applyInsertPart(parts, op, i);
+                    break;
+                case "delete_part":
+                    err = applyDeletePart(parts, op, i);
+                    break;
+                case "replace_part":
+                    err = applyReplacePart(parts, op, i);
+                    break;
+                case "insert_actions":
+                    err = applyInsertActions(parts, op, i);
+                    break;
+                case "delete_actions":
+                    err = applyDeleteActions(parts, op, i);
+                    break;
+                case "replace_actions":
+                    err = applyReplaceActions(parts, op, i);
+                    break;
+                case "move_actions":
+                    err = applyMoveActions(parts, op, i);
+                    break;
+                case "update_palette":
+                    err = applyUpdatePalette(working, op, i);
+                    break;
+                default:
+                {
+
                     P2SMod.LOGGER.warn("Unknown patch operation: {}", op.op);
-                    yield null;
-                }
-            };
+                    err = null;
+                                }
+                    break;
+            }
 
             if (err != null) {
                 working.structures = new ArrayList<>(parts.values());
@@ -179,10 +199,10 @@ public final class StructurePatchEngine {
         if (a == null) return "null";
         StringBuilder sb = new StringBuilder();
         sb.append(a.type == null ? "?" : a.type);
-        if (a.mode != null && !a.mode.isBlank()) {
+        if (a.mode != null && !P2SBackport.isBlank(a.mode)) {
             sb.append(" mode=").append(a.mode);
         }
-        if (a.axis != null && !a.axis.isBlank()) {
+        if (a.axis != null && !P2SBackport.isBlank(a.axis)) {
             sb.append(" axis=").append(a.axis);
         }
         sb.append(" ").append(a.block == null ? "?" : a.block);
@@ -431,7 +451,7 @@ public final class StructurePatchEngine {
             translated.add(translateAction(op.oldActions.get(i), op.offset));
         }
 
-        String targetPartName = op.targetPart == null || op.targetPart.isBlank() ? null : op.targetPart.trim();
+        String targetPartName = op.targetPart == null || P2SBackport.isBlank(op.targetPart) ? null : op.targetPart.trim();
 
         if (targetPartName == null || targetPartName.equals(partName)) {
             // In-place move: replace matched actions with translated versions
@@ -484,7 +504,7 @@ public final class StructurePatchEngine {
         }
 
         for (PatchModels.PaletteEntry entry : op.entries) {
-            if (entry == null || entry.key == null || entry.key.isBlank()) {
+            if (entry == null || entry.key == null || P2SBackport.isBlank(entry.key)) {
                 continue;
             }
             String key = entry.key.trim();
@@ -500,7 +520,7 @@ public final class StructurePatchEngine {
                                     + "' (old_value=null means add-new, but key exists)",
                             null, hint);
                 }
-                if (entry.newValue != null && !entry.newValue.isBlank()) {
+                if (entry.newValue != null && !P2SBackport.isBlank(entry.newValue)) {
                     working.palette.put(key, entry.newValue.trim());
                 }
             } else if (entry.newValue == null) {
@@ -619,7 +639,7 @@ public final class StructurePatchEngine {
     }
 
     private static String normalizePartName(String partName) {
-        if (partName == null || partName.isBlank()) {
+        if (partName == null || P2SBackport.isBlank(partName)) {
             return null;
         }
         return partName.trim();
@@ -716,14 +736,26 @@ public final class StructurePatchEngine {
                 BlockState state = resolveActionState(palette, missingPaletteKeys, action);
                 String type = action.type.trim().toLowerCase();
                 switch (type) {
-                    case "box" -> writeBox(map, action, state);
-                    case "plane" -> writePlane(map, action, state);
-                    case "line" -> writeLine(map, action, state);
-                    case "points" -> writePoints(map, action, state);
-                    case "fill", "frame", "set" -> throw new IllegalArgumentException(
+                    case "box":
+                        writeBox(map, action, state);
+                        break;
+                    case "plane":
+                        writePlane(map, action, state);
+                        break;
+                    case "line":
+                        writeLine(map, action, state);
+                        break;
+                    case "points":
+                        writePoints(map, action, state);
+                        break;
+                    case "fill":
+                    case "frame":
+                    case "set":
+                        throw new IllegalArgumentException(
                             "Legacy action type '" + type + "' is no longer supported. Use box/plane/line/points."
                     );
-                    default -> throw new IllegalArgumentException("Unsupported action type: " + action.type);
+                    default:
+                        throw new IllegalArgumentException("Unsupported action type: " + action.type);
                 }
             }
         }
@@ -737,7 +769,7 @@ public final class StructurePatchEngine {
         if (key != null && palette != null) {
             base = palette.get(key);
         }
-        if (base == null && key != null && !key.isBlank()) {
+        if (base == null && key != null && !P2SBackport.isBlank(key)) {
             BlockState direct = StructureBuilder.resolveDirectBlockState(key);
             if (direct != null) {
                 if (missingPaletteKeys.add(key)) {
@@ -747,7 +779,7 @@ public final class StructurePatchEngine {
             }
         }
         if (base == null) {
-            if (key != null && !key.isBlank() && missingPaletteKeys.add(key)) {
+            if (key != null && !P2SBackport.isBlank(key) && missingPaletteKeys.add(key)) {
                 P2SMod.LOGGER.warn("Patch materialize: palette key '{}' missing, fallback stone", key);
             }
             base = Blocks.STONE.defaultBlockState();
@@ -777,14 +809,26 @@ public final class StructurePatchEngine {
                 }
                 String type = action.type.trim().toLowerCase();
                 switch (type) {
-                    case "box" -> analyzeBox(written, stats, part, action);
-                    case "plane" -> analyzePlane(written, stats, part, action);
-                    case "line" -> analyzeLine(written, stats, part, action);
-                    case "points" -> analyzePoints(written, stats, part, action);
-                    case "fill", "frame", "set" -> throw new IllegalArgumentException(
+                    case "box":
+                        analyzeBox(written, stats, part, action);
+                        break;
+                    case "plane":
+                        analyzePlane(written, stats, part, action);
+                        break;
+                    case "line":
+                        analyzeLine(written, stats, part, action);
+                        break;
+                    case "points":
+                        analyzePoints(written, stats, part, action);
+                        break;
+                    case "fill":
+                    case "frame":
+                    case "set":
+                        throw new IllegalArgumentException(
                             "Legacy action type '" + type + "' is no longer supported. Use box/plane/line/points."
                     );
-                    default -> throw new IllegalArgumentException("Unsupported action type: " + action.type);
+                    default:
+                        throw new IllegalArgumentException("Unsupported action type: " + action.type);
                 }
             }
         }
@@ -805,19 +849,28 @@ public final class StructurePatchEngine {
         int maxY = bounds[4];
         int maxZ = bounds[5];
         String mode = normalize(action.mode);
-        if (mode.isBlank()) {
+        if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
 
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
-                    boolean place = switch (mode) {
-                        case "solid" -> true;
-                        case "shell" -> x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
-                        case "walls" -> x == minX || x == maxX || z == minZ || z == maxZ;
-                        default -> false;
-                    };
+                    boolean place;
+                    switch (mode) {
+                        case "solid":
+                            place = true;
+                            break;
+                        case "shell":
+                            place = x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
+                            break;
+                        case "walls":
+                            place = x == minX || x == maxX || z == minZ || z == maxZ;
+                            break;
+                        default:
+                            place = false;
+                            break;
+                    }
                     if (!place) {
                         continue;
                     }
@@ -845,7 +898,7 @@ public final class StructurePatchEngine {
         int maxY = bounds[4];
         int maxZ = bounds[5];
         String mode = normalize(action.mode);
-        if (mode.isBlank()) {
+        if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
 
@@ -913,19 +966,28 @@ public final class StructurePatchEngine {
         int maxY = bounds[4];
         int maxZ = bounds[5];
         String mode = normalize(action.mode);
-        if (mode.isBlank()) {
+        if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
 
         for (int x = minX; x <= maxX; x++) {
             for (int y = minY; y <= maxY; y++) {
                 for (int z = minZ; z <= maxZ; z++) {
-                    boolean place = switch (mode) {
-                        case "solid" -> true;
-                        case "shell" -> x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
-                        case "walls" -> x == minX || x == maxX || z == minZ || z == maxZ;
-                        default -> false;
-                    };
+                    boolean place;
+                    switch (mode) {
+                        case "solid":
+                            place = true;
+                            break;
+                        case "shell":
+                            place = x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
+                            break;
+                        case "walls":
+                            place = x == minX || x == maxX || z == minZ || z == maxZ;
+                            break;
+                        default:
+                            place = false;
+                            break;
+                    }
                     if (!place) {
                         continue;
                     }
@@ -954,7 +1016,7 @@ public final class StructurePatchEngine {
         int maxY = bounds[4];
         int maxZ = bounds[5];
         String mode = normalize(action.mode);
-        if (mode.isBlank()) {
+        if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
 
@@ -1029,10 +1091,10 @@ public final class StructurePatchEngine {
         } else {
             stats.overriddenBySamePriority++;
         }
-        if (!next.partName.isBlank()) {
+        if (!P2SBackport.isBlank(next.partName)) {
             stats.overriderCounts.merge(next.partName, 1, Integer::sum);
         }
-        if (!prev.partName.isBlank()) {
+        if (!P2SBackport.isBlank(prev.partName)) {
             stats.overriddenCounts.merge(prev.partName, 1, Integer::sum);
         }
     }
@@ -1049,21 +1111,29 @@ public final class StructurePatchEngine {
     }
 
     private static int axisIndex(String axis) {
-        return switch (normalize(axis)) {
-            case "x" -> 0;
-            case "y" -> 1;
-            case "z" -> 2;
-            default -> -1;
-        };
+        switch (normalize(axis)) {
+            case "x":
+                return 0;
+            case "y":
+                return 1;
+            case "z":
+                return 2;
+            default:
+                return -1;
+        }
     }
 
     private static boolean isOnAxisPlane(int axisIdx, int[] from, int x, int y, int z) {
-        return switch (axisIdx) {
-            case 0 -> x == from[0];
-            case 1 -> y == from[1];
-            case 2 -> z == from[2];
-            default -> false;
-        };
+        switch (axisIdx) {
+            case 0:
+                return x == from[0];
+            case 1:
+                return y == from[1];
+            case 2:
+                return z == from[2];
+            default:
+                return false;
+        }
     }
 
     private interface PointVisitor {
@@ -1142,12 +1212,82 @@ public final class StructurePatchEngine {
         return new int[]{list.get(0), list.get(1), list.get(2)};
     }
 
-    private record Int3(int x, int y, int z) {
+    private static final class Int3 {
+        private final int x;
+        private final int y;
+        private final int z;
+
+        private Int3(int x, int y, int z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        public int z() {
+            return z;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Int3)) return false;
+            Int3 other = (Int3) o;
+            return this.x == other.x && this.y == other.y && this.z == other.z;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(x, y, z);
+        }
+
+        @Override
+        public String toString() {
+            return "Int3[x=" + this.x + ", y=" + this.y + ", z=" + this.z + "]";
+        }
     }
 
-    private record BlockSource(String partName, int priority) {
-        private BlockSource {
+    private static final class BlockSource {
+        private final String partName;
+        private final int priority;
+
+        private BlockSource(String partName, int priority) {
             partName = partName == null ? "" : partName;
+            this.partName = partName;
+            this.priority = priority;
+        }
+
+        public String partName() {
+            return partName;
+        }
+
+        public int priority() {
+            return priority;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof BlockSource)) return false;
+            BlockSource other = (BlockSource) o;
+            return java.util.Objects.equals(this.partName, other.partName) && this.priority == other.priority;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(partName, priority);
+        }
+
+        @Override
+        public String toString() {
+            return "BlockSource[partName=" + this.partName + ", priority=" + this.priority + "]";
         }
     }
 

@@ -52,7 +52,7 @@ public final class ScriptStorage {
         entry.assistantMessage = fullMessage;
         entry.timestamp = System.currentTimeMillis();
         try {
-            Files.writeString(file, GSON.toJson(entry));
+            P2SBackport.writeString(file, GSON.toJson(entry));
             P2SMod.LOGGER.info("Saved script as {} ({})", name, file.toAbsolutePath());
         } catch (IOException e) {
             P2SMod.LOGGER.error("Failed to save script {}: {}", name, e.getMessage());
@@ -103,7 +103,7 @@ public final class ScriptStorage {
 
     private static Entry readEntry(Path path) {
         try {
-            String json = Files.readString(path);
+            String json = P2SBackport.readString(path);
             return GSON.fromJson(json, Entry.class);
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Read entry {} failed: {}", path.getFileName(), e.getMessage());
@@ -126,7 +126,7 @@ public final class ScriptStorage {
         if (cleaned.length() > 64) {
             cleaned = cleaned.substring(0, 64);
         }
-        if (cleaned.isBlank()) {
+        if (P2SBackport.isBlank(cleaned)) {
             cleaned = "script";
         }
         return cleaned;
@@ -159,7 +159,7 @@ public final class ScriptStorage {
                     return StructureBuilder.fromV1(v1);
                 }
                 if (content.isJsonObject()) {
-                    var obj = content.getAsJsonObject();
+                    com.google.gson.JsonObject obj = content.getAsJsonObject();
                     if (obj.has("structures")) {
                         return GSON.fromJson(content, StructureBuilder.VbsScriptV2.class);
                     }

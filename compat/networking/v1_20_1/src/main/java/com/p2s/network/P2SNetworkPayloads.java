@@ -15,11 +15,29 @@ import java.util.function.Function;
 public final class P2SNetworkPayloads {
     private static final Map<Class<?>, Entry<?>> BY_CLASS = new ConcurrentHashMap<>();
 
-    public record Entry<T extends P2SPacket>(
-            Class<T> packetClass,
-            ResourceLocation channel,
-            Function<P2SPacketBuf, T> reader
-    ) {
+    public static final class Entry<T extends P2SPacket> {
+        private final Class<T> packetClass;
+        private final ResourceLocation channel;
+        private final Function<P2SPacketBuf, T> reader;
+
+        public Entry(Class<T> packetClass, ResourceLocation channel, Function<P2SPacketBuf, T> reader) {
+            this.packetClass = packetClass;
+            this.channel = channel;
+            this.reader = reader;
+        }
+
+        public Class<T> packetClass() {
+            return packetClass;
+        }
+
+        public ResourceLocation channel() {
+            return channel;
+        }
+
+        public Function<P2SPacketBuf, T> reader() {
+            return reader;
+        }
+
         public T decode(FriendlyByteBuf buf) {
             return reader.apply(adapt(buf));
         }

@@ -33,7 +33,7 @@ public final class P2SGameCompat {
     }
 
     private static ResourceLocation parseResourceId(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || com.p2s.P2SBackport.isBlank(raw)) {
             return null;
         }
         ResourceLocation id = ResourceLocation.tryParse(raw);
@@ -73,7 +73,7 @@ public final class P2SGameCompat {
     }
 
     public static String normalizeItemId(String rawItemId) {
-        if (rawItemId == null || rawItemId.isBlank()) {
+        if (rawItemId == null || com.p2s.P2SBackport.isBlank(rawItemId)) {
             return null;
         }
         String trimmed = rawItemId.trim().toLowerCase();
@@ -131,7 +131,7 @@ public final class P2SGameCompat {
 
     @SuppressWarnings("unchecked")
     public static BlockState applyFacing(BlockState state, String facing) {
-        if (state == null || facing == null || facing.isBlank()) {
+        if (state == null || facing == null || com.p2s.P2SBackport.isBlank(facing)) {
             return state;
         }
         Direction dir = directionByName(facing.trim().toLowerCase());
@@ -170,5 +170,13 @@ public final class P2SGameCompat {
 
     public static MutableComponent emptyText() {
         return new TextComponent("");
+    }
+
+    public static net.minecraft.world.phys.Vec3 eyePosition(net.minecraft.world.entity.Entity entity) {
+        return entity.getEyePosition();
+    }
+
+    public static float yRot(net.minecraft.world.entity.Entity entity) {
+        return entity.getYRot();
     }
 }

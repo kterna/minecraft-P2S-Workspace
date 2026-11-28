@@ -15,7 +15,7 @@ public final class ModKeyBindings {
     public static void registerTickHandler() {
         P2SClientLifecycleCompat.registerEndClientTick(client -> {
             while (OPEN_CHAT.consumeClick()) {
-                var screen = P2SClientLifecycleCompat.currentScreen(client);
+                net.minecraft.client.gui.screens.Screen screen = P2SClientLifecycleCompat.currentScreen(client);
                 if (screen instanceof P2SWorkbenchScreen || screen instanceof P2SChatScreen) {
                     P2SClientLifecycleCompat.setScreen(client, null);
                 } else {

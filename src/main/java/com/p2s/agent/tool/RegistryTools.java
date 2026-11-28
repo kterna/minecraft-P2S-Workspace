@@ -36,11 +36,22 @@ public final class RegistryTools {
                 tools.add(new Adapter(definition, registry, isActive, control));
             }
         }
-        return List.copyOf(tools);
+        return com.p2s.P2SBackport.listCopyOf(tools);
     }
 
-    private record Adapter(ToolDefinition definition, ToolRegistry registry, BooleanSupplier isActive,
-                           BiFunction<String, JsonObject, AgentToolResult.Control> control) implements AgentTool {
+    private static final class Adapter implements AgentTool {
+        private final ToolDefinition definition;
+        private final ToolRegistry registry;
+        private final BooleanSupplier isActive;
+        private final BiFunction<String, JsonObject, AgentToolResult.Control> control;
+
+        private Adapter(ToolDefinition definition, ToolRegistry registry, BooleanSupplier isActive, BiFunction<String, JsonObject, AgentToolResult.Control> control) {
+            this.definition = definition;
+            this.registry = registry;
+            this.isActive = isActive;
+            this.control = control;
+        }
+
         @Override
         public String name() {
             return definition.name();
@@ -70,6 +81,40 @@ public final class RegistryTools {
                 }
             }
             return outcome;
+        }
+
+        public ToolDefinition definition() {
+            return definition;
+        }
+
+        public ToolRegistry registry() {
+            return registry;
+        }
+
+        public BooleanSupplier isActive() {
+            return isActive;
+        }
+
+        public BiFunction<String, JsonObject, AgentToolResult.Control> control() {
+            return control;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Adapter)) return false;
+            Adapter other = (Adapter) o;
+            return java.util.Objects.equals(this.definition, other.definition) && java.util.Objects.equals(this.registry, other.registry) && java.util.Objects.equals(this.isActive, other.isActive) && java.util.Objects.equals(this.control, other.control);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(definition, registry, isActive, control);
+        }
+
+        @Override
+        public String toString() {
+            return "Adapter[definition=" + this.definition + ", registry=" + this.registry + ", isActive=" + this.isActive + ", control=" + this.control + "]";
         }
     }
 }

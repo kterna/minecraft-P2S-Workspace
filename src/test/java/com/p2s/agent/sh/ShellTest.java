@@ -27,17 +27,17 @@ class ShellTest {
 
     @Test
     void sedInPlaceIsStagedAfterTheWholeLineSucceeds() {
-        var result = sh("sed -i 's/oak_planks/spruce_planks/g' workspace/house.toml && diff workspace/house.toml");
+        Shell.Result result = sh("sed -i 's/oak_planks/spruce_planks/g' workspace/house.toml && diff workspace/house.toml");
         assertFalse(result.failed(), result.stderr());
         assertEquals(1, result.exitCode(), "diff exits 1 when files differ");
         assertTrue(result.stdout().contains("-block = \"minecraft:oak_planks\""));
         assertTrue(result.stdout().contains("+block = \"minecraft:spruce_planks\""));
-        assertEquals(List.of("write workspace/house.toml"), fs.log);
+        assertEquals(com.p2s.P2SBackport.listOf("write workspace/house.toml"), fs.log);
     }
 
     @Test
     void anyFailureDiscardsAllWrites() {
-        var result = sh("sed -i 's/oak/birch/' workspace/house.toml && cat workspace/missing.toml");
+        Shell.Result result = sh("sed -i 's/oak/birch/' workspace/house.toml && cat workspace/missing.toml");
         assertTrue(result.failed());
         assertTrue(fs.log.isEmpty());
         assertTrue(result.stderr().contains("no files were changed"));
@@ -45,7 +45,7 @@ class ShellTest {
 
     @Test
     void invalidWorkspaceTomlIsRejectedBeforeStaging() {
-        var result = sh("echo 'not toml at all [[' > workspace/house.toml");
+        Shell.Result result = sh("echo 'not toml at all [[' > workspace/house.toml");
         assertTrue(result.failed());
         assertTrue(fs.log.isEmpty());
     }
@@ -83,7 +83,7 @@ class ShellTest {
     void stopEndsTheCommandLine() {
         AbortSignal signal = AbortSignal.create();
         signal.abort("stop");
-        var result = Shell.run("cat workspace/notes/a.txt; cat workspace/notes/a.txt", fs, signal);
+        Shell.Result result = Shell.run("cat workspace/notes/a.txt; cat workspace/notes/a.txt", fs, signal);
         assertTrue(result.failed());
         assertEquals("", result.stdout());
     }

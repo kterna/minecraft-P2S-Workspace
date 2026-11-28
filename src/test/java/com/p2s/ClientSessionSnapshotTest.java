@@ -19,16 +19,16 @@ class ClientSessionSnapshotTest {
     void capturedViewKeepsItsProjectMessagesPlanAndChoiceAfterSwitch() {
         openProject("project-a", "a.toml");
         ClientSessionState.addUserMessage("Build project A");
-        ClientSessionState.setPlan("A plan", List.of(new ClientSessionState.PlanItem("A step", "in_progress")));
+        ClientSessionState.setPlan("A plan", P2SBackport.listOf(new ClientSessionState.PlanItem("A step", "in_progress")));
         ClientSessionState.setPendingChoice("choice-a", "A question",
-                List.of(new ClientSessionState.ChoiceOption("a", "A option", "")));
-        var saved = ClientSessionState.captureSessionView();
+                P2SBackport.listOf(new ClientSessionState.ChoiceOption("a", "A option", "")));
+        ClientSessionState.SessionViewSnapshot saved = ClientSessionState.captureSessionView();
 
         ClientSessionState.resetAll();
         openProject("project-b", "b.toml");
         ClientSessionState.addUserMessage("Build project B");
-        ClientSessionState.setPlan("B plan", List.of(new ClientSessionState.PlanItem("B step", "completed")));
-        var current = ClientSessionState.captureSessionView();
+        ClientSessionState.setPlan("B plan", P2SBackport.listOf(new ClientSessionState.PlanItem("B step", "completed")));
+        ClientSessionState.SessionViewSnapshot current = ClientSessionState.captureSessionView();
 
         assertEquals("project-a", saved.projectId());
         assertEquals("a.toml", saved.selectedWorkspacePath());
@@ -45,10 +45,10 @@ class ClientSessionSnapshotTest {
     void capturedCollectionsCannotBeChangedByTheSaveWorker() {
         ClientSessionState.resetAll();
         ClientSessionState.addUserMessage("Retained message");
-        ClientSessionState.setPlan("Plan", List.of(new ClientSessionState.PlanItem("Step", "pending")));
+        ClientSessionState.setPlan("Plan", P2SBackport.listOf(new ClientSessionState.PlanItem("Step", "pending")));
         ClientSessionState.setPendingChoice("choice", "Question",
-                List.of(new ClientSessionState.ChoiceOption("a", "Option", "")));
-        var saved = ClientSessionState.captureSessionView();
+                P2SBackport.listOf(new ClientSessionState.ChoiceOption("a", "Option", "")));
+        ClientSessionState.SessionViewSnapshot saved = ClientSessionState.captureSessionView();
 
         assertThrows(UnsupportedOperationException.class, () -> saved.messages().clear());
         assertThrows(UnsupportedOperationException.class, () -> saved.planItems().clear());
@@ -67,9 +67,9 @@ class ClientSessionSnapshotTest {
         // then the restored session's "started" sync.
         openProject("project-a", "a.toml");
         ClientSessionState.addUserMessage("Restored request");
-        ClientSessionState.setPlan("Restored plan", List.of(new ClientSessionState.PlanItem("Step", "in_progress")));
+        ClientSessionState.setPlan("Restored plan", P2SBackport.listOf(new ClientSessionState.PlanItem("Step", "in_progress")));
         ClientSessionState.setPendingChoice("choice", "Question",
-                List.of(new ClientSessionState.ChoiceOption("a", "Option", "")));
+                P2SBackport.listOf(new ClientSessionState.ChoiceOption("a", "Option", "")));
 
         ClientSessionState.onSessionSync(true, false, "", "project-a", "Project", "",
                 0, 0, 0, false, 0, 0, 0, "", 0, 0, "", "", "", "",

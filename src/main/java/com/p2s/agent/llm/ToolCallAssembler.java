@@ -54,7 +54,7 @@ public final class ToolCallAssembler {
         List<AgentMessage.ToolCall> calls = new ArrayList<>();
         for (Map.Entry<Integer, Partial> entry : partials.entrySet()) {
             Partial partial = entry.getValue();
-            String id = partial.id.isBlank() ? syntheticId(entry.getKey()) : partial.id;
+            String id = com.p2s.P2SBackport.isBlank(partial.id) ? syntheticId(entry.getKey()) : partial.id;
             String raw = partial.arguments.toString();
             if (truncated) {
                 calls.add(AgentMessage.ToolCall.invalid(id, partial.name, raw,
@@ -68,7 +68,7 @@ public final class ToolCallAssembler {
 
     /** Decode a complete (non-streamed) tool call whose arguments may be a string or an object. */
     public static AgentMessage.ToolCall decode(String id, String name, JsonElement arguments) {
-        String safeId = id == null || id.isBlank() ? syntheticId(0) : id;
+        String safeId = id == null || com.p2s.P2SBackport.isBlank(id) ? syntheticId(0) : id;
         if (arguments != null && arguments.isJsonObject()) {
             return AgentMessage.ToolCall.valid(safeId, name, arguments.toString(), arguments.getAsJsonObject());
         }
@@ -77,10 +77,10 @@ public final class ToolCallAssembler {
     }
 
     static AgentMessage.ToolCall decodeText(String id, String name, String raw) {
-        if (name == null || name.isBlank()) {
+        if (name == null || com.p2s.P2SBackport.isBlank(name)) {
             return AgentMessage.ToolCall.invalid(id, "", raw, "missing function name");
         }
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || com.p2s.P2SBackport.isBlank(raw)) {
             return AgentMessage.ToolCall.valid(id, name, "{}", new JsonObject());
         }
         try {

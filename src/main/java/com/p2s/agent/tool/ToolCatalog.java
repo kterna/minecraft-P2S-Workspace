@@ -46,11 +46,11 @@ public final class ToolCatalog {
         }
         Set<String> normalized = new LinkedHashSet<>();
         for (String name : names) {
-            if (name != null && !name.isBlank()) {
+            if (name != null && !com.p2s.P2SBackport.isBlank(name)) {
                 normalized.add(name.trim());
             }
         }
-        return Set.copyOf(normalized);
+        return com.p2s.P2SBackport.setCopyOf(normalized);
     }
 
     private static Map<String, ToolDefinition> indexTools() {
@@ -78,7 +78,7 @@ public final class ToolCatalog {
             listSkillParams.addProperty("additionalProperties", false);
             listSkillFn.add("parameters", listSkillParams);
             listSkillTool.add("function", listSkillFn);
-            tools.add(new ToolDefinition("list_skills", true, Set.of(), listSkillTool));
+            tools.add(new ToolDefinition("list_skills", true, com.p2s.P2SBackport.setOf(), listSkillTool));
         }
 
         {
@@ -98,7 +98,7 @@ public final class ToolCatalog {
             readSkillParams.addProperty("additionalProperties", false);
             readSkillFn.add("parameters", readSkillParams);
             readSkillTool.add("function", readSkillFn);
-            tools.add(new ToolDefinition("read_skill", true, Set.of(), readSkillTool));
+            tools.add(new ToolDefinition("read_skill", true, com.p2s.P2SBackport.setOf(), readSkillTool));
         }
 
         {
@@ -125,7 +125,7 @@ public final class ToolCatalog {
             readSubdocParams.addProperty("additionalProperties", false);
             readSubdocFn.add("parameters", readSubdocParams);
             readSubdocTool.add("function", readSubdocFn);
-            tools.add(new ToolDefinition("read_subdoc", true, Set.of(), readSubdocTool));
+            tools.add(new ToolDefinition("read_subdoc", true, com.p2s.P2SBackport.setOf(), readSubdocTool));
         }
 
         {
@@ -156,7 +156,7 @@ public final class ToolCatalog {
             searchSkillParams.addProperty("additionalProperties", false);
             searchSkillFn.add("parameters", searchSkillParams);
             searchSkillTool.add("function", searchSkillFn);
-            tools.add(new ToolDefinition("search_skill", true, Set.of(), searchSkillTool));
+            tools.add(new ToolDefinition("search_skill", true, com.p2s.P2SBackport.setOf(), searchSkillTool));
         }
 
         {
@@ -208,7 +208,7 @@ public final class ToolCatalog {
             planParams.addProperty("additionalProperties", false);
             planFn.add("parameters", planParams);
             planTool.add("function", planFn);
-            tools.add(new ToolDefinition("update_plan", true, Set.of(ToolDefinition.Effect.SESSION_STATE), planTool));
+            tools.add(new ToolDefinition("update_plan", true, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.SESSION_STATE), planTool));
         }
 
         {
@@ -259,7 +259,7 @@ public final class ToolCatalog {
             requestChoiceParams.addProperty("additionalProperties", false);
             requestChoiceFn.add("parameters", requestChoiceParams);
             requestChoiceTool.add("function", requestChoiceFn);
-            tools.add(new ToolDefinition("request_user_choice", true, Set.of(ToolDefinition.Effect.SESSION_STATE, ToolDefinition.Effect.INTERACTION), requestChoiceTool));
+            tools.add(new ToolDefinition("request_user_choice", true, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.SESSION_STATE, ToolDefinition.Effect.INTERACTION), requestChoiceTool));
         }
 
         {
@@ -274,7 +274,7 @@ public final class ToolCatalog {
             clearChoiceParams.addProperty("additionalProperties", false);
             clearChoiceFn.add("parameters", clearChoiceParams);
             clearChoiceTool.add("function", clearChoiceFn);
-            tools.add(new ToolDefinition("clear_user_choice", true, Set.of(ToolDefinition.Effect.SESSION_STATE, ToolDefinition.Effect.INTERACTION), clearChoiceTool));
+            tools.add(new ToolDefinition("clear_user_choice", true, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.SESSION_STATE, ToolDefinition.Effect.INTERACTION), clearChoiceTool));
         }
 
         {
@@ -289,7 +289,7 @@ public final class ToolCatalog {
             projectParams.addProperty("additionalProperties", false);
             projectFn.add("parameters", projectParams);
             projectTool.add("function", projectFn);
-            tools.add(new ToolDefinition("get_project_state", false, Set.of(), projectTool));
+            tools.add(new ToolDefinition("get_project_state", false, com.p2s.P2SBackport.setOf(), projectTool));
         }
 
         {
@@ -321,7 +321,7 @@ public final class ToolCatalog {
             readParams.addProperty("additionalProperties", false);
             readFn.add("parameters", readParams);
             readTool.add("function", readFn);
-            tools.add(new ToolDefinition("read_workspace_file", false, Set.of(), readTool));
+            tools.add(new ToolDefinition("read_workspace_file", false, com.p2s.P2SBackport.setOf(), readTool));
         }
 
         {
@@ -368,7 +368,7 @@ public final class ToolCatalog {
             createParams.addProperty("additionalProperties", false);
             createFn.add("parameters", createParams);
             createTool.add("function", createFn);
-            tools.add(new ToolDefinition("create_workspace_file", false, Set.of(ToolDefinition.Effect.PROJECT_STATE), createTool));
+            tools.add(new ToolDefinition("create_workspace_file", false, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.PROJECT_STATE), createTool));
         }
 
         {
@@ -399,7 +399,7 @@ public final class ToolCatalog {
             renameParams.addProperty("additionalProperties", false);
             renameFn.add("parameters", renameParams);
             renameTool.add("function", renameFn);
-            tools.add(new ToolDefinition("rename_workspace_file", false, Set.of(ToolDefinition.Effect.PROJECT_STATE), renameTool));
+            tools.add(new ToolDefinition("rename_workspace_file", false, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.PROJECT_STATE), renameTool));
         }
 
         {
@@ -424,7 +424,7 @@ public final class ToolCatalog {
             deleteParams.addProperty("additionalProperties", false);
             deleteFn.add("parameters", deleteParams);
             deleteTool.add("function", deleteFn);
-            tools.add(new ToolDefinition("delete_workspace_file", false, Set.of(ToolDefinition.Effect.PROJECT_STATE), deleteTool));
+            tools.add(new ToolDefinition("delete_workspace_file", false, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.PROJECT_STATE), deleteTool));
         }
 
         {
@@ -454,7 +454,7 @@ public final class ToolCatalog {
             searchParams.addProperty("additionalProperties", false);
             searchFn.add("parameters", searchParams);
             searchTool.add("function", searchFn);
-            tools.add(new ToolDefinition("search_block_ids", false, Set.of(), searchTool));
+            tools.add(new ToolDefinition("search_block_ids", false, com.p2s.P2SBackport.setOf(), searchTool));
         }
 
         {
@@ -495,7 +495,7 @@ public final class ToolCatalog {
             params.addProperty("additionalProperties", false);
             patchFn.add("parameters", params);
             patchTool.add("function", patchFn);
-            tools.add(new ToolDefinition("propose_patch", false, Set.of(ToolDefinition.Effect.PROJECT_STATE, ToolDefinition.Effect.INTERACTION), patchTool));
+            tools.add(new ToolDefinition("propose_patch", false, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.PROJECT_STATE, ToolDefinition.Effect.INTERACTION), patchTool));
         }
 
         {
@@ -515,7 +515,7 @@ public final class ToolCatalog {
             listSubagentsParams.addProperty("additionalProperties", false);
             listSubagentsFn.add("parameters", listSubagentsParams);
             listSubagentsTool.add("function", listSubagentsFn);
-            tools.add(new ToolDefinition("list_subagents", true, Set.of(), listSubagentsTool));
+            tools.add(new ToolDefinition("list_subagents", true, com.p2s.P2SBackport.setOf(), listSubagentsTool));
         }
 
         {
@@ -552,7 +552,7 @@ public final class ToolCatalog {
             createSubagentParams.add("required", createSubagentRequired);
             createSubagentFn.add("parameters", createSubagentParams);
             createSubagentTool.add("function", createSubagentFn);
-            tools.add(new ToolDefinition("create_subagent", true, Set.of(ToolDefinition.Effect.SUBAGENT_STATE), createSubagentTool));
+            tools.add(new ToolDefinition("create_subagent", true, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.SUBAGENT_STATE), createSubagentTool));
         }
 
         {
@@ -579,7 +579,7 @@ public final class ToolCatalog {
             continueSubagentParams.addProperty("additionalProperties", false);
             continueSubagentFn.add("parameters", continueSubagentParams);
             continueSubagentTool.add("function", continueSubagentFn);
-            tools.add(new ToolDefinition("continue_subagent", true, Set.of(ToolDefinition.Effect.SUBAGENT_STATE), continueSubagentTool));
+            tools.add(new ToolDefinition("continue_subagent", true, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.SUBAGENT_STATE), continueSubagentTool));
         }
 
         {
@@ -601,7 +601,7 @@ public final class ToolCatalog {
             getSubagentParams.add("required", getSubagentRequired);
             getSubagentFn.add("parameters", getSubagentParams);
             getSubagentTool.add("function", getSubagentFn);
-            tools.add(new ToolDefinition("get_subagent", true, Set.of(), getSubagentTool));
+            tools.add(new ToolDefinition("get_subagent", true, com.p2s.P2SBackport.setOf(), getSubagentTool));
         }
 
         {
@@ -623,7 +623,7 @@ public final class ToolCatalog {
             deleteSubagentParams.add("required", deleteSubagentRequired);
             deleteSubagentFn.add("parameters", deleteSubagentParams);
             deleteSubagentTool.add("function", deleteSubagentFn);
-            tools.add(new ToolDefinition("delete_subagent", true, Set.of(ToolDefinition.Effect.SUBAGENT_STATE), deleteSubagentTool));
+            tools.add(new ToolDefinition("delete_subagent", true, com.p2s.P2SBackport.setOf(ToolDefinition.Effect.SUBAGENT_STATE), deleteSubagentTool));
         }
 
         {
@@ -638,7 +638,7 @@ public final class ToolCatalog {
             listProfilesParams.addProperty("additionalProperties", false);
             listProfilesFn.add("parameters", listProfilesParams);
             listProfilesTool.add("function", listProfilesFn);
-            tools.add(new ToolDefinition("list_profiles", true, Set.of(), listProfilesTool));
+            tools.add(new ToolDefinition("list_profiles", true, com.p2s.P2SBackport.setOf(), listProfilesTool));
         }
 
         {
@@ -660,10 +660,10 @@ public final class ToolCatalog {
             getProfileParams.add("required", getProfileRequired);
             getProfileFn.add("parameters", getProfileParams);
             getProfileTool.add("function", getProfileFn);
-            tools.add(new ToolDefinition("get_profile", true, Set.of(), getProfileTool));
+            tools.add(new ToolDefinition("get_profile", true, com.p2s.P2SBackport.setOf(), getProfileTool));
         }
 
-        return List.copyOf(tools);
+        return com.p2s.P2SBackport.listCopyOf(tools);
     }
 
 }

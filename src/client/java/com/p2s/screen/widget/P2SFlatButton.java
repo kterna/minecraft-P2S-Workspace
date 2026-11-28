@@ -74,7 +74,7 @@ public class P2SFlatButton extends P2SButtonBase {
     }
 
     public static void setSelected(Button button, boolean selected) {
-        if (button instanceof P2SFlatButton flat) flat.selected = selected;
+        if (button instanceof P2SFlatButton) ((P2SFlatButton) button).selected = selected;
     }
 
     @Override

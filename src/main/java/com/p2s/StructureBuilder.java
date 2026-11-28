@@ -182,7 +182,7 @@ public final class StructureBuilder {
     }
 
     public static BlockState resolveDirectBlockState(String rawId) {
-        if (rawId == null || rawId.isBlank()) {
+        if (rawId == null || P2SBackport.isBlank(rawId)) {
             return null;
         }
         return P2SGameCompat.defaultBlockState(rawId.trim().toLowerCase());
@@ -190,8 +190,8 @@ public final class StructureBuilder {
 
     public static List<String> searchBlockIds(String query, int limit) {
         String normalized = normalizeBlockQuery(query);
-        if (normalized.isBlank()) {
-            return List.of();
+        if (P2SBackport.isBlank(normalized)) {
+            return P2SBackport.listOf();
         }
         int capped = Math.min(Math.max(limit, 1), 50);
         String normalizedNoNs = normalized.startsWith("minecraft:") ? normalized.substring(10) : normalized;
@@ -220,7 +220,7 @@ public final class StructureBuilder {
 
     public static String closestBlockId(String query) {
         String normalized = normalizeBlockQuery(query);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return "";
         }
         String closest = findClosestBlock(normalized);
@@ -246,14 +246,26 @@ public final class StructureBuilder {
         String type = normalize(action.type);
         BlockState state = getState(palette, missingPaletteKeys, action.block, action.facing);
         switch (type) {
-            case "box" -> handleBox(world, origin, mutable, state, action);
-            case "plane" -> handlePlane(world, origin, mutable, state, action);
-            case "line" -> handleLine(world, origin, mutable, state, action);
-            case "points" -> handlePoints(world, origin, mutable, state, action);
-            case "fill", "frame", "set" -> throw new IllegalArgumentException(
+            case "box":
+                handleBox(world, origin, mutable, state, action);
+                break;
+            case "plane":
+                handlePlane(world, origin, mutable, state, action);
+                break;
+            case "line":
+                handleLine(world, origin, mutable, state, action);
+                break;
+            case "points":
+                handlePoints(world, origin, mutable, state, action);
+                break;
+            case "fill":
+            case "frame":
+            case "set":
+                throw new IllegalArgumentException(
                     "Legacy action type '" + type + "' is no longer supported. Use box/plane/line/points."
             );
-            default -> throw new IllegalArgumentException("Unsupported action type: " + action.type);
+            default:
+                throw new IllegalArgumentException("Unsupported action type: " + action.type);
         }
     }
 
@@ -273,11 +285,12 @@ public final class StructureBuilder {
         int maxZ = bounds[5];
 
         String mode = normalize(action.mode);
-        if (mode.isBlank()) {
+        if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
         switch (mode) {
-            case "solid" -> {
+            case "solid":
+                {
                 for (int x = minX; x <= maxX; x++) {
                     for (int y = minY; y <= maxY; y++) {
                         for (int z = minZ; z <= maxZ; z++) {
@@ -286,7 +299,9 @@ public final class StructureBuilder {
                     }
                 }
             }
-            case "shell" -> {
+                break;
+            case "shell":
+                {
                 for (int x = minX; x <= maxX; x++) {
                     for (int y = minY; y <= maxY; y++) {
                         for (int z = minZ; z <= maxZ; z++) {
@@ -299,7 +314,9 @@ public final class StructureBuilder {
                     }
                 }
             }
-            case "walls" -> {
+                break;
+            case "walls":
+                {
                 for (int x = minX; x <= maxX; x++) {
                     for (int y = minY; y <= maxY; y++) {
                         for (int z = minZ; z <= maxZ; z++) {
@@ -312,7 +329,9 @@ public final class StructureBuilder {
                     }
                 }
             }
-            default -> throw new IllegalArgumentException("Unsupported box mode: " + action.mode);
+                break;
+            default:
+                throw new IllegalArgumentException("Unsupported box mode: " + action.mode);
         }
     }
 
@@ -339,7 +358,7 @@ public final class StructureBuilder {
         int maxZ = bounds[5];
 
         String mode = normalize(action.mode);
-        if (mode.isBlank()) {
+        if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
 
@@ -395,22 +414,30 @@ public final class StructureBuilder {
     }
 
     private static boolean isOnAxisPlane(int axisIdx, int[] from, int x, int y, int z) {
-        return switch (axisIdx) {
-            case 0 -> x == from[0];
-            case 1 -> y == from[1];
-            case 2 -> z == from[2];
-            default -> false;
-        };
+        switch (axisIdx) {
+            case 0:
+                return x == from[0];
+            case 1:
+                return y == from[1];
+            case 2:
+                return z == from[2];
+            default:
+                return false;
+        }
     }
 
     private static int axisIndex(String axis) {
         String v = normalize(axis);
-        return switch (v) {
-            case "x" -> 0;
-            case "y" -> 1;
-            case "z" -> 2;
-            default -> -1;
-        };
+        switch (v) {
+            case "x":
+                return 0;
+            case "y":
+                return 1;
+            case "z":
+                return 2;
+            default:
+                return -1;
+        }
     }
 
     private static int[] bounds(int[] from, int[] to) {
@@ -517,7 +544,7 @@ public final class StructureBuilder {
         if (key != null && palette.containsKey(key)) {
             return applyFacing(palette.get(key), facing);
         }
-        if (key != null && !key.isBlank()) {
+        if (key != null && !P2SBackport.isBlank(key)) {
             BlockState direct = resolveDirectBlockState(key);
             if (direct != null) {
                 if (missingPaletteKeys.add(key)) {
@@ -562,7 +589,7 @@ public final class StructureBuilder {
     }
 
     private static String findClosestBlock(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || P2SBackport.isBlank(raw)) {
             return null;
         }
         String target = raw.toLowerCase();
@@ -602,7 +629,7 @@ public final class StructureBuilder {
     }
 
     private static int scoreBlockCandidate(String normalized, String normalizedNoNs, String[] tokens, String idStr, String path) {
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return Integer.MAX_VALUE;
         }
         if (idStr.contains(normalized) || path.contains(normalized) || path.contains(normalizedNoNs)) {
@@ -611,7 +638,7 @@ public final class StructureBuilder {
         boolean hasToken = false;
         boolean allTokens = true;
         for (String token : tokens) {
-            if (token.isBlank()) {
+            if (P2SBackport.isBlank(token)) {
                 continue;
             }
             hasToken = true;

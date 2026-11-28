@@ -55,12 +55,12 @@ public final class HudOverlay {
                         ClientSessionState.getTotalBlocks()), x, y);
                 y += 10;
                 String status = ClientSessionState.getStatus();
-                if (status != null && !status.isBlank()) {
+                if (status != null && !P2SBackport.isBlank(status)) {
                     drawLine(gfx, client.font, P2SI18n.tr("hud.p2s.status", P2SI18n.statusComponent(status)), x, y);
                     y += 10;
                 }
                 String summary = ClientSessionState.getPartsSummary();
-                if (summary != null && !summary.isBlank()) {
+                if (summary != null && !P2SBackport.isBlank(summary)) {
                     drawLine(gfx, client.font, P2SI18n.tr("hud.p2s.parts", summary), x, y);
                 }
             }

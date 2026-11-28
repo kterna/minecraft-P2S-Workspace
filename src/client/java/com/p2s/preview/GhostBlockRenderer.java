@@ -24,7 +24,7 @@ public final class GhostBlockRenderer {
     }
 
     private static void render(P2SWorldRenderCompat.RenderContext context) {
-        var files = ClientPreviewStore.files();
+        java.util.List<ClientPreviewStore.FilePreview> files = ClientPreviewStore.files();
         if (files.isEmpty() || ClientPreviewStore.hidden()) {
             return;
         }

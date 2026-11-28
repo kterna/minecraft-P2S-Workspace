@@ -19,7 +19,7 @@ public final class P2SServerNetworkCompat {
     }
 
     public static <T extends P2SPacket> void registerReceiver(Class<T> type, BiConsumer<T, ServerPlayer> handler) {
-        var entry = P2SNetworkPayloads.entryFor(type);
+        P2SNetworkPayloads.Entry<T> entry = P2SNetworkPayloads.entryFor(type);
         ServerPlayNetworking.registerGlobalReceiver(entry.channel(), (server, player, networkHandler, buf, responseSender) -> {
             T packet = entry.decode(buf);
             handler.accept(packet, player);
@@ -30,7 +30,7 @@ public final class P2SServerNetworkCompat {
         if (player == null || packet == null) {
             return;
         }
-        var channel = P2SNetworkPayloads.channelFor(packet);
+        net.minecraft.resources.ResourceLocation channel = P2SNetworkPayloads.channelFor(packet);
         if (ServerPlayNetworking.canSend(player, channel)) {
             ServerPlayNetworking.send(player, channel, P2SNetworkPayloads.encode(packet));
         }

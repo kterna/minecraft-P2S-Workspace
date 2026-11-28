@@ -70,10 +70,10 @@ public final class ScriptSourceRewriter {
         int[] counter = {0};
         List<String> rejections = new ArrayList<>();
         root.visit(node -> {
-            if (node instanceof ForInLoop loop) {
-                planForIn(lexed, loop, edits, counter, rejections);
-            } else if (node instanceof ForLoop loop) {
-                planFor(lexed, loop, edits, counter, rejections);
+            if (node instanceof ForInLoop) {
+                planForIn(lexed, (ForInLoop) node, edits, counter, rejections);
+            } else if (node instanceof ForLoop) {
+                planFor(lexed, (ForLoop) node, edits, counter, rejections);
             }
             return true;
         });
@@ -287,8 +287,7 @@ public final class ScriptSourceRewriter {
             return true;
         }
         if (last == 'a') {
-            return Set.of("return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw",
-                    "instanceof", "yield").contains(lastWord);
+            return com.p2s.P2SBackport.setOf("return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw", "instanceof", "yield").contains(lastWord);
         }
         return "(,=:[!&|?{};+-*%<>~^".indexOf(last) >= 0;
     }
@@ -325,8 +324,11 @@ public final class ScriptSourceRewriter {
 
     private static void planForIn(String src, ForInLoop loop, List<TextEdit> edits, int[] counter,
                                   List<String> rejections) {
-        if (!(loop.getIterator() instanceof VariableDeclaration decl) || decl.isVar()
-                || decl.getVariables().size() != 1) {
+        if (!(loop.getIterator() instanceof VariableDeclaration)) {
+            return;
+        }
+        VariableDeclaration decl = (VariableDeclaration) loop.getIterator();
+        if (decl.isVar() || decl.getVariables().size() != 1) {
             return;
         }
         VariableInitializer variable = decl.getVariables().get(0);
@@ -343,13 +345,17 @@ public final class ScriptSourceRewriter {
 
     private static void planFor(String src, ForLoop loop, List<TextEdit> edits, int[] counter,
                                 List<String> rejections) {
-        if (!(loop.getInitializer() instanceof VariableDeclaration decl) || decl.isVar()) {
+        if (!(loop.getInitializer() instanceof VariableDeclaration)) {
+            return;
+        }
+        VariableDeclaration decl = (VariableDeclaration) loop.getInitializer();
+        if (decl.isVar()) {
             return;
         }
         List<Name> declared = new ArrayList<>();
         for (VariableInitializer variable : decl.getVariables()) {
-            if (variable.getTarget() instanceof Name name) {
-                declared.add(name);
+            if (variable.getTarget() instanceof Name) {
+                declared.add((Name) variable.getTarget());
             } else {
                 return; // Destructuring in a C-style head: leave as is.
             }
@@ -400,8 +406,11 @@ public final class ScriptSourceRewriter {
             return names;
         }
         target.visit(node -> {
-            if (node instanceof Name name && !isPropertyName(name)) {
-                names.add(name.getIdentifier());
+            if (node instanceof Name) {
+                Name name = (Name) node;
+                if (!isPropertyName(name)) {
+                    names.add(name.getIdentifier());
+                }
             }
             return true;
         });
@@ -417,10 +426,14 @@ public final class ScriptSourceRewriter {
             if (found[0]) {
                 return false;
             }
-            if (node instanceof FunctionNode function) {
+            if (node instanceof FunctionNode) {
+                FunctionNode function = (FunctionNode) node;
                 function.visit(inner -> {
-                    if (inner instanceof Name name && names.contains(name.getIdentifier()) && !isPropertyName(name)) {
-                        found[0] = true;
+                    if (inner instanceof Name) {
+                        Name name = (Name) inner;
+                        if (names.contains(name.getIdentifier()) && !isPropertyName(name)) {
+                            found[0] = true;
+                        }
                     }
                     return !found[0];
                 });
@@ -435,13 +448,16 @@ public final class ScriptSourceRewriter {
         Set<String> assigned = new LinkedHashSet<>();
         body.visit(node -> {
             AstNode target = null;
-            if (node instanceof Assignment assignment) {
-                target = assignment.getLeft();
-            } else if (node instanceof UpdateExpression update) {
-                target = update.getOperand();
+            if (node instanceof Assignment) {
+                target = ((Assignment) node).getLeft();
+            } else if (node instanceof UpdateExpression) {
+                target = ((UpdateExpression) node).getOperand();
             }
-            if (target instanceof Name name && names.contains(name.getIdentifier())) {
-                assigned.add(name.getIdentifier());
+            if (target instanceof Name) {
+                Name name = (Name) target;
+                if (names.contains(name.getIdentifier())) {
+                    assigned.add(name.getIdentifier());
+                }
             }
             return true;
         });
@@ -456,8 +472,11 @@ public final class ScriptSourceRewriter {
             if (inner instanceof FunctionNode) {
                 return false;
             }
-            if (inner instanceof Name name && renamed.containsKey(name.getIdentifier()) && !isPropertyName(name)) {
-                edits.add(new TextEdit(name.getAbsolutePosition(), name.getLength(), renamed.get(name.getIdentifier())));
+            if (inner instanceof Name) {
+                Name name = (Name) inner;
+                if (renamed.containsKey(name.getIdentifier()) && !isPropertyName(name)) {
+                    edits.add(new TextEdit(name.getAbsolutePosition(), name.getLength(), renamed.get(name.getIdentifier())));
+                }
             }
             return true;
         });
@@ -465,10 +484,10 @@ public final class ScriptSourceRewriter {
 
     private static boolean isPropertyName(Name name) {
         AstNode parent = name.getParent();
-        if (parent instanceof PropertyGet get && get.getProperty() == name) {
+        if (parent instanceof PropertyGet && ((PropertyGet) parent).getProperty() == name) {
             return true;
         }
-        return parent instanceof ObjectProperty property && property.getKey() == name;
+        return parent instanceof ObjectProperty && com.p2s.compat.P2SRhinoCompat.propertyKey((ObjectProperty) parent) == name;
     }
 
     private static String apply(String src, List<TextEdit> edits) {
@@ -489,6 +508,45 @@ public final class ScriptSourceRewriter {
         return out.toString();
     }
 
-    private record TextEdit(int position, int length, String text) {
+    private static final class TextEdit {
+        private final int position;
+        private final int length;
+        private final String text;
+
+        private TextEdit(int position, int length, String text) {
+            this.position = position;
+            this.length = length;
+            this.text = text;
+        }
+
+        public int position() {
+            return position;
+        }
+
+        public int length() {
+            return length;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof TextEdit)) return false;
+            TextEdit other = (TextEdit) o;
+            return this.position == other.position && this.length == other.length && java.util.Objects.equals(this.text, other.text);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(position, length, text);
+        }
+
+        @Override
+        public String toString() {
+            return "TextEdit[position=" + this.position + ", length=" + this.length + ", text=" + this.text + "]";
+        }
     }
 }

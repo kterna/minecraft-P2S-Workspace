@@ -18,10 +18,10 @@ class ToolRegistryTest {
         ToolRegistry registry = ToolRegistry.builder()
                 .register("read_workspace_file", invocation -> { executed.incrementAndGet(); return ok(); })
                 .register("delete_workspace_file", invocation -> { executed.incrementAndGet(); return ok(); })
-                .allowOnly(Set.of("read_workspace_file"))
+                .allowOnly(com.p2s.P2SBackport.setOf("read_workspace_file"))
                 .build();
-        var denied = registry.execute(call("denied", "delete_workspace_file"), () -> true);
-        var unknown = registry.execute(call("unknown", "not_a_tool"), () -> true);
+        ToolRegistry.Result denied = registry.execute(call("denied", "delete_workspace_file"), () -> true);
+        ToolRegistry.Result unknown = registry.execute(call("unknown", "not_a_tool"), () -> true);
         assertEquals("tool_not_allowed", denied.payload().get("error_code").getAsString());
         assertEquals("unknown_tool", unknown.payload().get("error_code").getAsString());
         assertEquals("denied", denied.invocation().id());
@@ -30,12 +30,12 @@ class ToolRegistryTest {
 
     @Test
     void registryOwnsItsAllowListAndRegisteredHandlers() {
-        List<String> allowed = new ArrayList<>(List.of("read_workspace_file"));
-        var builder = ToolRegistry.builder()
+        List<String> allowed = new ArrayList<>(com.p2s.P2SBackport.listOf("read_workspace_file"));
+        ToolRegistry.Builder builder = ToolRegistry.builder()
                 .register("read_workspace_file", invocation -> ok())
                 .register("delete_workspace_file", invocation -> fail("Permission was widened"))
                 .allowOnly(allowed);
-        var registry = builder.build();
+        ToolRegistry registry = builder.build();
         allowed.add("delete_workspace_file");
         builder.allowOnly(allowed).register("update_plan", invocation -> ok());
         assertFalse(registry.execute(call("id", "delete_workspace_file"), () -> true).payload().get("ok").getAsBoolean());
@@ -45,7 +45,7 @@ class ToolRegistryTest {
 
     @Test
     void duplicateOrUndeclaredRegistrationsFailDuringSetup() {
-        var builder = ToolRegistry.builder().register("read_skill", invocation -> ok());
+        ToolRegistry.Builder builder = ToolRegistry.builder().register("read_skill", invocation -> ok());
         assertThrows(IllegalArgumentException.class, () -> builder.register("read_skill", invocation -> ok()));
         assertThrows(IllegalArgumentException.class, () -> builder.register("not_a_tool", invocation -> ok()));
     }
@@ -54,12 +54,12 @@ class ToolRegistryTest {
     void argumentsAndResultsAreSnapshotsAcrossThreads() {
         JsonObject args = new JsonObject();
         args.addProperty("path", "original.toml");
-        var invocation = new ToolRegistry.Invocation("id", "read_workspace_file", args);
+        ToolRegistry.Invocation invocation = new ToolRegistry.Invocation("id", "read_workspace_file", args);
         args.addProperty("path", "changed.toml");
         invocation.arguments().getAsJsonObject().addProperty("path", "changed-again.toml");
         assertEquals("original.toml", invocation.arguments().getAsJsonObject().get("path").getAsString());
         JsonObject output = ok();
-        var result = new ToolRegistry.Result(invocation, output);
+        ToolRegistry.Result result = new ToolRegistry.Result(invocation, output);
         output.addProperty("ok", false);
         result.payload().addProperty("ok", false);
         assertTrue(result.payload().get("ok").getAsBoolean());
@@ -67,21 +67,21 @@ class ToolRegistryTest {
 
     @Test
     void inactiveRunsReturnAnObservationWithoutExecutingTheTool() {
-        var registry = ToolRegistry.builder()
+        ToolRegistry registry = ToolRegistry.builder()
                 .register("create_workspace_file", invocation -> fail("Inactive run executed a write"))
                 .build();
-        var result = registry.execute(call("id", "create_workspace_file"), () -> false);
+        ToolRegistry.Result result = registry.execute(call("id", "create_workspace_file"), () -> false);
         assertEquals("cancelled", result.payload().get("error_code").getAsString());
     }
 
     @Test
     void exceptionsAndMissingResultsRemainAssociatedWithTheirCallIds() {
-        var registry = ToolRegistry.builder()
+        ToolRegistry registry = ToolRegistry.builder()
                 .register("read_skill", invocation -> { throw new IllegalStateException("read failed"); })
                 .register("read_subdoc", invocation -> null)
                 .build();
-        var failed = registry.execute(call("failed", "read_skill"), () -> true);
-        var empty = registry.execute(call("empty", "read_subdoc"), () -> true);
+        ToolRegistry.Result failed = registry.execute(call("failed", "read_skill"), () -> true);
+        ToolRegistry.Result empty = registry.execute(call("empty", "read_subdoc"), () -> true);
         assertEquals("failed", failed.invocation().id());
         assertEquals("read failed", failed.payload().get("error").getAsString());
         assertEquals("execution_failed", failed.payload().get("error_code").getAsString());

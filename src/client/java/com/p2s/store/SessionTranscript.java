@@ -23,7 +23,8 @@ public final class SessionTranscript {
             if (message.timestamp() != 0) {
                 json.addProperty("p2sTimestamp", message.timestamp());
             }
-            if (message instanceof AgentMessage.Assistant a) {
+            if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant a = (AgentMessage.Assistant) message;
                 if (a.failed() || a.toolCalls().stream().anyMatch(call -> !call.hasValidArguments())) {
                     json.add("p2sRawAssistant", GSON.toJsonTree(a));
                 } else {
@@ -32,7 +33,8 @@ public final class SessionTranscript {
                         json.addProperty("reasoning_content", a.thinking());
                     }
                 }
-            } else if (message instanceof AgentMessage.ToolResult tool) {
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult tool = (AgentMessage.ToolResult) message;
                 json.addProperty("p2sToolName", tool.toolName());
                 json.addProperty("p2sToolError", tool.isError());
             }
@@ -41,7 +43,7 @@ public final class SessionTranscript {
     }
 
     public static List<AgentMessage> decode(List<JsonObject> history) {
-        var decoded = OpenAiMessageCodec.fromWire(history).messages();
+        java.util.List<com.p2s.agent.core.AgentMessage> decoded = OpenAiMessageCodec.fromWire(history).messages();
         if (history == null || history.isEmpty()) {
             return decoded;
         }
@@ -60,9 +62,11 @@ public final class SessionTranscript {
                     continue;
                 }
                 long timestamp = entry.has("p2sTimestamp") ? entry.get("p2sTimestamp").getAsLong() : message.timestamp();
-                if (message instanceof AgentMessage.User user) {
+                if (message instanceof AgentMessage.User) {
+                    AgentMessage.User user = (AgentMessage.User) message;
                     message = new AgentMessage.User(user.content(), timestamp);
-                } else if (message instanceof AgentMessage.Assistant a) {
+                } else if (message instanceof AgentMessage.Assistant) {
+                    AgentMessage.Assistant a = (AgentMessage.Assistant) message;
                     if (entry.has("p2sRawAssistant")) {
                         message = GSON.fromJson(entry.get("p2sRawAssistant"), AgentMessage.Assistant.class);
                     } else if (entry.has("p2sStopReason")) {
@@ -73,7 +77,8 @@ public final class SessionTranscript {
                         record.addProperty("timestamp", timestamp);
                         message = GSON.fromJson(record, AgentMessage.Assistant.class);
                     }
-                } else if (message instanceof AgentMessage.ToolResult t && entry.has("p2sToolName")) {
+                } else if (message instanceof AgentMessage.ToolResult && entry.has("p2sToolName")) {
+                    AgentMessage.ToolResult t = (AgentMessage.ToolResult) message;
                     message = new AgentMessage.ToolResult(t.toolCallId(), entry.get("p2sToolName").getAsString(),
                             t.content(), entry.get("p2sToolError").getAsBoolean(), timestamp);
                 }

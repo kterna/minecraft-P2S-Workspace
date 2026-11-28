@@ -143,4 +143,12 @@ public abstract class P2SScreenBase extends Screen {
     protected final void p2sRebuildWidgets() {
         rebuildWidgets();
     }
+
+    protected final void p2sClearWidgets() {
+        clearWidgets();
+    }
+
+    protected final <T extends net.minecraft.client.gui.components.AbstractWidget> T p2sAddRenderableWidget(T widget) {
+        return addRenderableWidget(widget);
+    }
 }

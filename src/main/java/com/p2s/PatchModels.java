@@ -77,7 +77,52 @@ public final class PatchModels {
         }
     }
 
-    public record BlockOp(int x, int y, int z, BlockState state) {
+    public static final class BlockOp {
+        private final int x;
+        private final int y;
+        private final int z;
+        private final BlockState state;
+
+        public BlockOp(int x, int y, int z, BlockState state) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.state = state;
+        }
+
+        public int x() {
+            return x;
+        }
+
+        public int y() {
+            return y;
+        }
+
+        public int z() {
+            return z;
+        }
+
+        public BlockState state() {
+            return state;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof BlockOp)) return false;
+            BlockOp other = (BlockOp) o;
+            return this.x == other.x && this.y == other.y && this.z == other.z && java.util.Objects.equals(this.state, other.state);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(x, y, z, state);
+        }
+
+        @Override
+        public String toString() {
+            return "BlockOp[x=" + this.x + ", y=" + this.y + ", z=" + this.z + ", state=" + this.state + "]";
+        }
     }
 
     public static final class ValidationResult {
@@ -91,13 +136,13 @@ public final class PatchModels {
 
         public void addError(String message) {
             ok = false;
-            if (message != null && !message.isBlank()) {
+            if (message != null && !P2SBackport.isBlank(message)) {
                 errors.add(message);
             }
         }
 
         public void addWarning(String message) {
-            if (message != null && !message.isBlank()) {
+            if (message != null && !P2SBackport.isBlank(message)) {
                 warnings.add(message);
             }
         }

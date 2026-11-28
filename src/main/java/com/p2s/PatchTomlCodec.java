@@ -58,7 +58,8 @@ public final class PatchTomlCodec {
 
         private void openArrayTable(String table, int lineNumber) {
             switch (table) {
-                case "operation" -> {
+                case "operation":
+                    {
                     currentOperation = new PatchModels.PatchOperation();
                     if (patch.operations == null) {
                         patch.operations = new ArrayList<>();
@@ -68,7 +69,9 @@ public final class PatchTomlCodec {
                     currentEntry = null;
                     section = Section.OPERATION;
                 }
-                case "operation.actions_add" -> {
+                    break;
+                case "operation.actions_add":
+                    {
                     ensureOperation(lineNumber);
                     if (currentOperation.actionsAdd == null) {
                         currentOperation.actionsAdd = new ArrayList<>();
@@ -78,7 +81,9 @@ public final class PatchTomlCodec {
                     currentEntry = null;
                     section = Section.ACTIONS_ADD;
                 }
-                case "operation.old_actions" -> {
+                    break;
+                case "operation.old_actions":
+                    {
                     ensureOperation(lineNumber);
                     if (currentOperation.oldActions == null) {
                         currentOperation.oldActions = new ArrayList<>();
@@ -88,7 +93,9 @@ public final class PatchTomlCodec {
                     currentEntry = null;
                     section = Section.OLD_ACTIONS;
                 }
-                case "operation.new_actions" -> {
+                    break;
+                case "operation.new_actions":
+                    {
                     ensureOperation(lineNumber);
                     if (currentOperation.newActions == null) {
                         currentOperation.newActions = new ArrayList<>();
@@ -98,7 +105,9 @@ public final class PatchTomlCodec {
                     currentEntry = null;
                     section = Section.NEW_ACTIONS;
                 }
-                case "operation.entry" -> {
+                    break;
+                case "operation.entry":
+                    {
                     ensureOperation(lineNumber);
                     if (currentOperation.entries == null) {
                         currentOperation.entries = new ArrayList<>();
@@ -108,7 +117,9 @@ public final class PatchTomlCodec {
                     currentAction = null;
                     section = Section.ENTRY;
                 }
-                default -> throw error(lineNumber, "Unknown array table: " + table);
+                    break;
+                default:
+                    throw error(lineNumber, "Unknown array table: " + table);
             }
         }
 
@@ -120,31 +131,59 @@ public final class PatchTomlCodec {
 
         private void applyValue(String key, Object value, int lineNumber) {
             switch (section) {
-                case ROOT -> applyRoot(key, value, lineNumber);
-                case OPERATION -> applyOperation(key, value, lineNumber);
-                case ACTIONS_ADD, OLD_ACTIONS, NEW_ACTIONS -> applyAction(key, value, lineNumber);
-                case ENTRY -> applyEntry(key, value, lineNumber);
+                case ROOT:
+                    applyRoot(key, value, lineNumber);
+                    break;
+                case OPERATION:
+                    applyOperation(key, value, lineNumber);
+                    break;
+                case ACTIONS_ADD:
+                case OLD_ACTIONS:
+                case NEW_ACTIONS:
+                    applyAction(key, value, lineNumber);
+                    break;
+                case ENTRY:
+                    applyEntry(key, value, lineNumber);
+                    break;
             }
         }
 
         private void applyRoot(String key, Object value, int lineNumber) {
             switch (key) {
-                case "base_revision" -> patch.baseRevision = requireString(value, lineNumber, "base_revision");
-                case "intent" -> patch.intent = requireString(value, lineNumber, "intent");
-                case "message_to_user" -> patch.messageToUser = requireString(value, lineNumber, "message_to_user");
-                default -> throw error(lineNumber, "Unknown top-level key: " + key);
+                case "base_revision":
+                    patch.baseRevision = requireString(value, lineNumber, "base_revision");
+                    break;
+                case "intent":
+                    patch.intent = requireString(value, lineNumber, "intent");
+                    break;
+                case "message_to_user":
+                    patch.messageToUser = requireString(value, lineNumber, "message_to_user");
+                    break;
+                default:
+                    throw error(lineNumber, "Unknown top-level key: " + key);
             }
         }
 
         private void applyOperation(String key, Object value, int lineNumber) {
             ensureOperation(lineNumber);
             switch (key) {
-                case "op" -> currentOperation.op = requireString(value, lineNumber, "operation.op");
-                case "part" -> currentOperation.part = requireString(value, lineNumber, "operation.part");
-                case "priority" -> currentOperation.priority = requireInteger(value, lineNumber, "operation.priority");
-                case "offset" -> currentOperation.offset = requireIntArray(value, lineNumber, "operation.offset");
-                case "target_part" -> currentOperation.targetPart = requireString(value, lineNumber, "operation.target_part");
-                default -> throw error(lineNumber, "Unknown operation key: " + key);
+                case "op":
+                    currentOperation.op = requireString(value, lineNumber, "operation.op");
+                    break;
+                case "part":
+                    currentOperation.part = requireString(value, lineNumber, "operation.part");
+                    break;
+                case "priority":
+                    currentOperation.priority = requireInteger(value, lineNumber, "operation.priority");
+                    break;
+                case "offset":
+                    currentOperation.offset = requireIntArray(value, lineNumber, "operation.offset");
+                    break;
+                case "target_part":
+                    currentOperation.targetPart = requireString(value, lineNumber, "operation.target_part");
+                    break;
+                default:
+                    throw error(lineNumber, "Unknown operation key: " + key);
             }
         }
 
@@ -153,15 +192,32 @@ public final class PatchTomlCodec {
                 throw error(lineNumber, "Action key requires a current action table");
             }
             switch (key) {
-                case "type" -> currentAction.type = requireString(value, lineNumber, "action.type");
-                case "block" -> currentAction.block = requireString(value, lineNumber, "action.block");
-                case "from" -> currentAction.from = requireIntArray(value, lineNumber, "action.from");
-                case "to" -> currentAction.to = requireIntArray(value, lineNumber, "action.to");
-                case "at" -> currentAction.at = requireNestedIntArray(value, lineNumber, "action.at");
-                case "mode" -> currentAction.mode = requireString(value, lineNumber, "action.mode");
-                case "axis" -> currentAction.axis = requireString(value, lineNumber, "action.axis");
-                case "facing" -> currentAction.facing = requireString(value, lineNumber, "action.facing");
-                default -> throw error(lineNumber, "Unknown action key: " + key);
+                case "type":
+                    currentAction.type = requireString(value, lineNumber, "action.type");
+                    break;
+                case "block":
+                    currentAction.block = requireString(value, lineNumber, "action.block");
+                    break;
+                case "from":
+                    currentAction.from = requireIntArray(value, lineNumber, "action.from");
+                    break;
+                case "to":
+                    currentAction.to = requireIntArray(value, lineNumber, "action.to");
+                    break;
+                case "at":
+                    currentAction.at = requireNestedIntArray(value, lineNumber, "action.at");
+                    break;
+                case "mode":
+                    currentAction.mode = requireString(value, lineNumber, "action.mode");
+                    break;
+                case "axis":
+                    currentAction.axis = requireString(value, lineNumber, "action.axis");
+                    break;
+                case "facing":
+                    currentAction.facing = requireString(value, lineNumber, "action.facing");
+                    break;
+                default:
+                    throw error(lineNumber, "Unknown action key: " + key);
             }
         }
 
@@ -170,10 +226,17 @@ public final class PatchTomlCodec {
                 throw error(lineNumber, "Entry key requires a current entry table");
             }
             switch (key) {
-                case "key" -> currentEntry.key = requireString(value, lineNumber, "entry.key");
-                case "old_value" -> currentEntry.oldValue = requireString(value, lineNumber, "entry.old_value");
-                case "new_value" -> currentEntry.newValue = requireString(value, lineNumber, "entry.new_value");
-                default -> throw error(lineNumber, "Unknown entry key: " + key);
+                case "key":
+                    currentEntry.key = requireString(value, lineNumber, "entry.key");
+                    break;
+                case "old_value":
+                    currentEntry.oldValue = requireString(value, lineNumber, "entry.old_value");
+                    break;
+                case "new_value":
+                    currentEntry.newValue = requireString(value, lineNumber, "entry.new_value");
+                    break;
+                default:
+                    throw error(lineNumber, "Unknown entry key: " + key);
             }
         }
 
@@ -193,37 +256,39 @@ public final class PatchTomlCodec {
         }
 
         private String requireString(Object value, int lineNumber, String label) {
-            if (value instanceof String stringValue) {
-                return stringValue;
+            if (value instanceof String) {
+                return (String) value;
             }
             throw error(lineNumber, label + " must be a string");
         }
 
         private Integer requireInteger(Object value, int lineNumber, String label) {
-            if (value instanceof Integer integerValue) {
-                return integerValue;
+            if (value instanceof Integer) {
+                return (Integer) value;
             }
             throw error(lineNumber, label + " must be an integer");
         }
 
         private List<Integer> requireIntArray(Object value, int lineNumber, String label) {
-            if (!(value instanceof List<?> listValue)) {
+            if (!(value instanceof List<?>)) {
                 throw error(lineNumber, label + " must be an integer array");
             }
+            List<?> listValue = (List<?>) value;
             List<Integer> result = new ArrayList<>();
             for (Object entry : listValue) {
-                if (!(entry instanceof Integer integerValue)) {
+                if (!(entry instanceof Integer)) {
                     throw error(lineNumber, label + " must contain only integers");
                 }
-                result.add(integerValue);
+                result.add((Integer) entry);
             }
             return result;
         }
 
         private List<List<Integer>> requireNestedIntArray(Object value, int lineNumber, String label) {
-            if (!(value instanceof List<?> listValue)) {
+            if (!(value instanceof List<?>)) {
                 throw error(lineNumber, label + " must be an array of integer arrays");
             }
+            List<?> listValue = (List<?>) value;
             List<List<Integer>> result = new ArrayList<>();
             for (Object entry : listValue) {
                 result.add(requireIntArray(entry, lineNumber, label));
@@ -342,12 +407,23 @@ public final class PatchTomlCodec {
                     }
                     char escaped = text.charAt(index++);
                     switch (escaped) {
-                        case '"' -> sb.append('"');
-                        case '\\' -> sb.append('\\');
-                        case 'n' -> sb.append('\n');
-                        case 'r' -> sb.append('\r');
-                        case 't' -> sb.append('\t');
-                        default -> throw error("Unsupported escape sequence '\\" + escaped + "'");
+                        case '"':
+                            sb.append('"');
+                            break;
+                        case '\\':
+                            sb.append('\\');
+                            break;
+                        case 'n':
+                            sb.append('\n');
+                            break;
+                        case 'r':
+                            sb.append('\r');
+                            break;
+                        case 't':
+                            sb.append('\t');
+                            break;
+                        default:
+                            throw error("Unsupported escape sequence '\\" + escaped + "'");
                     }
                     continue;
                 }

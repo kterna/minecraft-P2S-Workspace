@@ -80,18 +80,18 @@ public final class AgentLoop {
                     messages.add(message);
                     newMessages.add(message);
                 }
-                pending = List.of();
+                pending = com.p2s.P2SBackport.listOf();
 
                 Assistant assistant = streamAssistant(context, messages, config, emit, signal);
                 messages.add(assistant);
                 newMessages.add(assistant);
                 if (assistant.failed()) {
-                    emit.accept(new AgentEvent.TurnEnd(assistant, List.of()));
+                    emit.accept(new AgentEvent.TurnEnd(assistant, com.p2s.P2SBackport.listOf()));
                     return end(newMessages, assistant.stopReason() == AgentMessage.StopReason.ABORTED
                             ? EndReason.ABORTED : EndReason.ERROR, emit);
                 }
 
-                List<ToolResult> results = List.of();
+                List<ToolResult> results = com.p2s.P2SBackport.listOf();
                 boolean paused = false;
                 hasMoreToolCalls = false;
                 if (assistant.hasToolCalls()) {
@@ -111,7 +111,7 @@ public final class AgentLoop {
                     return end(newMessages, EndReason.PAUSED, emit);
                 }
                 AgentLoopConfig.TurnContext turn = new AgentLoopConfig.TurnContext(assistant, results,
-                        List.copyOf(messages), List.copyOf(newMessages), turnIndex++);
+                        com.p2s.P2SBackport.listCopyOf(messages), com.p2s.P2SBackport.listCopyOf(newMessages), turnIndex++);
                 if (config.prepareNextTurn() != null) {
                     List<AgentMessage> replacement = config.prepareNextTurn().apply(turn);
                     if (replacement != null) {
@@ -135,15 +135,15 @@ public final class AgentLoop {
 
     private static Outcome end(List<AgentMessage> newMessages, EndReason reason, Consumer<AgentEvent> emit) {
         emit.accept(new AgentEvent.AgentEnd(newMessages, reason));
-        return new Outcome(List.copyOf(newMessages), reason);
+        return new Outcome(com.p2s.P2SBackport.listCopyOf(newMessages), reason);
     }
 
     private static List<AgentMessage> poll(java.util.function.Supplier<List<AgentMessage>> source) {
         if (source == null) {
-            return List.of();
+            return com.p2s.P2SBackport.listOf();
         }
         List<AgentMessage> drained = source.get();
-        return drained == null ? List.of() : List.copyOf(drained);
+        return drained == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(drained);
     }
 
     private static Assistant streamAssistant(StreamFunction.Context context, List<AgentMessage> messages,
@@ -157,13 +157,13 @@ public final class AgentLoop {
         }
         List<AgentMessage> view = messages;
         if (config.transformContext() != null) {
-            List<AgentMessage> transformed = config.transformContext().apply(List.copyOf(messages));
+            List<AgentMessage> transformed = config.transformContext().apply(com.p2s.P2SBackport.listCopyOf(messages));
             if (transformed != null) {
                 view = transformed;
             }
         }
         StreamFunction.Context request = new StreamFunction.Context(context.systemPrompt(), view, context.tools());
-        emit.accept(new AgentEvent.MessageStart(new Assistant("", "", List.of(), AgentMessage.StopReason.STOP, "",
+        emit.accept(new AgentEvent.MessageStart(new Assistant("", "", com.p2s.P2SBackport.listOf(), AgentMessage.StopReason.STOP, "",
                 System.currentTimeMillis())));
         Assistant result;
         try {
@@ -177,7 +177,7 @@ public final class AgentLoop {
             result = Assistant.failure(AgentMessage.StopReason.ERROR, "Provider returned no message");
         }
         if (signal.isAborted() && result.failed() && result.stopReason() != AgentMessage.StopReason.ABORTED) {
-            result = new Assistant(result.text(), result.thinking(), List.of(), AgentMessage.StopReason.ABORTED,
+            result = new Assistant(result.text(), result.thinking(), com.p2s.P2SBackport.listOf(), AgentMessage.StopReason.ABORTED,
                     "Operation aborted", result.timestamp());
         }
         emit.accept(new AgentEvent.MessageEnd(result));
@@ -230,7 +230,7 @@ public final class AgentLoop {
         }
         boolean terminate = !finalized.isEmpty() && finalized.stream()
                 .allMatch(result -> result.result().control() == AgentToolResult.Control.TERMINATE);
-        return new Batch(List.copyOf(results), paused, terminate);
+        return new Batch(com.p2s.P2SBackport.listCopyOf(results), paused, terminate);
     }
 
     private static List<Finalized> executeGroup(Assistant assistant, List<ToolCall> group, List<AgentMessage> messages,
@@ -246,8 +246,8 @@ public final class AgentLoop {
         List<CompletableFuture<AgentToolResult>> running = new ArrayList<>();
         for (int i = 0; i < group.size(); i++) {
             Object item = prepared.get(i);
-            if (item instanceof AgentToolResult immediate) {
-                running.add(CompletableFuture.completedFuture(immediate));
+            if (item instanceof AgentToolResult) {
+                running.add(CompletableFuture.completedFuture((AgentToolResult) item));
                 continue;
             }
             Prepared ready = (Prepared) item;
@@ -275,7 +275,7 @@ public final class AgentLoop {
             }
             if (item instanceof Prepared && config.afterToolCall() != null) {
                 AgentToolResult replaced = config.afterToolCall().apply(
-                        new AgentLoopConfig.AfterToolCall(assistant, call, result, List.copyOf(messages)));
+                        new AgentLoopConfig.AfterToolCall(assistant, call, result, com.p2s.P2SBackport.listCopyOf(messages)));
                 if (replaced != null) {
                     result = replaced;
                 }
@@ -294,7 +294,7 @@ public final class AgentLoop {
             return AgentToolResult.error(call.name(), "unknown_tool", "Tool " + call.name() + " not found");
         }
         if (!call.hasValidArguments()) {
-            String detail = call.argumentError().isBlank() ? "arguments are not a JSON object" : call.argumentError();
+            String detail = com.p2s.P2SBackport.isBlank(call.argumentError()) ? "arguments are not a JSON object" : call.argumentError();
             return AgentToolResult.error(call.name(), "invalid_arguments",
                     "Invalid tool arguments (" + detail + "); the call was not executed. Resend the complete call.");
         }
@@ -303,9 +303,9 @@ public final class AgentLoop {
         }
         if (config.beforeToolCall() != null) {
             AgentLoopConfig.BeforeToolCallResult decision = config.beforeToolCall().apply(
-                    new AgentLoopConfig.BeforeToolCall(assistant, call, List.copyOf(messages)));
+                    new AgentLoopConfig.BeforeToolCall(assistant, call, com.p2s.P2SBackport.listCopyOf(messages)));
             if (decision != null && decision.block()) {
-                String reason = decision.reason() == null || decision.reason().isBlank()
+                String reason = decision.reason() == null || com.p2s.P2SBackport.isBlank(decision.reason())
                         ? "Tool execution was blocked" : decision.reason();
                 return AgentToolResult.error(call.name(), "blocked", reason);
             }
@@ -394,25 +394,164 @@ public final class AgentLoop {
             cause = cause.getCause();
         }
         String message = cause.getMessage();
-        if (message == null || message.isBlank()) {
+        if (message == null || com.p2s.P2SBackport.isBlank(message)) {
             message = ex.getMessage();
         }
-        return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
+        return message == null || com.p2s.P2SBackport.isBlank(message) ? cause.getClass().getSimpleName() : message;
     }
 
     /** Messages produced by this run and why it ended. */
-    public record Outcome(List<AgentMessage> newMessages, EndReason reason) {
+    public static final class Outcome {
+        private final List<AgentMessage> newMessages;
+        private final EndReason reason;
+
+        public Outcome(List<AgentMessage> newMessages, EndReason reason) {
+            this.newMessages = newMessages;
+            this.reason = reason;
+        }
+
+        public List<AgentMessage> newMessages() {
+            return newMessages;
+        }
+
+        public EndReason reason() {
+            return reason;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Outcome)) return false;
+            Outcome other = (Outcome) o;
+            return java.util.Objects.equals(this.newMessages, other.newMessages) && java.util.Objects.equals(this.reason, other.reason);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(newMessages, reason);
+        }
+
+        @Override
+        public String toString() {
+            return "Outcome[newMessages=" + this.newMessages + ", reason=" + this.reason + "]";
+        }
     }
 
-    private record Batch(List<ToolResult> results, boolean paused, boolean terminate) {
+    private static final class Batch {
+        private final List<ToolResult> results;
+        private final boolean paused;
+        private final boolean terminate;
+
+        private Batch(List<ToolResult> results, boolean paused, boolean terminate) {
+            this.results = results;
+            this.paused = paused;
+            this.terminate = terminate;
+        }
+
+        public List<ToolResult> results() {
+            return results;
+        }
+
+        public boolean paused() {
+            return paused;
+        }
+
+        public boolean terminate() {
+            return terminate;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Batch)) return false;
+            Batch other = (Batch) o;
+            return java.util.Objects.equals(this.results, other.results) && this.paused == other.paused && this.terminate == other.terminate;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(results, paused, terminate);
+        }
+
+        @Override
+        public String toString() {
+            return "Batch[results=" + this.results + ", paused=" + this.paused + ", terminate=" + this.terminate + "]";
+        }
     }
 
-    private record Prepared(ToolCall call, AgentTool tool) {
+    private static final class Prepared {
+        private final ToolCall call;
+        private final AgentTool tool;
+
+        private Prepared(ToolCall call, AgentTool tool) {
+            this.call = call;
+            this.tool = tool;
+        }
+
+        public ToolCall call() {
+            return call;
+        }
+
+        public AgentTool tool() {
+            return tool;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Prepared)) return false;
+            Prepared other = (Prepared) o;
+            return java.util.Objects.equals(this.call, other.call) && java.util.Objects.equals(this.tool, other.tool);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(call, tool);
+        }
+
+        @Override
+        public String toString() {
+            return "Prepared[call=" + this.call + ", tool=" + this.tool + "]";
+        }
     }
 
-    private record Finalized(ToolCall call, AgentToolResult result) {
+    private static final class Finalized {
+        private final ToolCall call;
+        private final AgentToolResult result;
+
+        private Finalized(ToolCall call, AgentToolResult result) {
+            this.call = call;
+            this.result = result;
+        }
+
         ToolResult toMessage() {
             return new ToolResult(call.id(), call.name(), result.content(), result.isError(), System.currentTimeMillis());
+        }
+
+        public ToolCall call() {
+            return call;
+        }
+
+        public AgentToolResult result() {
+            return result;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Finalized)) return false;
+            Finalized other = (Finalized) o;
+            return java.util.Objects.equals(this.call, other.call) && java.util.Objects.equals(this.result, other.result);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(call, result);
+        }
+
+        @Override
+        public String toString() {
+            return "Finalized[call=" + this.call + ", result=" + this.result + "]";
         }
     }
 }

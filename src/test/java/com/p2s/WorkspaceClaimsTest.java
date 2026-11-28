@@ -15,14 +15,14 @@ class WorkspaceClaimsTest {
     void overlappingClaimsAreAtomicAndRespectProjectAndOwner() throws Exception {
         WorkspaceClaims claims = new WorkspaceClaims();
         List<String> files = WorkspaceClaims.parse(P2SJson.parse("[\"/workspace/a\",\"workspace/./a\"]"));
-        assertEquals(List.of("workspace/a"), files);
+        assertEquals(P2SBackport.listOf("workspace/a"), files);
         assertThrows(VfsException.class, () -> WorkspaceClaims.parse(P2SJson.parse("[\"skills/a\"]")));
         claims.reserve("p", "worker", files);
-        assertThrows(VfsException.class, () -> claims.reserve("p", "other", List.of("workspace/b", "workspace/a")));
-        claims.reserve("p", "third", List.of("workspace/b"));
+        assertThrows(VfsException.class, () -> claims.reserve("p", "other", P2SBackport.listOf("workspace/b", "workspace/a")));
+        claims.reserve("p", "third", P2SBackport.listOf("workspace/b"));
         JsonObject path = new JsonObject();
         path.addProperty("path", "a");
-        for (String tool : List.of("create_workspace_file", "save_workspace_file", "stage_workspace_file", "delete_workspace_file", "propose_patch")) {
+        for (String tool : P2SBackport.listOf("create_workspace_file", "save_workspace_file", "stage_workspace_file", "delete_workspace_file", "propose_patch")) {
             assertThrows(VfsException.class, () -> claims.checkMutation("p", "", tool, path, ""));
             claims.checkMutation("p", "worker", tool, path, "");
             claims.checkMutation("different-project", "", tool, path, "");
@@ -38,10 +38,10 @@ class WorkspaceClaimsTest {
 
     @Test
     void newWorkspaceBoundsUseWorldOriginAndCheckAllThreeAxesWithoutOverflow() {
-        var project = new ProjectPersistence.ProjectRecord();
+        ProjectPersistence.ProjectRecord project = new ProjectPersistence.ProjectRecord();
         project.boundsOrigin = vec(-10, 5, 60);
         project.boundsSize = vec(10, 2, 40);
-        var file = new ProjectPersistence.WorkspaceFileRecord();
+        ProjectPersistence.WorkspaceFileRecord file = new ProjectPersistence.WorkspaceFileRecord();
         WorkspaceTomlCodec.validateNewFileBounds(file, project);
         file.size = vec(1, 1, 1);
         WorkspaceTomlCodec.validateNewFileBounds(file, project);
@@ -62,11 +62,11 @@ class WorkspaceClaimsTest {
         Object monitor = new Object();
         assertTrue(SubagentManager.awaitCompletion(monitor, () -> false, 100, AbortSignal.none()));
         assertFalse(SubagentManager.awaitCompletion(monitor, () -> true, 1, AbortSignal.none()));
-        var signal = AbortSignal.create();
-        var entered = new java.util.concurrent.CountDownLatch(1);
-        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        com.p2s.agent.core.AbortSignal signal = AbortSignal.create();
+        java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
-            var waiter = executor.submit(() -> assertThrows(AbortSignal.AbortedException.class,
+            java.util.concurrent.Future<com.p2s.agent.core.AbortSignal.AbortedException> waiter = executor.submit(() -> assertThrows(AbortSignal.AbortedException.class,
                     () -> SubagentManager.awaitCompletion(monitor, () -> {
                         entered.countDown();
                         return true;
@@ -80,7 +80,7 @@ class WorkspaceClaimsTest {
     }
 
     private static ProjectPersistence.Vec3Data vec(int x, int y, int z) {
-        var v = new ProjectPersistence.Vec3Data();
+        ProjectPersistence.Vec3Data v = new ProjectPersistence.Vec3Data();
         v.x = x;
         v.y = y;
         v.z = z;

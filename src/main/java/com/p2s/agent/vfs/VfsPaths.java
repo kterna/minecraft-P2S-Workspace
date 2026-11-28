@@ -9,7 +9,7 @@ public final class VfsPaths {
     public static final String WORKSPACE = "workspace";
     public static final String SKILLS = "skills";
     public static final String AGENTS = "agents";
-    public static final Set<String> ROOTS = Set.of(WORKSPACE, SKILLS, AGENTS);
+    public static final Set<String> ROOTS = com.p2s.P2SBackport.setOf(WORKSPACE, SKILLS, AGENTS);
 
     private VfsPaths() {
     }

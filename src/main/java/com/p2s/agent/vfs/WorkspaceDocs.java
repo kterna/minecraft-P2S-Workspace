@@ -65,7 +65,7 @@ public final class WorkspaceDocs {
     /** Replaces or appends the actions of one part, creating the part when missing. */
     public static String setPart(String toml, String partName, JsonArray actions, boolean append, Integer priority)
             throws VfsException {
-        if (partName == null || partName.isBlank()) {
+        if (partName == null || com.p2s.P2SBackport.isBlank(partName)) {
             throw new VfsException("part is required");
         }
         JsonObject document = parse(toml);
@@ -122,7 +122,7 @@ public final class WorkspaceDocs {
                     continue;
                 }
                 JsonObject object = action.getAsJsonObject();
-                for (String key : List.of("mode", "axis", "facing")) {
+                for (String key : com.p2s.P2SBackport.listOf("mode", "axis", "facing")) {
                     if (object.has(key) && object.get(key).isJsonPrimitive() && object.get(key).getAsString().isEmpty()) {
                         object.remove(key);
                     }

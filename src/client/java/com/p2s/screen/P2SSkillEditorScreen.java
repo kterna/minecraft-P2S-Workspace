@@ -39,14 +39,24 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
     private String statusColor = "muted";
 
     public P2SSkillEditorScreen(Screen parent, Mode mode, String skillId) {
-        super(switch (mode == null ? Mode.CREATE : mode) {
-            case CREATE -> P2SI18n.tr("screen.p2s.skill_editor.title.create");
-            case RENAME -> P2SI18n.tr("screen.p2s.skill_editor.title.rename");
-            case EDIT -> P2SI18n.tr("screen.p2s.skill_editor.title.edit");
-        });
+        super(titleForMode(mode));
         this.parent = parent;
         this.mode = mode == null ? Mode.CREATE : mode;
         this.skillId = skillId == null ? "" : skillId;
+    }
+
+    private static Component titleForMode(Mode mode) {
+        Mode resolved = mode == null ? Mode.CREATE : mode;
+        switch (resolved) {
+            case CREATE:
+                return P2SI18n.tr("screen.p2s.skill_editor.title.create");
+            case RENAME:
+                return P2SI18n.tr("screen.p2s.skill_editor.title.rename");
+            case EDIT:
+                return P2SI18n.tr("screen.p2s.skill_editor.title.edit");
+            default:
+                throw new AssertionError();
+        }
     }
 
     @Override
@@ -60,11 +70,11 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
 
         nameInput = new P2SThemedEditBox(this.font, left + 10, top + 26, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.name"));
         nameInput.setMaxLength(128);
-        addRenderableWidget(nameInput);
+        p2sAddRenderableWidget(nameInput);
 
         descInput = new P2SThemedEditBox(this.font, left + 10, top + 56, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.description"));
         descInput.setMaxLength(256);
-        addRenderableWidget(descInput);
+        p2sAddRenderableWidget(descInput);
 
         nameInput.setValue(extractName());
         descInput.setValue(extractDescription());
@@ -84,9 +94,9 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
             buttonY = top + 104;
         }
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSkill())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSkill())
                 .bounds(left + 10, buttonY, 80, 20).build());
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.cancel"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.cancel"), btn -> onClose())
                 .bounds(left + 98, buttonY, 90, 20).build());
     }
 
@@ -110,7 +120,7 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
     private String cachedDescription = "";
 
     private String extractName() {
-        if (cachedName == null || cachedName.isBlank()) {
+        if (cachedName == null || com.p2s.P2SBackport.isBlank(cachedName)) {
             if (mode == Mode.CREATE) {
                 return "";
             }
@@ -129,7 +139,7 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
         }
         String[] lines = bodyEditor.getText().replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         int end = lines.length;
-        while (end > 0 && (lines[end - 1] == null || lines[end - 1].isBlank())) {
+        while (end > 0 && (lines[end - 1] == null || com.p2s.P2SBackport.isBlank(lines[end - 1]))) {
             end -= 1;
         }
         if (end <= 0) {
@@ -141,7 +151,7 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
     private void saveSkill() {
         String name = nameInput == null ? "" : nameInput.getValue();
         String desc = descInput == null ? "" : descInput.getValue();
-        if (name == null || name.isBlank()) {
+        if (name == null || com.p2s.P2SBackport.isBlank(name)) {
             statusText = P2SI18n.tr("screen.p2s.skill_editor.status.name_required");
             statusColor = "danger";
             return;
@@ -168,7 +178,8 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
                 statusColor = "danger";
                 return;
             }
-            if (parent instanceof P2SConfigScreen cfg) {
+            if (parent instanceof P2SConfigScreen) {
+                P2SConfigScreen cfg = (P2SConfigScreen) parent;
                 cfg.onSkillSaved(saved.meta().id());
             }
             if (this.minecraft != null) {
@@ -273,7 +284,7 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
         } else {
             ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.rename_only"), left + 10, top + 84, color("muted"), false);
         }
-        if (statusText != null && !statusText.getString().isBlank()) {
+        if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left + 10, top + this.height / 2, color(statusColor), false);
         }
     }

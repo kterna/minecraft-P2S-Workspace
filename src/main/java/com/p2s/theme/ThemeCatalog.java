@@ -21,24 +21,58 @@ final class ThemeCatalog {
     private final ThemePack.Definition defaultTheme;
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
     // A transient malformed edit must not destroy a player's last successfully loaded override.
-    private Map<Path, ThemePack> lastGood = Map.of();
+    private Map<Path, ThemePack> lastGood = com.p2s.P2SBackport.mapOf();
     private volatile State state;
 
-    private record State(Map<String, P2STheme> themes, P2STheme current) {}
+    private static final class State {
+        private final Map<String, P2STheme> themes;
+        private final P2STheme current;
+
+        private State(Map<String, P2STheme> themes, P2STheme current) {
+            this.themes = themes;
+            this.current = current;
+        }
+
+        public Map<String, P2STheme> themes() {
+            return themes;
+        }
+
+        public P2STheme current() {
+            return current;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof State)) return false;
+            State other = (State) o;
+            return java.util.Objects.equals(this.themes, other.themes) && java.util.Objects.equals(this.current, other.current);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(themes, current);
+        }
+
+        @Override
+        public String toString() {
+            return "State[themes=" + this.themes + ", current=" + this.current + "]";
+        }
+    }
 
     private ThemeCatalog(ThemePack builtin) {
         this.builtin = builtin;
-        this.defaultTheme = builtin.themes().stream().filter(t -> t.id().equals(builtin.defaultId())).findFirst().orElseThrow();
-        Map<String, P2STheme> themes = palettes(List.of());
+        this.defaultTheme = com.p2s.P2SBackport.orElseThrow(builtin.themes().stream().filter(t -> t.id().equals(builtin.defaultId())).findFirst());
+        Map<String, P2STheme> themes = palettes(com.p2s.P2SBackport.listOf());
         this.state = new State(themes, themes.get(builtin.defaultId()));
     }
 
     static ThemeCatalog fromResources() {
-        var stream = ThemeCatalog.class.getResourceAsStream(BUILTIN_RESOURCE);
+        java.io.InputStream stream = ThemeCatalog.class.getResourceAsStream(BUILTIN_RESOURCE);
         if (stream == null) {
             throw new IllegalStateException("Missing built-in themes: " + BUILTIN_RESOURCE);
         }
-        try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+        try (java.io.InputStreamReader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             return new ThemeCatalog(ThemePack.read(reader, true));
         } catch (IOException | IllegalArgumentException e) {
             throw new IllegalStateException("Invalid built-in themes: " + BUILTIN_RESOURCE, e);
@@ -50,7 +84,7 @@ final class ThemeCatalog {
     }
 
     List<P2STheme> available() {
-        return List.copyOf(state.themes().values());
+        return com.p2s.P2SBackport.listCopyOf(state.themes().values());
     }
 
     void addListener(Runnable listener) {
@@ -74,9 +108,9 @@ final class ThemeCatalog {
         List<Path> files;
         try {
             Files.createDirectories(directory);
-            try (var list = Files.list(directory)) {
-                files = list.filter(path -> path.getFileName().toString().endsWith(".json"))
-                        .map(path -> path.toAbsolutePath().normalize()).sorted().toList();
+            try (java.util.stream.Stream<java.nio.file.Path> list = Files.list(directory)) {
+                files = com.p2s.P2SBackport.toList(list.filter(path -> path.getFileName().toString().endsWith(".json"))
+                        .map(path -> path.toAbsolutePath().normalize()).sorted());
             }
         } catch (IOException | UncheckedIOException | SecurityException e) {
             report.accept(directory.getFileName() + " [$] " + e.getMessage());
@@ -85,10 +119,10 @@ final class ThemeCatalog {
             return;
         }
 
-        var loaded = new LinkedHashMap<Path, ThemePack>();
+        java.util.LinkedHashMap<java.nio.file.Path, ThemePack> loaded = new LinkedHashMap<Path, ThemePack>();
         for (Path path : files) {
             ThemePack pack;
-            try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            try (java.io.BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 pack = ThemePack.read(reader, false);
             } catch (IOException | IllegalArgumentException | SecurityException e) {
                 String detail = e.getMessage();
@@ -100,12 +134,12 @@ final class ThemeCatalog {
                 loaded.put(path, pack);
             }
         }
-        lastGood = Map.copyOf(loaded);
+        lastGood = com.p2s.P2SBackport.mapCopyOf(loaded);
         publishRequested(palettes(loaded.values()), requestedId, report);
     }
 
     private void publishRequested(Map<String, P2STheme> themes, String requestedId, Consumer<String> report) {
-        String id = requestedId == null || requestedId.isBlank() ? builtin.defaultId() : requestedId;
+        String id = requestedId == null || com.p2s.P2SBackport.isBlank(requestedId) ? builtin.defaultId() : requestedId;
         P2STheme next = themes.get(id);
         if (next == null) {
             report.accept("p2s_client.json [theme] unknown theme id: " + id);
@@ -115,17 +149,17 @@ final class ThemeCatalog {
     }
 
     private Map<String, P2STheme> palettes(Iterable<ThemePack> userPacks) {
-        var definitions = new LinkedHashMap<String, ThemePack.Definition>();
+        java.util.LinkedHashMap<String, ThemePack.Definition> definitions = new LinkedHashMap<String, ThemePack.Definition>();
         builtin.themes().forEach(theme -> definitions.put(theme.id(), theme));
         for (ThemePack pack : userPacks) {
             pack.themes().forEach(theme -> definitions.put(theme.id(), theme));
         }
         // Only the built-in pack chooses the global default; its palette can itself be overridden.
-        var defaults = new HashMap<>(defaultTheme.colors());
+        java.util.HashMap<String, Integer> defaults = new HashMap<>(defaultTheme.colors());
         defaults.putAll(definitions.get(builtin.defaultId()).colors());
-        var themes = new LinkedHashMap<String, P2STheme>();
+        java.util.LinkedHashMap<String, P2STheme> themes = new LinkedHashMap<String, P2STheme>();
         for (ThemePack.Definition theme : definitions.values()) {
-            var colors = new HashMap<>(defaults);
+            java.util.HashMap<String, Integer> colors = new HashMap<>(defaults);
             colors.putAll(theme.colors());
             themes.put(theme.id(), new P2STheme(theme.id(), theme.name(), colors));
         }
@@ -140,7 +174,7 @@ final class ThemeCatalog {
                 try {
                     listener.run();
                 } catch (RuntimeException e) {
-                    System.getLogger(ThemeCatalog.class.getName()).log(System.Logger.Level.WARNING, "Theme change listener failed", e);
+                    java.util.logging.Logger.getLogger(ThemeCatalog.class.getName()).log(java.util.logging.Level.WARNING, "Theme change listener failed", e);
                 }
             }
         }

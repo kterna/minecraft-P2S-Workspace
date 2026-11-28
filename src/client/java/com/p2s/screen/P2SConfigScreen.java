@@ -67,7 +67,7 @@ public class P2SConfigScreen extends P2SScreenBase {
 
     // Skills tab
     private final List<Button> skillRowButtons = new ArrayList<>();
-    private List<SkillStore.SkillMeta> skills = List.of();
+    private List<SkillStore.SkillMeta> skills = com.p2s.P2SBackport.listOf();
     private int scroll = 0;
     private String selectedId = "";
     private String preferredSelection = "";
@@ -108,12 +108,12 @@ public class P2SConfigScreen extends P2SScreenBase {
                     .build();
             tabBtn.active = !active;
             P2SFlatButton.setSelected(tabBtn, active);
-            addRenderableWidget(tabBtn);
+            p2sAddRenderableWidget(tabBtn);
             tabX += tabWidth + tabGap;
         }
 
         int themeWidth = Math.min(168, left + panelWidth - tabX);
-        themeButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.empty(), btn -> cycleTheme())
+        themeButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.empty(), btn -> cycleTheme())
                 .bounds(left + panelWidth - themeWidth, tabY, themeWidth, 20).build());
         displayedTheme = null;
         updateThemeLabel();
@@ -121,9 +121,15 @@ public class P2SConfigScreen extends P2SScreenBase {
         int contentTop = tabY + 36;
 
         switch (currentTab) {
-            case GENERAL -> initGeneralTab(left, contentTop, panelWidth);
-            case LLM -> initLlmTab(left, contentTop, panelWidth);
-            case SKILLS -> initSkillsTab(left, contentTop, panelWidth);
+            case GENERAL:
+                initGeneralTab(left, contentTop, panelWidth);
+                break;
+            case LLM:
+                initLlmTab(left, contentTop, panelWidth);
+                break;
+            case SKILLS:
+                initSkillsTab(left, contentTop, panelWidth);
+                break;
         }
     }
 
@@ -151,11 +157,16 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private Component tabLabel(Tab tab) {
-        return switch (tab) {
-            case GENERAL -> P2SI18n.tr("screen.p2s.config.tab.general");
-            case LLM -> P2SI18n.tr("screen.p2s.config.tab.llm");
-            case SKILLS -> P2SI18n.tr("screen.p2s.config.tab.skills");
-        };
+        switch (tab) {
+            case GENERAL:
+                return P2SI18n.tr("screen.p2s.config.tab.general");
+            case LLM:
+                return P2SI18n.tr("screen.p2s.config.tab.llm");
+            case SKILLS:
+                return P2SI18n.tr("screen.p2s.config.tab.skills");
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     private void switchTab(Tab tab) {
@@ -174,15 +185,15 @@ public class P2SConfigScreen extends P2SScreenBase {
         selectionItemInput.setMaxLength(128);
         selectionItemInput.setValue(P2SClientConfig.getSelectionItemId());
         com.p2s.compat.P2SWidgetCompat.setFocused(selectionItemInput, true);
-        addRenderableWidget(selectionItemInput);
+        p2sAddRenderableWidget(selectionItemInput);
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSelectionItem())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSelectionItem())
                 .bounds(left + 10, top + 50, 80, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.reset_default"), btn -> resetSelectionItem())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.reset_default"), btn -> resetSelectionItem())
                 .bounds(left + 98, top + 50, 130, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(left + 10, top + 110, 80, 20).build());
     }
 
@@ -218,55 +229,55 @@ public class P2SConfigScreen extends P2SScreenBase {
         apiUrlInput.setMaxLength(512);
         apiUrlInput.setValue(P2SClientConfig.getApiUrl());
         com.p2s.compat.P2SWidgetCompat.setFocused(apiUrlInput, true);
-        addRenderableWidget(apiUrlInput);
+        p2sAddRenderableWidget(apiUrlInput);
         y += 50;
 
         apiKeyInput = new P2SThemedEditBox(this.font, left + 10, y + 14, inputWidth, 20, P2SI18n.tr("screen.p2s.config.llm.api_key"));
         apiKeyInput.setMaxLength(1024);
         apiKeyInput.setValue(P2SClientConfig.getApiKey());
-        addRenderableWidget(apiKeyInput);
+        p2sAddRenderableWidget(apiKeyInput);
         y += 50;
 
         int column = (inputWidth - 12) / 4;
         modelInput = new P2SThemedEditBox(this.font, left + 10, y + 14, column, 20, P2SI18n.tr("screen.p2s.config.llm.model"));
         modelInput.setMaxLength(256);
         modelInput.setValue(P2SClientConfig.getModel());
-        addRenderableWidget(modelInput);
+        p2sAddRenderableWidget(modelInput);
         protocol = P2SClientConfig.protocol();
         thinking = P2SClientConfig.thinking();
-        protocolButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.lit(protocol.label()), btn -> {
+        protocolButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.lit(protocol.label()), btn -> {
             protocol = protocol.next();
             btn.setMessage(P2SI18n.lit(protocol.label()));
         }).bounds(left + 14 + column, y + 14, column, 20).build());
-        thinkingButton = addRenderableWidget(P2SFlatButton.themed(thinkingLabel(), btn -> {
+        thinkingButton = p2sAddRenderableWidget(P2SFlatButton.themed(thinkingLabel(), btn -> {
             thinking = ThinkingLevel.cycle(thinking);
             btn.setMessage(thinkingLabel());
         }).bounds(left + 18 + 2 * column, y + 14, column, 20).build());
         temperatureInput = new P2SThemedEditBox(this.font, left + 22 + 3 * column, y + 14, column, 20,
                 P2SI18n.tr("screen.p2s.config.llm.temperature"));
         temperatureInput.setValue(P2SClientConfig.temperature() == null ? "" : P2SClientConfig.temperature().toString());
-        addRenderableWidget(temperatureInput);
+        p2sAddRenderableWidget(temperatureInput);
         y += 50;
 
         timeoutInput = new P2SThemedEditBox(this.font, left + 10, y + 14, 120, 20, P2SI18n.tr("screen.p2s.config.llm.timeout"));
         timeoutInput.setMaxLength(8);
         timeoutInput.setValue(Integer.toString(P2SClientConfig.getHttpTimeoutSeconds()));
-        addRenderableWidget(timeoutInput);
+        p2sAddRenderableWidget(timeoutInput);
 
         useToolCall = P2SClientConfig.isUseToolCall();
-        toolCallButton = addRenderableWidget(P2SFlatButton.themed(toolCallLabel(), btn -> {
+        toolCallButton = p2sAddRenderableWidget(P2SFlatButton.themed(toolCallLabel(), btn -> {
             useToolCall = !useToolCall;
             btn.setMessage(toolCallLabel());
         }).bounds(left + 140, y + 14, 160, 20).build());
 
         useStreaming = P2SClientConfig.getUseStreaming();
-        streamingButton = addRenderableWidget(P2SFlatButton.themed(streamingLabel(), btn -> {
+        streamingButton = p2sAddRenderableWidget(P2SFlatButton.themed(streamingLabel(), btn -> {
             useStreaming = !useStreaming;
             btn.setMessage(streamingLabel());
         }).bounds(left + 310, y + 14, 160, 20).build());
 
         autoApplyPatch = P2SClientConfig.getAutoApplyPatch();
-        autoApplyButton = addRenderableWidget(P2SFlatButton.themed(autoApplyLabel(), btn -> {
+        autoApplyButton = p2sAddRenderableWidget(P2SFlatButton.themed(autoApplyLabel(), btn -> {
             autoApplyPatch = !autoApplyPatch;
             btn.setMessage(autoApplyLabel());
         }).bounds(left + 480, y + 14, 180, 20).build());
@@ -275,20 +286,20 @@ public class P2SConfigScreen extends P2SScreenBase {
         sessionTimeoutInput = new P2SThemedEditBox(this.font, left + 10, y + 14, 120, 20, P2SI18n.tr("screen.p2s.config.llm.session_timeout"));
         sessionTimeoutInput.setMaxLength(8);
         sessionTimeoutInput.setValue(Integer.toString(P2SClientConfig.getSessionJobTimeoutSeconds()));
-        addRenderableWidget(sessionTimeoutInput);
+        p2sAddRenderableWidget(sessionTimeoutInput);
 
         maxPatchOpsInput = new P2SThemedEditBox(this.font, left + 140, y + 14, 120, 20, P2SI18n.tr("screen.p2s.config.llm.max_patch_ops"));
         maxPatchOpsInput.setMaxLength(8);
         maxPatchOpsInput.setValue(Integer.toString(P2SClientConfig.getMaxPatchOps()));
-        addRenderableWidget(maxPatchOpsInput);
+        p2sAddRenderableWidget(maxPatchOpsInput);
 
         maxBlocksPerCommitInput = new P2SThemedEditBox(this.font, left + 270, y + 14, 150, 20, P2SI18n.tr("screen.p2s.config.llm.max_blocks_per_commit"));
         maxBlocksPerCommitInput.setMaxLength(8);
         maxBlocksPerCommitInput.setValue(Integer.toString(P2SClientConfig.getMaxBlocksPerCommit()));
-        addRenderableWidget(maxBlocksPerCommitInput);
+        p2sAddRenderableWidget(maxBlocksPerCommitInput);
 
         confirmRequired = P2SClientConfig.getConfirmRequired();
-        confirmRequiredButton = addRenderableWidget(P2SFlatButton.themed(confirmRequiredLabel(), btn -> {
+        confirmRequiredButton = p2sAddRenderableWidget(P2SFlatButton.themed(confirmRequiredLabel(), btn -> {
             confirmRequired = !confirmRequired;
             btn.setMessage(confirmRequiredLabel());
         }).bounds(left + 430, y + 14, 190, 20).build());
@@ -297,17 +308,17 @@ public class P2SConfigScreen extends P2SScreenBase {
         riskAutoApplyThresholdInput = new P2SThemedEditBox(this.font, left + 10, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.risk_auto_apply_threshold"));
         riskAutoApplyThresholdInput.setMaxLength(8);
         riskAutoApplyThresholdInput.setValue(Integer.toString(P2SClientConfig.getRiskAutoApplyThreshold()));
-        addRenderableWidget(riskAutoApplyThresholdInput);
+        p2sAddRenderableWidget(riskAutoApplyThresholdInput);
 
         contextWindowTokensInput = new P2SThemedEditBox(this.font, left + 200, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit"));
         contextWindowTokensInput.setMaxLength(8);
         contextWindowTokensInput.setValue(Integer.toString(P2SClientConfig.getContextWindowTokens()));
-        addRenderableWidget(contextWindowTokensInput);
+        p2sAddRenderableWidget(contextWindowTokensInput);
 
         compactKeepRecentTokensInput = new P2SThemedEditBox(this.font, left + 390, y + 14, 220, 20, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens"));
         compactKeepRecentTokensInput.setMaxLength(8);
         compactKeepRecentTokensInput.setValue(Integer.toString(P2SClientConfig.getCompactKeepRecentTokens()));
-        addRenderableWidget(compactKeepRecentTokensInput);
+        p2sAddRenderableWidget(compactKeepRecentTokensInput);
         y += 50 + compactHintHeight(panelWidth);
 
         int promptY = y + 14;
@@ -317,11 +328,11 @@ public class P2SConfigScreen extends P2SScreenBase {
         systemPromptEditor.setText(P2SClientConfig.getExtraInstructions());
         y = promptY + llmPromptHeight(promptY) + 10;
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveLlmConfig())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveLlmConfig())
                 .bounds(left + 10, y, 80, 20).build());
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.reset_default"), btn -> resetLlmDefaults())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.reset_default"), btn -> resetLlmDefaults())
                 .bounds(left + 98, y, 130, 20).build());
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(left + panelWidth - 80, y, 70, 20).build());
     }
 
@@ -445,7 +456,7 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private Integer parseInteger(String raw) {
-        if (raw == null || raw.isBlank()) return null;
+        if (raw == null || com.p2s.P2SBackport.isBlank(raw)) return null;
         try {
             return Integer.parseInt(raw.trim());
         } catch (Exception e) {
@@ -470,17 +481,17 @@ public class P2SConfigScreen extends P2SScreenBase {
                     .bounds(rowX, rowY + i * (rowH + 2), listWidth, rowH)
                     .build();
             skillRowButtons.add(rowBtn);
-            addRenderableWidget(rowBtn);
+            p2sAddRenderableWidget(rowBtn);
         }
 
-        upButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> {
+        upButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> {
             if (scroll > 0) {
                 scroll -= 1;
                 refreshRows();
             }
         }).bounds(rowX, rowY + VISIBLE_ROWS * (rowH + 2), 48, 20).build());
 
-        downButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> {
+        downButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> {
             int maxScroll = Math.max(0, skills.size() - VISIBLE_ROWS);
             if (scroll < maxScroll) {
                 scroll += 1;
@@ -490,27 +501,27 @@ public class P2SConfigScreen extends P2SScreenBase {
 
         int actionX = left + panelWidth - 200;
         int actionY = rowY;
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.new"), btn -> openEditor(P2SSkillEditorScreen.Mode.CREATE))
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.new"), btn -> openEditor(P2SSkillEditorScreen.Mode.CREATE))
                 .bounds(actionX, actionY, 180, 20).build());
 
-        editButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.edit"), btn -> openEditor(P2SSkillEditorScreen.Mode.EDIT))
+        editButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.edit"), btn -> openEditor(P2SSkillEditorScreen.Mode.EDIT))
                 .bounds(actionX, actionY + 24, 180, 20).build());
 
-        renameButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.rename"), btn -> openEditor(P2SSkillEditorScreen.Mode.RENAME))
+        renameButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.rename"), btn -> openEditor(P2SSkillEditorScreen.Mode.RENAME))
                 .bounds(actionX, actionY + 48, 180, 20).build());
 
-        activeButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.config.skills.set_active"), btn -> setActiveSelected())
+        activeButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.config.skills.set_active"), btn -> setActiveSelected())
                 .bounds(actionX, actionY + 72, 180, 20).build());
 
-        deleteButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.delete"), btn -> deleteSelected())
+        deleteButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.delete"), btn -> deleteSelected())
                 .bounds(actionX, actionY + 96, 180, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.refresh"), btn -> {
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.refresh"), btn -> {
             reloadSkills();
             refreshRows();
         }).bounds(actionX, actionY + 120, 180, 20).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(actionX, actionY + 168, 180, 20).build());
 
         refreshRows();
@@ -520,19 +531,19 @@ public class P2SConfigScreen extends P2SScreenBase {
         this.skills = SkillStore.listSkills();
 
         String active = SkillStore.activeSkillId();
-        if (!preferredSelection.isBlank()) {
+        if (!com.p2s.P2SBackport.isBlank(preferredSelection)) {
             selectedId = preferredSelection;
             preferredSelection = "";
-        } else if (selectedId.isBlank() && !active.isBlank()) {
+        } else if (com.p2s.P2SBackport.isBlank(selectedId) && !com.p2s.P2SBackport.isBlank(active)) {
             selectedId = active;
-        } else if (selectedId.isBlank() && !skills.isEmpty()) {
+        } else if (com.p2s.P2SBackport.isBlank(selectedId) && !skills.isEmpty()) {
             selectedId = skills.get(0).id();
         }
 
-        if (!selectedId.isBlank() && skills.stream().noneMatch(s -> s.id().equals(selectedId))) {
+        if (!com.p2s.P2SBackport.isBlank(selectedId) && skills.stream().noneMatch(s -> s.id().equals(selectedId))) {
             selectedId = active;
         }
-        if (selectedId.isBlank() && !skills.isEmpty()) {
+        if (com.p2s.P2SBackport.isBlank(selectedId) && !skills.isEmpty()) {
             selectedId = skills.get(0).id();
         }
 
@@ -573,7 +584,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         if (upButton != null) upButton.active = scroll > 0;
         if (downButton != null) downButton.active = scroll < maxScroll;
 
-        boolean hasSelection = !selectedId.isBlank() && skills.stream().anyMatch(s -> s.id().equals(selectedId));
+        boolean hasSelection = !com.p2s.P2SBackport.isBlank(selectedId) && skills.stream().anyMatch(s -> s.id().equals(selectedId));
         if (editButton != null) editButton.active = hasSelection;
         if (renameButton != null) renameButton.active = hasSelection;
         if (deleteButton != null) deleteButton.active = hasSelection;
@@ -588,7 +599,7 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private int indexOfSelected() {
-        if (selectedId == null || selectedId.isBlank()) return -1;
+        if (selectedId == null || com.p2s.P2SBackport.isBlank(selectedId)) return -1;
         for (int i = 0; i < skills.size(); i++) {
             if (selectedId.equals(skills.get(i).id())) return i;
         }
@@ -597,14 +608,14 @@ public class P2SConfigScreen extends P2SScreenBase {
 
     private void openEditor(P2SSkillEditorScreen.Mode mode) {
         String editingId = mode == P2SSkillEditorScreen.Mode.CREATE ? "" : selectedId;
-        if (mode != P2SSkillEditorScreen.Mode.CREATE && (editingId == null || editingId.isBlank())) return;
+        if (mode != P2SSkillEditorScreen.Mode.CREATE && (editingId == null || com.p2s.P2SBackport.isBlank(editingId))) return;
         if (this.minecraft != null) {
             com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, new P2SSkillEditorScreen(this, mode, editingId));
         }
     }
 
     private void setActiveSelected() {
-        if (selectedId == null || selectedId.isBlank()) return;
+        if (selectedId == null || com.p2s.P2SBackport.isBlank(selectedId)) return;
         boolean ok = SkillStore.setActiveSkill(selectedId);
         if (ok) {
             statusText = P2SI18n.tr("screen.p2s.config.skills.status.active_set", selectedId);
@@ -618,7 +629,7 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private void deleteSelected() {
-        if (selectedId == null || selectedId.isBlank()) return;
+        if (selectedId == null || com.p2s.P2SBackport.isBlank(selectedId)) return;
         String deleting = selectedId;
         boolean ok = SkillStore.deleteSkill(deleting);
         if (ok) {
@@ -714,11 +725,16 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private List<EditBox> collectEditBoxes() {
-        return switch (currentTab) {
-            case GENERAL -> selectionItemInput == null ? List.of() : List.of(selectionItemInput);
-            case LLM -> List.of(apiUrlInput, apiKeyInput, modelInput, temperatureInput, timeoutInput, sessionTimeoutInput, maxPatchOpsInput, maxBlocksPerCommitInput, riskAutoApplyThresholdInput, contextWindowTokensInput, compactKeepRecentTokensInput);
-            case SKILLS -> List.of();
-        };
+        switch (currentTab) {
+            case GENERAL:
+                return selectionItemInput == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listOf(selectionItemInput);
+            case LLM:
+                return com.p2s.P2SBackport.listOf(apiUrlInput, apiKeyInput, modelInput, temperatureInput, timeoutInput, sessionTimeoutInput, maxPatchOpsInput, maxBlocksPerCommitInput, riskAutoApplyThresholdInput, contextWindowTokensInput, compactKeepRecentTokensInput);
+            case SKILLS:
+                return com.p2s.P2SBackport.listOf();
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     // ──────────────────────── Render ────────────────────────
@@ -749,13 +765,19 @@ public class P2SConfigScreen extends P2SScreenBase {
         gfx.fill(indicatorX, tabY + 20, indicatorX + tabWidth, tabY + 22, ThemePaint.color("accent"));
 
         switch (currentTab) {
-            case GENERAL -> renderGeneralTab(gfx, left, contentTop);
-            case LLM -> renderLlmTab(gfx, left, contentTop, panelWidth);
-            case SKILLS -> renderSkillsTab(gfx, left, contentTop, panelWidth);
+            case GENERAL:
+                renderGeneralTab(gfx, left, contentTop);
+                break;
+            case LLM:
+                renderLlmTab(gfx, left, contentTop, panelWidth);
+                break;
+            case SKILLS:
+                renderSkillsTab(gfx, left, contentTop, panelWidth);
+                break;
         }
 
         // Status text at bottom
-        if (statusText != null && !statusText.getString().isBlank()) {
+        if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left + 10, this.height - 20, ThemePaint.color(statusColor), false);
         }
     }
@@ -789,7 +811,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit"), left + 200, y, ThemePaint.color("muted"), false);
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens"), left + 390, y, ThemePaint.color("muted"), false);
         int hintY = y + 38;
-        for (var line : this.font.split(P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20)) {
+        for (net.minecraft.util.FormattedCharSequence line : this.font.split(P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20)) {
             ThemePaint.text(gfx, this.font, line, left + 10, hintY, ThemePaint.color("faint"), false);
             hintY += this.font.lineHeight + 1;
         }
