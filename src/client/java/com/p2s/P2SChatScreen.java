@@ -383,24 +383,12 @@ public class P2SChatScreen extends P2SScreenBase {
     }
 
     private void clearAllPanelTextFocus() {
-        if (input != null) {
-            input.setFocused(false);
-        }
-        if (workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(false);
-        }
-        if (workspaceRenameInput != null) {
-            workspaceRenameInput.setFocused(false);
-        }
-        if (checkpointNameInput != null) {
-            checkpointNameInput.setFocused(false);
-        }
-        if (choiceCustomInput != null) {
-            choiceCustomInput.setFocused(false);
-        }
-        if (discardReasonInput != null) {
-            discardReasonInput.setFocused(false);
-        }
+        P2SWidgetCompat.setFocused(input, false);
+        P2SWidgetCompat.setFocused(workspaceCreateInput, false);
+        P2SWidgetCompat.setFocused(workspaceRenameInput, false);
+        P2SWidgetCompat.setFocused(checkpointNameInput, false);
+        P2SWidgetCompat.setFocused(choiceCustomInput, false);
+        P2SWidgetCompat.setFocused(discardReasonInput, false);
     }
 
     private void applyCollapsedPanelFocusState() {
@@ -411,19 +399,19 @@ public class P2SChatScreen extends P2SScreenBase {
         clearAllPanelTextFocus();
         switch (effectiveCollapsedPanelFocus()) {
             case LEFT -> {
-                if (workspaceCreateMode && workspaceCreateInput != null) {
-                    workspaceCreateInput.setFocused(true);
-                } else if (workspaceRenameMode && workspaceRenameInput != null) {
-                    workspaceRenameInput.setFocused(true);
+                if (workspaceCreateMode) {
+                    P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+                } else {
+                    P2SWidgetCompat.setFocused(workspaceRenameInput, true);
                 }
             }
             case RIGHT -> {
-                if (discardReasonMode && discardReasonInput != null) {
-                    discardReasonInput.setFocused(true);
-                } else if (choicePopupVisible && choiceCustomInput != null) {
-                    choiceCustomInput.setFocused(true);
-                } else if (!infoOverlayVisible && input != null) {
-                    input.setFocused(true);
+                if (discardReasonMode) {
+                    P2SWidgetCompat.setFocused(discardReasonInput, true);
+                } else if (choicePopupVisible) {
+                    P2SWidgetCompat.setFocused(choiceCustomInput, true);
+                } else if (!infoOverlayVisible) {
+                    P2SWidgetCompat.setFocused(input, true);
                 }
             }
             case NONE -> {
@@ -696,10 +684,8 @@ public class P2SChatScreen extends P2SScreenBase {
         choiceButtons.clear();
         choiceButtons.addAll(sessionWidgets.choiceButtons());
         if (choicePopupVisible && choiceCustomInput != null) {
-            choiceCustomInput.setFocused(true);
-            if (input != null) {
-                input.setFocused(false);
-            }
+            P2SWidgetCompat.setFocused(choiceCustomInput, true);
+            P2SWidgetCompat.setFocused(input, false);
         }
         applyCollapsedPanelFocusState();
     }
@@ -844,10 +830,10 @@ public class P2SChatScreen extends P2SScreenBase {
         contextDiscardButton = contextWidgets.contextDiscardButton();
         contextDiffPrevButton = contextWidgets.contextDiffPrevButton();
         contextDiffNextButton = contextWidgets.contextDiffNextButton();
-        if (workspaceCreateMode && workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        } else if (workspaceRenameInput != null) {
-            workspaceRenameInput.setFocused(true);
+        if (workspaceCreateMode) {
+            P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        } else {
+            P2SWidgetCompat.setFocused(workspaceRenameInput, true);
         }
 
         if (contextDiffMode) {
@@ -880,11 +866,9 @@ public class P2SChatScreen extends P2SScreenBase {
         collapsedPanelFocus = PanelFocus.LEFT;
         workspaceCreateDraft = defaultNewWorkspaceFilePath();
         createWidgets();
-        if (workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
         setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.create_workspace_file"), "info");
     }
@@ -896,11 +880,9 @@ public class P2SChatScreen extends P2SScreenBase {
         collapsedPanelFocus = PanelFocus.LEFT;
         workspaceCreateDraft = defaultNewWorkspaceFolderPath();
         createWidgets();
-        if (workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
         setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.create_workspace_folder"), "info");
     }
@@ -910,8 +892,8 @@ public class P2SChatScreen extends P2SScreenBase {
         workspaceCreateFolderMode = false;
         workspaceCreateDraft = "";
         createWidgets();
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, true);
         }
     }
 
@@ -2618,9 +2600,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (!focused) {
             return;
         }
-        if (input != null) {
-            input.setFocused(false);
-        }
+        P2SWidgetCompat.setFocused(input, false);
     }
 
     private boolean isInsideContextEditor(double mouseX, double mouseY) {
@@ -4337,7 +4317,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (widget == null || !widget.visible) {
             return 0;
         }
-        return widget.getY() + widget.getHeight();
+        return P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
     }
 
     private int getInputY() {
@@ -4541,13 +4521,13 @@ public class P2SChatScreen extends P2SScreenBase {
         String selectedName = ClientSessionState.getSelectedWorkspaceLabel();
         workspaceRenameDraft = selectedName == null ? "" : selectedName;
         createWidgets();
-        if (workspaceCreateMode && workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        } else if (workspaceRenameInput != null) {
-            workspaceRenameInput.setFocused(true);
+        if (workspaceCreateMode) {
+            P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        } else {
+            P2SWidgetCompat.setFocused(workspaceRenameInput, true);
         }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
         setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.rename_workspace"), "info");
     }
@@ -4556,8 +4536,8 @@ public class P2SChatScreen extends P2SScreenBase {
         workspaceRenameMode = false;
         workspaceRenameDraft = "";
         createWidgets();
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, true);
         }
     }
 
@@ -4622,17 +4602,13 @@ public class P2SChatScreen extends P2SScreenBase {
             choiceCustomDraft = "";
             if (choiceCustomInput != null) {
                 choiceCustomInput.setValue("");
-                choiceCustomInput.setFocused(false);
+                P2SWidgetCompat.setFocused(choiceCustomInput, false);
             }
             choicePopupVisible = !requestId.isBlank();
             if (choicePopupVisible) {
                 infoOverlayVisible = false;
-                if (input != null) {
-                    input.setFocused(false);
-                }
-                if (choiceCustomInput != null) {
-                    choiceCustomInput.setFocused(true);
-                }
+                P2SWidgetCompat.setFocused(input, false);
+                P2SWidgetCompat.setFocused(choiceCustomInput, true);
             }
         }
         if (requestId.isBlank()) {
@@ -4674,7 +4650,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (choiceCustomInput != null) {
             choiceCustomInput.visible = showPopup;
             if (!showPopup) {
-                choiceCustomInput.setFocused(false);
+                P2SWidgetCompat.setFocused(choiceCustomInput, false);
             }
         }
         if (choiceCustomSubmitButton != null) {
@@ -4777,10 +4753,10 @@ public class P2SChatScreen extends P2SScreenBase {
     private boolean isInsideWidget(AbstractWidget widget, double mouseX, double mouseY) {
         return widget != null
                 && widget.visible
-                && mouseX >= widget.getX()
-                && mouseX <= widget.getX() + widget.getWidth()
-                && mouseY >= widget.getY()
-                && mouseY <= widget.getY() + widget.getHeight();
+                && mouseX >= P2SWidgetCompat.getX(widget)
+                && mouseX <= P2SWidgetCompat.getX(widget) + P2SWidgetCompat.getWidth(widget)
+                && mouseY >= P2SWidgetCompat.getY(widget)
+                && mouseY <= P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
     }
 
     private void toggleChoicePopup() {
@@ -4794,22 +4770,20 @@ public class P2SChatScreen extends P2SScreenBase {
         choicePopupVisible = true;
         collapsedPanelFocus = PanelFocus.RIGHT;
         infoOverlayVisible = false;
-        if (choiceCustomInput != null) {
-            choiceCustomInput.setFocused(true);
-        }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        P2SWidgetCompat.setFocused(choiceCustomInput, true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
     }
 
     private void closeChoicePopup() {
         if (choiceCustomInput != null) {
             choiceCustomDraft = choiceCustomInput.getValue();
-            choiceCustomInput.setFocused(false);
+            P2SWidgetCompat.setFocused(choiceCustomInput, false);
         }
         choicePopupVisible = false;
-        if (!contextEditorCollapsed && !discardReasonMode && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed && !discardReasonMode) {
+            P2SWidgetCompat.setFocused(input, true);
         }
         applyCollapsedPanelFocusState();
     }
@@ -4852,10 +4826,10 @@ public class P2SChatScreen extends P2SScreenBase {
         }
         if (discardReasonInput != null) {
             discardReasonInput.setValue("");
-            discardReasonInput.setFocused(true);
+            P2SWidgetCompat.setFocused(discardReasonInput, true);
         }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
     }
 
@@ -4863,10 +4837,10 @@ public class P2SChatScreen extends P2SScreenBase {
         discardReasonMode = false;
         if (discardReasonInput != null) {
             discardReasonInput.setValue("");
-            discardReasonInput.setFocused(false);
+            P2SWidgetCompat.setFocused(discardReasonInput, false);
         }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, true);
         }
         applyCollapsedPanelFocusState();
     }

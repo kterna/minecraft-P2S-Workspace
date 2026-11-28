@@ -53,5 +53,17 @@ public abstract class P2SButtonBase extends Button {
         p2sRenderWidget(new P2SGfx(gfx), mouseX, mouseY, partialTick);
     }
 
+    protected int p2sX() {
+        return getX();
+    }
+
+    protected int p2sY() {
+        return getY();
+    }
+
+    protected boolean p2sIsHovered() {
+        return super.isHovered();
+    }
+
     protected abstract void p2sRenderWidget(P2SGfx gfx, int mouseX, int mouseY, float partialTick);
 }

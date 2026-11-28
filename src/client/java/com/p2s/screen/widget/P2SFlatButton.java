@@ -95,13 +95,13 @@ public class P2SFlatButton extends P2SButtonBase {
         if (mouseDown && !P2SInputCompat.isLeftMouseDown(client)) {
             mouseDown = false;
         }
-        int x = getX(), y = getY(), right = x + width, bottom = y + height;
+        int x = p2sX(), y = p2sY(), right = x + width, bottom = y + height;
         boolean primary = variant == Variant.PRIMARY && active;
         int bg = color(primary ? "accent" : variant == Variant.MUTED ? "inset" : "raised");
         int ink = color(selected ? "accent" : !active ? "faint" : primary ? "on-accent" : variant == Variant.DANGER ? "danger" : "text");
         gfx.fill(x, y, right, bottom, bg);
         gfx.fill(x, y, right, bottom, ThemePaint.alpha(color("selected"), selection.value(selected)));
-        gfx.fill(x, y, right, bottom, ThemePaint.alpha(color("hover"), hover.value(active && isHovered())));
+        gfx.fill(x, y, right, bottom, ThemePaint.alpha(color("hover"), hover.value(active && p2sIsHovered())));
         gfx.fill(x, y, right, bottom, ThemePaint.alpha(color("pressed"), press.value(active && (mouseDown || P2SGameCompat.millis() < pressedUntil))));
         ThemePaint.border(gfx, x, y, width, height, color(isFocused() ? "focus" : primary ? "accent" : "line"));
         if (selected) gfx.fill(x, y + 1, x + 1, bottom - 1, color("accent"));
@@ -109,19 +109,20 @@ public class P2SFlatButton extends P2SButtonBase {
     }
 
     private void drawLabel(P2SGfx gfx, Font font, int ink) {
-        int left = getX() + 2, right = getX() + width - 2;
+        int bx = p2sX(), by = p2sY();
+        int left = bx + 2, right = bx + width - 2;
         if (left >= right) return;
         int textWidth = font.width(getMessage());
         int overflow = textWidth - (right - left);
-        int y = getY() + (height - 8) / 2;
+        int y = by + (height - 8) / 2;
         if (overflow <= 0) {
-            ThemePaint.text(gfx, font, getMessage(), getX() + (width - textWidth) / 2, y, ink, true);
+            ThemePaint.text(gfx, font, getMessage(), bx + (width - textWidth) / 2, y, ink, true);
             return;
         }
         // Vanilla buttons reveal long translated labels by scrolling them inside the button.
         double period = Math.max(overflow * 0.5, 3.0);
         double phase = Math.sin(Math.PI / 2 * Math.cos(2 * Math.PI * P2SGameCompat.millis() / 1000 / period)) / 2 + 0.5;
-        gfx.enableScissor(left, getY(), right, getY() + height);
+        gfx.enableScissor(left, by, right, by + height);
         ThemePaint.text(gfx, font, getMessage(), left - (int) (overflow * phase), y, ink, true);
         gfx.disableScissor();
     }

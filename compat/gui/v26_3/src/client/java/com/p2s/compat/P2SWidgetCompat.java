@@ -38,4 +38,38 @@ public final class P2SWidgetCompat {
             box.setHint(hint);
         }
     }
+
+    public static void setFocused(EditBox box, boolean focused) {
+        if (box != null) {
+            box.setFocused(focused);
+        }
+    }
+
+    public static int getX(AbstractWidget widget) {
+        return widget == null ? 0 : widget.getX();
+    }
+
+    public static int getY(AbstractWidget widget) {
+        return widget == null ? 0 : widget.getY();
+    }
+
+    public static void setX(AbstractWidget widget, int x) {
+        if (widget != null) {
+            widget.setX(x);
+        }
+    }
+
+    public static void setY(AbstractWidget widget, int y) {
+        if (widget != null) {
+            widget.setY(y);
+        }
+    }
+
+    public static int getWidth(AbstractWidget widget) {
+        return widget == null ? 0 : widget.getWidth();
+    }
+
+    public static int getHeight(AbstractWidget widget) {
+        return widget == null ? 0 : widget.getHeight();
+    }
 }

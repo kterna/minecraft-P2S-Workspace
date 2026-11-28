@@ -22,6 +22,22 @@ public class P2SEditBoxBase extends EditBox {
         super.renderWidget(gfx.unwrap(), mouseX, mouseY, partialTick);
     }
 
+    protected int p2sX() {
+        return getX();
+    }
+
+    protected int p2sY() {
+        return getY();
+    }
+
+    protected boolean p2sIsHovered() {
+        return super.isHovered();
+    }
+
+    protected Component p2sHint() {
+        return ((P2SEditBoxAccess) this).p2s$hint();
+    }
+
     protected boolean p2sIsBordered() {
         return ((P2SEditBoxAccess) this).p2s$bordered();
     }

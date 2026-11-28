@@ -124,7 +124,7 @@ public final class P2SChatSessionWidgets {
                 Component.empty()));
         input.setMaxLength(512);
         input.setValue(config.inputDraft() == null ? "" : config.inputDraft());
-        input.setFocused(!config.contextEditorFocused());
+        com.p2s.compat.P2SWidgetCompat.setFocused(input, !config.contextEditorFocused());
 
         Button choiceToggleButton = host.addButton(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.choice.ask"), btn -> config.onToggleChoicePopup().run())
                 .bounds(choiceToggleX, config.inputY(), CHOICE_TOGGLE_WIDTH, config.inputHeight())

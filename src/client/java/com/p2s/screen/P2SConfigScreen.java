@@ -173,7 +173,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         selectionItemInput = new P2SThemedEditBox(this.font, left + 10, top + 14, inputWidth, 20, P2SI18n.tr("screen.p2s.config.selection_item"));
         selectionItemInput.setMaxLength(128);
         selectionItemInput.setValue(P2SClientConfig.getSelectionItemId());
-        selectionItemInput.setFocused(true);
+        com.p2s.compat.P2SWidgetCompat.setFocused(selectionItemInput, true);
         addRenderableWidget(selectionItemInput);
 
         addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSelectionItem())
@@ -217,7 +217,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         apiUrlInput = new P2SThemedEditBox(this.font, left + 10, y + 14, inputWidth, 20, P2SI18n.tr("screen.p2s.config.llm.api_url"));
         apiUrlInput.setMaxLength(512);
         apiUrlInput.setValue(P2SClientConfig.getApiUrl());
-        apiUrlInput.setFocused(true);
+        com.p2s.compat.P2SWidgetCompat.setFocused(apiUrlInput, true);
         addRenderableWidget(apiUrlInput);
         y += 50;
 
@@ -671,16 +671,16 @@ public class P2SConfigScreen extends P2SScreenBase {
     @Override
     public boolean p2sMouseClicked(double mouseX, double mouseY, int button) {
         if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.mouseClicked(mouseX, mouseY, button)) {
-            if (apiUrlInput != null) apiUrlInput.setFocused(false);
-            if (apiKeyInput != null) apiKeyInput.setFocused(false);
-            if (modelInput != null) modelInput.setFocused(false);
-            if (timeoutInput != null) timeoutInput.setFocused(false);
-            if (sessionTimeoutInput != null) sessionTimeoutInput.setFocused(false);
-            if (maxPatchOpsInput != null) maxPatchOpsInput.setFocused(false);
-            if (maxBlocksPerCommitInput != null) maxBlocksPerCommitInput.setFocused(false);
-            if (riskAutoApplyThresholdInput != null) riskAutoApplyThresholdInput.setFocused(false);
-            if (contextWindowTokensInput != null) contextWindowTokensInput.setFocused(false);
-            if (compactKeepRecentTokensInput != null) compactKeepRecentTokensInput.setFocused(false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(apiUrlInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(apiKeyInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(modelInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(timeoutInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(sessionTimeoutInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(maxPatchOpsInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(maxBlocksPerCommitInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(riskAutoApplyThresholdInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(contextWindowTokensInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(compactKeepRecentTokensInput, false);
             return true;
         }
         if (button == 0 && systemPromptEditor != null) {

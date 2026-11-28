@@ -146,15 +146,15 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         boolean chatInput = !collapsed && tab != Tab.FILES && !(tab == Tab.REVIEW);
         input.visible = chatInput;
         input.active = chatInput;
-        input.setX(PAD + 8);
-        input.setY(height - STATUS - INPUT + 7);
+        com.p2s.compat.P2SWidgetCompat.setX(input, PAD + 8);
+        com.p2s.compat.P2SWidgetCompat.setY(input, height - STATUS - INPUT + 7);
         input.setWidth(Math.max(10, pw - PAD * 2 - 8 - 46));
         input.setTextColor(c("text"));
         boolean showReason = !collapsed && tab == Tab.REVIEW && discardOpen;
         reason.visible = showReason;
         reason.active = showReason;
-        reason.setX(PAD + 4);
-        reason.setY(height - STATUS - INPUT - 16 + 4);
+        com.p2s.compat.P2SWidgetCompat.setX(reason, PAD + 4);
+        com.p2s.compat.P2SWidgetCompat.setY(reason, height - STATUS - INPUT - 16 + 4);
         reason.setWidth(Math.max(10, pw - PAD * 2 - 8));
         reason.setTextColor(c("text"));
     }

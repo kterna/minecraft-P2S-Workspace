@@ -215,8 +215,8 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
     @Override
     public boolean p2sMouseClicked(double mouseX, double mouseY, int button) {
         if (bodyEditor != null && bodyEditor.mouseClicked(mouseX, mouseY, button)) {
-            if (nameInput != null) nameInput.setFocused(false);
-            if (descInput != null) descInput.setFocused(false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(nameInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(descInput, false);
             return true;
         }
         if (button == 0 && bodyEditor != null) {

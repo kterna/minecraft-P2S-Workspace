@@ -22,12 +22,12 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
     @Override
     protected void p2sRenderWidget(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
         if (!isVisible()) return;
-        int x = getX(), y = getY();
+        int x = p2sX(), y = p2sY();
         int left = p2sIsBordered() ? x + 4 : x;
         int top = p2sIsBordered() ? y + (height - 8) / 2 : y;
         if (p2sIsBordered()) {
             gfx.fill(x, y, x + width, y + height, color("input-bg"));
-            gfx.fill(x, y, x + width, y + height, ThemePaint.alpha(color("hover"), hover.value(active && isHovered())));
+            gfx.fill(x, y, x + width, y + height, ThemePaint.alpha(color("hover"), hover.value(active && p2sIsHovered())));
             ThemePaint.border(gfx, x, y, width, height, color(isFocused() ? "focus" : "input-border"));
         }
         P2SEditBoxAccess state = (P2SEditBoxAccess) this;
@@ -53,8 +53,9 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
             FormattedCharSequence suffix = p2sFormat(visibleText.substring(cursorIndex), offset + cursorIndex);
             ThemePaint.text(gfx, font, suffix, caret, top, ink, false);
         }
-        if (value.isEmpty() && !isFocused() && state.p2s$hint() != null) {
-            ThemePaint.text(gfx, font, state.p2s$hint(), left, top, color("faint"), false);
+        Component hint = p2sHint();
+        if (value.isEmpty() && !isFocused() && hint != null) {
+            ThemePaint.text(gfx, font, hint, left, top, color("faint"), false);
         }
         boolean insert = getCursorPosition() < value.length() || value.length() >= state.p2s$maxLength();
         if (!insert && state.p2s$suggestion() != null) {

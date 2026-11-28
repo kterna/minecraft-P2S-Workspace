@@ -137,9 +137,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
         loadProjects();
         setInitialFocus(nameInput);
 
-        if (nameInput != null) {
-            nameInput.setFocused(true);
-        }
+        com.p2s.compat.P2SWidgetCompat.setFocused(nameInput, true);
     }
 
     private int getPanelWidth() {
@@ -234,7 +232,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
         selectedProjectId = entry.id();
         if (nameInput != null) {
             nameInput.setValue(entry.name());
-            nameInput.setFocused(true);
+            com.p2s.compat.P2SWidgetCompat.setFocused(nameInput, true);
         }
         if (descriptionInput != null) {
             descriptionInput.setValue(entry.description());
