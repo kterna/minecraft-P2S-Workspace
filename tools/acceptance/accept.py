@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime
 import hashlib
+from importlib import import_module
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,19 @@ from inspect_screen import inspect
 from world_suite import Acceptance, Game
 
 HERE = Path(__file__).resolve().parent
+
+
+# Loaded only when requested; the baseline suite keeps its standard-library dependencies.
+EXTRA_SCENARIOS = {
+    'restore': ('restore_suite', 'RestoreAcceptance'),
+    'release-first': ('release_first', 'ReleaseFirst'),
+    'theme': ('theme_suite', 'ThemeAcceptance'),
+    'preview': ('preview_suite', 'PreviewAcceptance'),
+    'preview-focused': ('preview_suite', 'PreviewAcceptance'),
+    'race': ('race_suite', 'RaceAcceptance'),
+    'workbench': ('workbench_suite', 'WorkbenchAcceptance'),
+}
+PREVIEW_BRIDGE_SCENARIOS = {'preview','preview-focused','race','workbench'}
 
 
 def revision(project):
@@ -89,18 +103,25 @@ def main():
     parser.add_argument('--stream',action='store_true')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--basic-only',dest='suite',action='store_const',const='core',help='Run the core scenario only')
-    group.add_argument('--suite', choices=['all','core','advanced','extended'],default='all',
+    group.add_argument('--suite', choices=['all','core','advanced','extended',*EXTRA_SCENARIOS],default='all',
                        help='Select a scenario or run all applicable scenarios')
     parser.set_defaults(suite='all')
+    parser.add_argument('--max-fps',type=int,choices=range(10,261),metavar='10..260',default=30)
+    parser.add_argument('--race-trials',type=int,choices=range(1,11),default=3)
+    parser.add_argument('--theme-seed',action='store_true',help='Also verify scrolling in a populated theme-enabled client')
     parser.add_argument('--startup-timeout',type=float,default=300)
     args=parser.parse_args()
+    if args.suite == 'theme':
+        from importlib.util import find_spec
+        if find_spec('PIL') is None:
+            parser.error('The theme scenario requires Pillow.')
     os.umask(0o077)
     root=args.root.resolve()
     cache=root/'cache'
     project=args.project.resolve(strict=True)
     java=args.java_home or cache/'jdk21'
     variant='-intermediary' if args.mod_jar else ''
-    bridge=(args.bridge or cache/'bridge'/f'p2s-acceptance-bridge-{args.version}{variant}.jar').resolve(strict=True)
+    bridge=(args.bridge or cache/('bridge-preview' if args.suite in PREVIEW_BRIDGE_SCENARIOS else 'bridge')/f'p2s-acceptance-bridge-{args.version}{variant}.jar').resolve(strict=True)
     template=args.template or root/'worlds'/args.version/'P2SAccept'
     if args.template is None and not template.exists() and args.version=='1.21.1':
         # Both target versions can open a fresh copy of the older 1.21 superflat template.
@@ -133,7 +154,7 @@ def main():
         command=[sys.executable,str(HERE/'client.py'),'--project',str(project),'--version',args.version,'--bridge',str(bridge),
                  '--cache',str(cache),'--java-home',str(java),'--run-dir',str(run),'--world-template',str(template),
                  '--config',str(run/'seed/config/p2s_client.json'),'--width',str(args.width),'--height',str(args.height),
-                 '--gui-scale',str(args.gui_scale),'--lang',args.lang]
+                 '--gui-scale',str(args.gui_scale),'--lang',args.lang,'--max-fps',str(args.max_fps)]
         if args.mod_jar:
             command+=['--mod-jar',str(args.mod_jar.resolve(strict=True))]
         elif args.classpath_manifest:
@@ -150,10 +171,13 @@ def main():
             meta['compiledIdentity']=json.loads((run/'classpath.json').read_text())['identity']
         save()
         ui(run,'key','o')
-        state=game.wait('physical O opens the P2S panel',lambda s:s['screen'].endswith('P2SChatScreen'))
+        state=game.wait('physical O opens the P2S panel',lambda s:s['screen'].split('.')[-1] in ('P2SChatScreen','P2SWorkbenchScreen'))
         ui(run,'screenshot',run/'panel.png')
         (run/'panel-layout.json').write_text(json.dumps(inspect(state),ensure_ascii=False,indent=2)+'\n')
         suites = {'core': Acceptance, 'advanced': AdvancedAcceptance, 'extended': ExtendedAcceptance}
+        if args.suite in EXTRA_SCENARIOS:
+            module, cls = EXTRA_SCENARIOS[args.suite]
+            suites[args.suite] = getattr(import_module(module),cls)
         selected = suites if args.suite == 'all' else {args.suite: suites[args.suite]}
         outcomes = {}
         meta['suites'] = outcomes
@@ -168,7 +192,8 @@ def main():
             meta['status']='running '+name
             save()
             try:
-                scenario(SimpleNamespace(game_dir=run/'game',run_dir=run,output=run/name,capture_script=HERE/'ui.py')).finish()
+                scenario(SimpleNamespace(game_dir=run/'game',run_dir=run,output=run/name,capture_script=HERE/'ui.py',trials=args.race_trials,
+                        theme_seed=args.theme_seed,focused_addition_only=args.suite=='preview-focused')).finish()
                 outcomes[name] = {'status':'passed'}
             except Exception as exc:
                 outcomes[name] = {'status':'failed','error':str(exc)}

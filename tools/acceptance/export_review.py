@@ -32,13 +32,26 @@ def export(run, output):
     if copy('panel-layout.json'):
         geo=json.loads((output/'panel-layout.json').read_text())
         lines+=['',f"面板逻辑尺寸 {geo['guiWidth']} × {geo['guiHeight']}，越界控件 {len(geo['clippedWidgets'])} 个，待查看的重叠 {len(geo['overlapCandidates'])} 处。"]
-    for suite in ('core','advanced','extended'):
+    for suite in meta.get('suites', {}):
+        if not suite or not suite.replace('-', '').isalnum(): raise ValueError('Invalid scenario name')
         if not copy(suite+'/report.json'):
             skipped=meta.get('suites',{}).get(suite,{})
-            if skipped.get('status') == 'skipped':
-                lines += ['', '## '+suite, '', '跳过 · '+skipped['reason']]
+            if skipped.get('status') in ('skipped', 'failed'):
+                lines += ['', '## '+suite, '', skipped['status']+' · '+str(skipped.get('reason') or skipped.get('error',''))]
             continue
         result=json.loads((output/suite/'report.json').read_text())
+        for name in ('theme-game-checks.json','interaction.json','visual-metrics.json','texture-transmission.json'):
+            copy(suite+'/'+name)
+        if suite == 'race':
+            for trial in (run/suite).glob('trial-[0-9]*.json'):
+                if trial.stem.removeprefix('trial-').isdigit():
+                    copy(suite+'/'+trial.name)
+        # Whitelisted derived diagnostics from our own scenarios; never include credentials or full game data.
+        for name in ('theme-game-checks.json','interaction.json','visual-metrics.json','texture-transmission.json'):
+            copy(suite+'/'+name)
+        if suite == 'race':
+            for trial in (run/suite).glob('trial-[0-9]*.json'):
+                if trial.stem.removeprefix('trial-').isdigit(): copy(suite+'/'+trial.name)
         lines += ['', '## '+suite, '']
         for step in result['steps']:
             lines.append(f"- {'通过' if step['passed'] else '失败'} · {step['name']}" + (' · '+str(step['error']) if step.get('error') else ''))

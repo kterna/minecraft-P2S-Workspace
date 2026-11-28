@@ -34,7 +34,16 @@ mode = "solid"
 
 
 def reply(body):
+    from perf_fixture import perf_reply
+    measured = perf_reply(body)
+    if measured is not None:
+        return measured
     messages = body['messages']
+    if any(m.get('role') == 'user' and str(m.get('content', '')).startswith('P2S-PREVIEW-') for m in messages):
+        from preview_fixture import preview_reply
+        preview = preview_reply(body)
+        if preview is not None:
+            return preview
     if any(m.get('role')=='user' and 'P2S-ADV-' in str(m.get('content','')) for m in messages):
         from advanced_fixture import advanced_reply
         advanced = advanced_reply(body)
@@ -122,7 +131,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(413)
                 return
             body = json.loads(self.rfile.read(length))
-            case, tag, msg, finish = reply(body)
+            outcome = None
+            from workbench_fixture import workbench_reply
+            outcome = workbench_reply(body, self.server.run_dir)
+            if any(m.get('role') == 'user' and str(m.get('content', '')).startswith('P2S-RACE-') for m in body.get('messages', [])):
+                from race_fixture import race_reply
+                outcome = race_reply(body, self.server.run_dir)
+            case, tag, msg, finish = outcome if outcome is not None else reply(body)
         except (ValueError, TypeError, KeyError):
             self.send_error(400)
             return
