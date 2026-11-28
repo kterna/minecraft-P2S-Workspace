@@ -62,7 +62,7 @@ public final class GoogleGenerativeAi extends HttpTransport {
             } else if (message instanceof AgentMessage.Assistant assistant) {
                 JsonObject replay = TransportSupport.replay(assistant, cfg);
                 JsonArray parts = Json.array(replay, "parts");
-                if (parts.isEmpty()) {
+                if (parts.size() == 0) {
                     if (!assistant.text().isBlank()) parts.add(textPart(assistant.text()));
                     for (AgentMessage.ToolCall call : assistant.toolCalls()) {
                         JsonObject function = new JsonObject();
@@ -131,7 +131,7 @@ public final class GoogleGenerativeAi extends HttpTransport {
             options.addProperty("includeThoughts", thinking != ThinkingLevel.OFF);
             generation.add("thinkingConfig", options);
         }
-        if (!generation.isEmpty()) body.add("generationConfig", generation);
+        if (generation.size() > 0) body.add("generationConfig", generation);
         return body;
     }
 
@@ -157,8 +157,8 @@ public final class GoogleGenerativeAi extends HttpTransport {
 
     private static void add(JsonArray contents, String role, Iterable<? extends JsonElement> parts) {
         JsonObject turn = content(role, parts);
-        if (turn.getAsJsonArray("parts").isEmpty()) return;
-        if (!contents.isEmpty()) {
+        if (turn.getAsJsonArray("parts").size() == 0) return;
+        if (contents.size() > 0) {
             JsonObject last = contents.get(contents.size() - 1).getAsJsonObject();
             if (Json.string(last, "role").equals(role)) {
                 last.getAsJsonArray("parts").addAll(turn.getAsJsonArray("parts"));

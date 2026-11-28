@@ -76,8 +76,8 @@ public final class BedrockConverse extends HttpTransport {
     }
 
     private static void append(JsonArray messages, String role, JsonArray blocks) {
-        if (blocks.isEmpty()) return;
-        if (!messages.isEmpty()) {
+        if (blocks.size() == 0) return;
+        if (messages.size() > 0) {
             JsonObject last = messages.get(messages.size() - 1).getAsJsonObject();
             if (role.equals(Json.string(last, "role"))) {
                 last.getAsJsonArray("content").addAll(blocks);
@@ -98,7 +98,7 @@ public final class BedrockConverse extends HttpTransport {
                 append(messages, "user", array(text(user.content())));
             } else if (message instanceof AgentMessage.Assistant assistant) {
                 JsonArray blocks = Json.array(TransportSupport.replay(assistant, cfg), "content");
-                if (blocks.isEmpty()) {
+                if (blocks.size() == 0) {
                     if (!assistant.text().isBlank()) blocks.add(text(assistant.text()));
                     for (AgentMessage.ToolCall call : assistant.toolCalls()) {
                         JsonObject use = field("input", TransportSupport.arguments(call));
@@ -154,7 +154,7 @@ public final class BedrockConverse extends HttpTransport {
             extra.add("thinking", options);
             body.add("additionalModelRequestFields", extra);
         }
-        if (!inference.isEmpty()) body.add("inferenceConfig", inference);
+        if (inference.size() > 0) body.add("inferenceConfig", inference);
         return body;
     }
 
@@ -288,7 +288,7 @@ public final class BedrockConverse extends HttpTransport {
                 if (!signature.isEmpty()) signedText.addProperty("signature", signature.toString());
                 reasoning.add("reasoningText", signedText);
             }
-            return reasoning.isEmpty() ? text(text.toString()) : field("reasoningContent", reasoning);
+            return reasoning.size() == 0 ? text(text.toString()) : field("reasoningContent", reasoning);
         }
     }
 }

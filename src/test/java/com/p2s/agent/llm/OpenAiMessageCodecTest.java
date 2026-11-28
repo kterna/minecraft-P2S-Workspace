@@ -54,8 +54,8 @@ class OpenAiMessageCodecTest {
 
         assertEquals("multipart", ((AgentMessage.User) decoded.messages().get(0)).content());
         var assistant = (AgentMessage.Assistant) decoded.messages().get(1);
-        assertEquals("get_project_state", assistant.toolCalls().getFirst().name());
-        assertFalse(assistant.toolCalls().getFirst().id().isBlank(), "Calls without ids get a synthetic id");
+        assertEquals("get_project_state", assistant.toolCalls().get(0).name());
+        assertFalse(assistant.toolCalls().get(0).id().isBlank(), "Calls without ids get a synthetic id");
         var result = (AgentMessage.ToolResult) decoded.messages().get(2);
         assertEquals("plain text result", result.content().get("text").getAsString());
     }

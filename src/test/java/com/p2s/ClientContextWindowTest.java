@@ -27,8 +27,8 @@ class ClientContextWindowTest {
         window.stream(context(raw), AbortSignal.none(), ignored -> {});
         var restored = SessionTranscript.decode(SessionTranscript.encode("system", raw));
         assertEquals(raw, restored);
-        assertEquals(raw.getFirst(), restored.getFirst());
-        assertEquals(review, restored.getLast());
+        assertEquals(raw.get(0), restored.get(0));
+        assertEquals(review, restored.get(restored.size() - 1));
     }
 
     @Test
@@ -41,29 +41,29 @@ class ClientContextWindowTest {
         raw.add(AgentMessage.User.of("review recent"));
         var checkpoint = ClientHistoryCompactor.compact(raw, ClientHistoryCompactor.Checkpoint.EMPTY, 128_000, 160,
                 ClientHistoryCompactor.Trigger.MANUAL, "", AbortSignal.none(), request -> {
-                    String text = request.getLast().get("content").getAsString();
+                    String text = request.get(request.size() - 1).get("content").getAsString();
                     assertFalse(text.contains("review recent"));
                     assertTrue(text.contains("step 0 "));
                     return "summary one";
                 });
         var first = checkpoint.project(raw);
-        assertEquals(raw.getFirst(), first.getFirst());
+        assertEquals(raw.get(0), first.get(0));
         assertTrue(first.contains(call));
         assertEquals(raw.get(raw.size() - 2), first.get(first.indexOf(call) + 1));
-        assertEquals(raw.getLast(), first.getLast());
+        assertEquals(raw.get(raw.size() - 1), first.get(first.size() - 1));
         assertEquals(checkpoint, ClientHistoryCompactor.Checkpoint.restore(checkpoint.firstKept(),
                 checkpoint.summary(), SessionTranscript.decode(SessionTranscript.encode("", raw))));
         for (int i = 0; i < 40; i++) raw.add(assistant("later " + i + " " + "z".repeat(60)));
         var second = ClientHistoryCompactor.compact(raw, checkpoint, 128_000, 160, ClientHistoryCompactor.Trigger.MANUAL,
                 "", AbortSignal.none(), request -> {
-                    String text = request.getLast().get("content").getAsString();
+                    String text = request.get(request.size() - 1).get("content").getAsString();
                     assertTrue(text.contains("summary one"));
                     assertTrue(text.contains("review recent"));
                     assertFalse(text.contains("step 0 "));
                     return "summary two";
                 });
         assertTrue(second.firstKept() > checkpoint.firstKept());
-        assertEquals(raw.getFirst(), second.project(raw).getFirst());
+        assertEquals(raw.get(0), second.project(raw).get(0));
     }
 
     @Test
@@ -76,8 +76,8 @@ class ClientContextWindowTest {
         List<AgentMessage> raw = conversation(80);
         var summaries = new AtomicInteger();
         var window = new ClientContextWindow((ctx, signal, sink) -> {
-            assertEquals(raw.getFirst(), ctx.messages().getFirst());
-            assertEquals(raw.getLast(), ctx.messages().getLast());
+            assertEquals(raw.get(0), ctx.messages().get(0));
+            assertEquals(raw.get(raw.size() - 1), ctx.messages().get(ctx.messages().size() - 1));
             assertTrue(ctx.messages().size() < raw.size());
             return assistant("done");
         }, () -> new ClientContextWindow.Settings(true, 1800, 180, ""), (messages, signal) -> "short summary",
@@ -97,9 +97,9 @@ class ClientContextWindowTest {
         List<AgentMessage> raw = conversation(80);
         ClientContextWindow window = window((ctx, signal, sink) -> {
             if (count.incrementAndGet() == 2) {
-                assertEquals(raw.getFirst(), ctx.messages().getFirst());
+                assertEquals(raw.get(0), ctx.messages().get(0));
                 assertTrue(ctx.messages().size() < raw.size());
-                assertEquals(raw.getLast(), ctx.messages().getLast());
+                assertEquals(raw.get(raw.size() - 1), ctx.messages().get(ctx.messages().size() - 1));
             }
             return AgentMessage.Assistant.failure(AgentMessage.StopReason.ERROR, "HTTP 400: context_length_exceeded");
         }, (messages, signal) -> { summaries.incrementAndGet(); return "short summary"; });

@@ -157,7 +157,7 @@ public final class Agent {
     public AgentLoop.Outcome continueRun() {
         AgentMessage last;
         synchronized (lock) {
-            last = messages.isEmpty() ? null : messages.getLast();
+            last = messages.isEmpty() ? null : messages.get(messages.size() - 1);
         }
         if (last == null) {
             throw new IllegalStateException("No messages to continue from");
@@ -281,7 +281,7 @@ public final class Agent {
                 items.clear();
                 return drained;
             }
-            return List.of(items.removeFirst());
+            return List.of(items.remove(0));
         }
 
         synchronized List<AgentMessage> clear() {

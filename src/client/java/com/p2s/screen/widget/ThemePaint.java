@@ -17,7 +17,7 @@ public final class ThemePaint {
     }
 
     public static int alpha(int argb, float opacity) {
-        int a = Math.round((argb >>> 24) * Math.clamp(opacity, 0f, 1f));
+        int a = Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, opacity)));
         return a << 24 | argb & 0x00ffffff;
     }
 
@@ -60,7 +60,7 @@ public final class ThemePaint {
 
         public float value(boolean enabled) {
             long now = P2SGameCompat.millis();
-            float t = Math.clamp((now - changedAt) / 100f, 0f, 1f);
+            float t = Math.max(0f, Math.min(1f, (now - changedAt) / 100f));
             float current = from + ((target ? 1f : 0f) - from) * t;
             if (target != enabled) {
                 target = enabled;

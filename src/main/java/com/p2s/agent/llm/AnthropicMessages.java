@@ -157,7 +157,7 @@ public final class AnthropicMessages extends HttpTransport {
             }
         }
         JsonArray messages = convertMessages(context.messages(), cfg);
-        if (cache && !messages.isEmpty()) {
+        if (cache && messages.size() > 0) {
             JsonObject last = messages.get(messages.size() - 1).getAsJsonObject();
             if ("user".equals(Json.string(last, "role"))) {
                 JsonArray content = last.getAsJsonArray("content");
@@ -438,7 +438,7 @@ public final class AnthropicMessages extends HttpTransport {
                             block.id = Json.string(start, "id");
                             block.name = Json.string(start, "name");
                             JsonObject input = Json.object(start, "input");
-                            if (input != null && !input.isEmpty()) {
+                            if (input != null && input.size() > 0) {
                                 block.input = input;
                             }
                             int position = toolIndex++;
@@ -600,7 +600,7 @@ public final class AnthropicMessages extends HttpTransport {
                 }
                 replay.add(saved);
             }
-            if (calls.isEmpty() && text.isBlank() && thinking.isBlank() && replay.isEmpty()) {
+            if (calls.isEmpty() && text.isBlank() && thinking.isBlank() && replay.size() == 0) {
                 return AgentMessage.Assistant.failure(StopReason.ERROR, "Model returned an empty response"
                         + (stopReason.isBlank() ? "" : " (stop_reason=" + stopReason + ")"));
             }

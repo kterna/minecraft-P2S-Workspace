@@ -32,12 +32,12 @@ class ClientSessionSnapshotTest {
 
         assertEquals("project-a", saved.projectId());
         assertEquals("a.toml", saved.selectedWorkspacePath());
-        assertEquals("Build project A", saved.messages().getFirst().text());
+        assertEquals("Build project A", saved.messages().get(0).text());
         assertEquals("A plan", saved.planExplanation());
-        assertEquals("A step", saved.planItems().getFirst().step());
+        assertEquals("A step", saved.planItems().get(0).step());
         assertEquals("choice-a", saved.pendingChoice().requestId());
         assertEquals("project-b", current.projectId());
-        assertEquals("Build project B", current.messages().getFirst().text());
+        assertEquals("Build project B", current.messages().get(0).text());
         assertNull(current.pendingChoice());
     }
 
@@ -76,7 +76,7 @@ class ClientSessionSnapshotTest {
                 false, "", "", "", 0, "[]", "", "[]");
         openProject("project-a", "a.toml");
 
-        assertEquals("Restored request", ClientSessionState.getMessages().getFirst().text());
+        assertEquals("Restored request", ClientSessionState.getMessages().get(0).text());
         assertEquals("Restored plan", ClientSessionState.getPlanExplanation());
         assertEquals(1, ClientSessionState.getPlanItems().size());
         assertEquals("choice", ClientSessionState.getPendingChoice().requestId());

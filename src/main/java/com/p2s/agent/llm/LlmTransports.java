@@ -93,7 +93,7 @@ public final class LlmTransports {
             if (text.isBlank()) {
                 continue;
             }
-            AgentMessage last = out.isEmpty() ? null : out.getLast();
+            AgentMessage last = out.isEmpty() ? null : out.get(out.size() - 1);
             if (user && last instanceof AgentMessage.User previous) {
                 out.set(out.size() - 1, new AgentMessage.User(previous.content() + "\n\n" + text, previous.timestamp()));
             } else if (!user && last instanceof AgentMessage.Assistant previous) {

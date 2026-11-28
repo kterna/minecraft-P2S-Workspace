@@ -46,8 +46,8 @@ public final class SessionTranscript {
             return decoded;
         }
         int offset = history.size() - decoded.size();
-        if (offset < 0 || offset > 1 || (offset == 1 && (history.getFirst() == null
-                || !new com.google.gson.JsonPrimitive("system").equals(history.getFirst().get("role"))))) {
+        if (offset < 0 || offset > 1 || (offset == 1 && (history.get(0) == null
+                || !new com.google.gson.JsonPrimitive("system").equals(history.get(0).get("role"))))) {
             return decoded; // Legacy history with unknown entries follows its original decoder.
         }
         List<AgentMessage> out = new ArrayList<>(decoded.size());

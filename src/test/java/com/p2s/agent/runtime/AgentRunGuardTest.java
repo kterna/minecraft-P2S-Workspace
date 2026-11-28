@@ -95,7 +95,8 @@ class AgentRunGuardTest {
         var run = guard.beginRun();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        try (var workers = Executors.newFixedThreadPool(2)) {
+        var workers = Executors.newFixedThreadPool(2);
+        try {
             var update = workers.submit(() -> guard.runIfCurrent(run, () -> {
                 entered.countDown();
                 try {
@@ -115,6 +116,8 @@ class AgentRunGuardTest {
             } finally {
                 release.countDown();
             }
+        } finally {
+            workers.shutdownNow();
         }
     }
 }

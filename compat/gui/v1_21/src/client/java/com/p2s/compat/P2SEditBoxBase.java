@@ -22,6 +22,14 @@ public class P2SEditBoxBase extends EditBox {
         super.renderWidget(gfx.unwrap(), mouseX, mouseY, partialTick);
     }
 
+    protected boolean p2sIsBordered() {
+        return super.isBordered();
+    }
+
+    protected boolean p2sCursorVisible() {
+        return (P2SGameCompat.millis() - ((P2SEditBoxAccess) this).p2s$focusedTime()) / 300 % 2 == 0;
+    }
+
     protected FormattedCharSequence p2sFormat(String text, int offset) {
         return ((P2SEditBoxAccess) this).p2s$formatter().apply(text, offset);
     }

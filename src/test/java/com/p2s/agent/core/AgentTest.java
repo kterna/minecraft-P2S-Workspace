@@ -59,7 +59,7 @@ class AgentTest {
         assertEquals(AgentEvent.EndReason.ABORTED, outcome.reason());
         assertFalse(agent.isRunning());
         assertFalse(agent.abort("again"), "No active run to abort");
-        var last = (AgentMessage.Assistant) agent.messages().getLast();
+        var last = (AgentMessage.Assistant) agent.messages().get(agent.messages().size() - 1);
         assertEquals(AgentMessage.StopReason.ABORTED, last.stopReason());
     }
 
@@ -68,7 +68,7 @@ class AgentTest {
         List<Agent> holder = new ArrayList<>();
         var stream = new ScriptedStream()
                 .then(call -> {
-                    holder.getFirst().steer(AgentMessage.User.of("make it taller"));
+                    holder.get(0).steer(AgentMessage.User.of("make it taller"));
                     return calls(ScriptedStream.call("a", "read"));
                 })
                 .then(text("ok"));
@@ -77,7 +77,7 @@ class AgentTest {
         agent.prompt(List.of(AgentMessage.User.of("build")));
 
         List<AgentMessage> second = stream.requests.get(1).messages();
-        assertEquals("make it taller", ((AgentMessage.User) second.getLast()).content());
+        assertEquals("make it taller", ((AgentMessage.User) second.get(second.size() - 1)).content());
         assertFalse(agent.hasQueuedMessages());
     }
 
@@ -90,8 +90,9 @@ class AgentTest {
 
         agent.followUp(AgentMessage.User.of("two"));
         agent.continueRun();
-        assertEquals("two", ((AgentMessage.User) stream.requests.get(1).messages().getLast()).content());
-        assertEquals("second", ((AgentMessage.Assistant) agent.messages().getLast()).text());
+        List<AgentMessage> secondRequest = stream.requests.get(1).messages();
+        assertEquals("two", ((AgentMessage.User) secondRequest.get(secondRequest.size() - 1)).content());
+        assertEquals("second", ((AgentMessage.Assistant) agent.messages().get(agent.messages().size() - 1)).text());
     }
 
     @Test
@@ -108,7 +109,7 @@ class AgentTest {
         var outcome = agent.prompt(List.of(AgentMessage.User.of("go")));
 
         assertEquals(AgentEvent.EndReason.ERROR, outcome.reason());
-        assertInstanceOf(AgentEvent.AgentEnd.class, seen.getLast());
+        assertInstanceOf(AgentEvent.AgentEnd.class, seen.get(seen.size() - 1));
         assertFalse(agent.isRunning());
         assertEquals("UI bug", agent.errorMessage());
     }

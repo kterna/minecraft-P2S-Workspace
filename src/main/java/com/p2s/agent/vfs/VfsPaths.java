@@ -40,8 +40,8 @@ public final class VfsPaths {
             }
             throw new VfsException("Path is required");
         }
-        if (!ROOTS.contains(parts.getFirst())) {
-            throw new VfsException("Unknown root '" + parts.getFirst() + "'. Paths start with workspace/, skills/ or agents/");
+        if (!ROOTS.contains(parts.get(0))) {
+            throw new VfsException("Unknown root '" + parts.get(0) + "'. Paths start with workspace/, skills/ or agents/");
         }
         return normalized;
     }

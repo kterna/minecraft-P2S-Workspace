@@ -135,7 +135,7 @@ final class AgentToolsV2 {
         boolean committed = bool(args, "committed");
         String text = committed ? fs.readCommitted(path) : fs.read(path);
         List<String> lines = text.isEmpty() ? List.of() : List.of(TextEdits.normalizeNewlines(text).split("\n", -1));
-        if (!lines.isEmpty() && lines.getLast().isEmpty()) {
+        if (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) {
             lines = lines.subList(0, lines.size() - 1);
         }
         int offset = Math.max(1, integer(args, "offset", 1));
@@ -281,7 +281,7 @@ final class AgentToolsV2 {
         payload.addProperty("path", path);
         List<JsonObject> results = fs.stageResults();
         if (!results.isEmpty()) {
-            JsonObject last = results.getLast();
+            JsonObject last = results.get(results.size() - 1);
             for (String key : List.of("staged", "staged_revision", "changed_blocks", "risk", "summary", "message", "warnings")) {
                 if (last.has(key)) {
                     payload.add(key, last.get(key));

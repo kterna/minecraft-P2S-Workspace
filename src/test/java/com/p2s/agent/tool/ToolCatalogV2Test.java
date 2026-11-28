@@ -60,7 +60,7 @@ class ToolCatalogV2Test {
                 .getAsJsonObject();
         ToolExtensions.register("test-mod", declaration, Set.of(), (context, args) -> new JsonObject());
         assertNotNull(ToolCatalogV2.find("measure_room"));
-        assertEquals("measure_room", ToolCatalogV2.all().getLast().name());
+        assertEquals("measure_room", ToolCatalogV2.all().get(ToolCatalogV2.all().size() - 1).name());
         assertThrows(IllegalArgumentException.class, () -> ToolExtensions.register("test-mod", declaration, Set.of(),
                 (context, args) -> new JsonObject()));
         JsonObject shadow = JsonParser.parseString(

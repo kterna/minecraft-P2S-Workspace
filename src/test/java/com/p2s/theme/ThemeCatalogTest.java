@@ -81,7 +81,7 @@ class ThemeCatalogTest {
         assertEquals("dusk", catalog.current().id());
         assertEquals(0xff554433, catalog.current().color("panel"));
         assertTrue(observed.isEmpty());
-        assertTrue(errors.getFirst().contains("player.json [themes[1].colors.panel]"), errors.toString());
+        assertTrue(errors.get(0).contains("player.json [themes[1].colors.panel]"), errors.toString());
 
         write("player.json", theme("dusk", "Dusk again", "\"panel\":\"#010203\""));
         catalog.reload(directory, "dusk", errors::add);
@@ -136,7 +136,7 @@ class ThemeCatalogTest {
         catalog.reload(directory, "temporary", errors::add);
         assertFalse(catalog.select("temporary"));
         assertEquals("ember", catalog.current().id());
-        assertTrue(errors.getFirst().startsWith("p2s_client.json [theme]"));
+        assertTrue(errors.get(0).startsWith("p2s_client.json [theme]"));
         assertTrue(catalog.select("indigo"));
         catalog.reload(directory, "missing", errors::add);
         assertEquals("indigo", catalog.current().id());
@@ -149,6 +149,6 @@ class ThemeCatalogTest {
         Path notDirectory = Files.createFile(directory.resolve("file"));
         catalog.reload(notDirectory, "mine", errors::add);
         assertEquals("mine", catalog.current().id());
-        assertTrue(errors.getFirst().startsWith("file [$]"), errors.toString());
+        assertTrue(errors.get(0).startsWith("file [$]"), errors.toString());
     }
 }

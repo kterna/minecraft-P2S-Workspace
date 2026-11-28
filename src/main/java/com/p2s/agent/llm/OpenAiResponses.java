@@ -324,7 +324,7 @@ public final class OpenAiResponses extends HttpTransport {
                     TransportSupport.origin(cfg, new JsonObject()), null);
         }
         JsonObject response = terminal[0];
-        if (Json.array(response, "output").isEmpty() && !doneItems.isEmpty()) {
+        if (Json.array(response, "output").size() == 0 && !doneItems.isEmpty()) {
             JsonArray output = new JsonArray();
             doneItems.values().forEach(output::add);
             response = response.deepCopy();

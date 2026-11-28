@@ -180,7 +180,7 @@ public abstract class HttpTransport implements StreamFunction {
         }
         try {
             JsonElement parsed = JsonParser.parseString(body);
-            if (parsed.isJsonArray() && !parsed.getAsJsonArray().isEmpty()) {
+            if (parsed.isJsonArray() && parsed.getAsJsonArray().size() > 0) {
                 parsed = parsed.getAsJsonArray().get(0);
             }
             if (parsed.isJsonObject()) {

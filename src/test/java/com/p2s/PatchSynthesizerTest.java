@@ -36,8 +36,8 @@ class PatchSynthesizerTest {
         PatchModels.PatchOperation roof = synthesis.patch().operations.stream()
                 .filter(op -> "roof".equals(op.part)).findFirst().orElseThrow();
         assertEquals(1, roof.oldActions.size());
-        assertEquals("minecraft:oak_slab", roof.oldActions.getFirst().block);
-        assertEquals("minecraft:spruce_slab", roof.newActions.getFirst().block);
+        assertEquals("minecraft:oak_slab", roof.oldActions.get(0).block);
+        assertEquals("minecraft:spruce_slab", roof.newActions.get(0).block);
         assertEquals("rev-1", synthesis.patch().baseRevision);
         // PatchValidator and the block diff resolve block states, which needs a bootstrapped game;
         // they are covered by the in-game checks listed in the migration notes.

@@ -586,7 +586,7 @@ public final class P2SClientConfig {
             root.addProperty("httpTimeoutSeconds", httpTimeoutSeconds);
             root.addProperty("useToolCall", useToolCall);
             root.addProperty("useStreaming", useStreaming);
-            if (!protocolSettings.isEmpty()) root.add("llm", protocolSettings.deepCopy());
+            if (protocolSettings.size() > 0) root.add("llm", protocolSettings.deepCopy());
             if (temperature != null) {
                 root.addProperty("temperature", temperature);
             }

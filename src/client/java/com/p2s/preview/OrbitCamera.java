@@ -95,7 +95,14 @@ public final class OrbitCamera {
         BlockPos a = ClientSelectionManager.getPos1();
         BlockPos b = ClientSelectionManager.getPos2();
         if (a != null && b != null) {
-            return AABB.encapsulatingFullBlocks(a, b);
+            return new AABB(
+                    Math.min(a.getX(), b.getX()),
+                    Math.min(a.getY(), b.getY()),
+                    Math.min(a.getZ(), b.getZ()),
+                    Math.max(a.getX(), b.getX()) + 1.0,
+                    Math.max(a.getY(), b.getY()) + 1.0,
+                    Math.max(a.getZ(), b.getZ()) + 1.0
+            );
         }
         return null;
     }

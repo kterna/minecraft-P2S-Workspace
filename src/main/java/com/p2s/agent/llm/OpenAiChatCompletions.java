@@ -324,7 +324,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             return AgentMessage.Assistant.failure(StopReason.ERROR, describeError(root.get("error")));
         }
         JsonArray choices = Json.array(root, "choices");
-        if (choices.isEmpty() || !choices.get(0).isJsonObject()) {
+        if (choices.size() == 0 || !choices.get(0).isJsonObject()) {
             return AgentMessage.Assistant.failure(StopReason.ERROR, "Response has no choices");
         }
         JsonObject choice = choices.get(0).getAsJsonObject();
@@ -383,7 +383,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             replay.addProperty("reasoningField", field);
         }
         if (message.has("reasoning_details") && message.get("reasoning_details").isJsonArray()
-                && !message.getAsJsonArray("reasoning_details").isEmpty()) {
+                && message.getAsJsonArray("reasoning_details").size() > 0) {
             replay.add("reasoningDetails", message.get("reasoning_details").deepCopy());
         }
         return new AgentMessage.Assistant(content.toString(), thinking.toString(), calls, reason, "",
@@ -482,7 +482,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
                 usage = usage(chunk);
             }
             JsonArray choices = Json.array(chunk, "choices");
-            if (choices.isEmpty() || !choices.get(0).isJsonObject()) {
+            if (choices.size() == 0 || !choices.get(0).isJsonObject()) {
                 return;
             }
             JsonObject choice = choices.get(0).getAsJsonObject();
@@ -575,7 +575,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
         /** OpenRouter streams reasoning_details as deltas; consecutive text/summary pieces merge (as pi does). */
         private void appendDetail(JsonObject detail) {
             String type = Json.string(detail, "type");
-            JsonObject last = reasoningDetails.isEmpty() ? null : reasoningDetails.get(reasoningDetails.size() - 1).getAsJsonObject();
+            JsonObject last = reasoningDetails.size() == 0 ? null : reasoningDetails.get(reasoningDetails.size() - 1).getAsJsonObject();
             String key = "reasoning.text".equals(type) ? "text" : "reasoning.summary".equals(type) ? "summary" : null;
             if (key != null && last != null && type.equals(Json.string(last, "type"))) {
                 // Distinct indexes/IDs are distinct reasoning items even when their types match.
@@ -628,7 +628,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
             if (!reasoningField.isEmpty()) {
                 replay.addProperty("reasoningField", reasoningField);
             }
-            if (!reasoningDetails.isEmpty()) {
+            if (reasoningDetails.size() > 0) {
                 replay.add("reasoningDetails", reasoningDetails);
             }
             return new AgentMessage.Assistant(text.toString(), thinking.toString(), calls, reason, "", now,

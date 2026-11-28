@@ -185,7 +185,7 @@ class AgentLoopTest {
         var results = results(outcome);
         assertTrue(results.get(0).content().get("ok").getAsBoolean(), "A finished call keeps its real result");
         assertEquals(AgentLoop.NOT_EXECUTED, code(results.get(1)));
-        assertInstanceOf(AgentEvent.AgentEnd.class, events.getLast());
+        assertInstanceOf(AgentEvent.AgentEnd.class, events.get(events.size() - 1));
     }
 
     @Test
@@ -234,7 +234,7 @@ class AgentLoopTest {
             throw new IllegalStateException("read failed");
         }));
         var stream = new ScriptedStream().then(calls(call("x", "read")));
-        var result = results(run(stream, tools)).getFirst();
+        var result = results(run(stream, tools)).get(0);
         assertTrue(result.isError());
         assertEquals("execution_failed", code(result));
         assertEquals("read failed", result.content().get("error").getAsString());
@@ -314,8 +314,9 @@ class AgentLoopTest {
         assertEquals(3, stream.requests.size());
         List<AgentMessage> second = stream.requests.get(1).messages();
         assertInstanceOf(AgentMessage.ToolResult.class, second.get(second.size() - 2));
-        assertEquals("also check the roof", ((AgentMessage.User) second.getLast()).content());
-        assertEquals("now the door", ((AgentMessage.User) stream.requests.get(2).messages().getLast()).content());
+        assertEquals("also check the roof", ((AgentMessage.User) second.get(second.size() - 1)).content());
+        List<AgentMessage> third = stream.requests.get(2).messages();
+        assertEquals("now the door", ((AgentMessage.User) third.get(third.size() - 1)).content());
     }
 
     @Test

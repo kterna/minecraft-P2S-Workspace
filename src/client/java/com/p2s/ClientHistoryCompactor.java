@@ -137,7 +137,7 @@ final class ClientHistoryCompactor {
             retained += groupTokens;
         }
         // Summarizing the pinned first task alone does not free any context.
-        if (previous.firstKept() == 0 && start == 1 && isTask(transcript.getFirst())) {
+        if (previous.firstKept() == 0 && start == 1 && isTask(transcript.get(0))) {
             return 0;
         }
         return start;
@@ -158,7 +158,7 @@ final class ClientHistoryCompactor {
         }
         int cut = findCut(transcript, previous, keep);
         if (trigger == Trigger.OVERFLOW && !transcript.isEmpty()
-                && transcript.getLast() instanceof AgentMessage.ToolResult) {
+                && transcript.get(transcript.size() - 1) instanceof AgentMessage.ToolResult) {
             int lastBatch = transcript.size() - 1;
             while (lastBatch > previous.firstKept() && transcript.get(lastBatch) instanceof AgentMessage.ToolResult) {
                 lastBatch--;

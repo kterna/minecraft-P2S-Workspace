@@ -100,7 +100,7 @@ class ScriptSandboxTest {
         var uncaught = run("tools.fail({})");
         assertFalse(uncaught.ok());
         assertTrue(uncaught.error().contains("boom"));
-        assertFalse(uncaught.calls().getFirst().ok());
+        assertFalse(uncaught.calls().get(0).ok());
     }
 
     @Test

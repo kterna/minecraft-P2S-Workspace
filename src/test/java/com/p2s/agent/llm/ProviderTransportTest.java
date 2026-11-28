@@ -38,7 +38,7 @@ class ProviderTransportTest {
 
     private static StreamFunction.Context savedHistory(AgentMessage.Assistant message) {
         assertEquals(AgentMessage.StopReason.TOOL_USE, message.stopReason(), message.errorMessage());
-        var result = new AgentMessage.ToolResult(message.toolCalls().getFirst().id(), "read", new JsonObject(), false, 0);
+        var result = new AgentMessage.ToolResult(message.toolCalls().get(0).id(), "read", new JsonObject(), false, 0);
         var wire = OpenAiMessageCodec.toWire("sys", List.of(AgentMessage.User.of("hi"), message, result));
         var decoded = OpenAiMessageCodec.fromWire(wire);
         return new StreamFunction.Context(decoded.systemPrompt(), decoded.messages(), List.of(READ));

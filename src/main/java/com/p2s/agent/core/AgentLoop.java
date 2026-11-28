@@ -52,7 +52,7 @@ public final class AgentLoop {
         if (messages.isEmpty()) {
             throw new IllegalStateException("Cannot continue: no messages in context");
         }
-        if (messages.getLast() instanceof Assistant) {
+        if (messages.get(messages.size() - 1) instanceof Assistant) {
             throw new IllegalStateException("Cannot continue from an assistant message");
         }
         emit.accept(new AgentEvent.AgentStart());

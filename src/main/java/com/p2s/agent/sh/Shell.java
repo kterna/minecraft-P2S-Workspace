@@ -309,7 +309,7 @@ public final class Shell {
                 input = readFile(command.stdinFile());
             }
             List<String> args = expand(command.words());
-            String name = args.removeFirst();
+            String name = args.remove(0);
             Out out;
             try {
                 out = dispatch(name, args, input);
@@ -598,7 +598,7 @@ public final class Shell {
         if (args.isEmpty()) {
             throw new ShellError("usage: printf FORMAT [ARG...]");
         }
-        String format = unescape(args.getFirst());
+        String format = unescape(args.get(0));
         List<String> values = args.subList(1, args.size());
         StringBuilder out = new StringBuilder();
         int used = 0;
@@ -745,7 +745,7 @@ public final class Shell {
             if (operands.isEmpty()) {
                 throw new ShellError("usage: grep [OPTIONS] PATTERN [FILE...]");
             }
-            patterns.add(operands.removeFirst());
+            patterns.add(operands.remove(0));
         }
         boolean recursive = opts.has('r') || opts.has('R');
         List<Pattern> compiled = new ArrayList<>();
@@ -899,7 +899,7 @@ public final class Shell {
 
     private Out uniq(List<String> args, String stdin) {
         Opts opts = new Opts(args, "", "cdu", '\0');
-        List<String> lines = lines(inputs(opts.operands, stdin).getFirst());
+        List<String> lines = lines(inputs(opts.operands, stdin).get(0));
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < lines.size()) {
@@ -929,7 +929,7 @@ public final class Shell {
         }
         List<int[]> ranges = parseRanges(list);
         StringBuilder out = new StringBuilder();
-        for (String line : lines(inputs(opts.operands, stdin).getFirst())) {
+        for (String line : lines(inputs(opts.operands, stdin).get(0))) {
             if (byChars) {
                 StringBuilder picked = new StringBuilder();
                 for (int i = 0; i < line.length(); i++) {
@@ -1077,7 +1077,7 @@ public final class Shell {
         List<String> operands = files(args);
         try {
             if (operands.size() == 1) {
-                String path = VfsPaths.normalize(operands.getFirst(), false);
+                String path = VfsPaths.normalize(operands.get(0), false);
                 String committed;
                 try {
                     committed = fs.readCommitted(path);
@@ -1104,7 +1104,7 @@ public final class Shell {
         if (opts.operands.size() != 1) {
             throw new ShellError("usage: tomlfmt [-i] WORKSPACE_FILE");
         }
-        String path = opts.operands.getFirst();
+        String path = opts.operands.get(0);
         try {
             String formatted = WorkspaceDocs.print(WorkspaceDocs.parse(readFile(path)));
             if (opts.has('i')) {

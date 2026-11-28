@@ -35,11 +35,18 @@ class ContextBuilderTest {
     }
 
     private static List<String> shape(List<AgentMessage> messages) {
-        return messages.stream().map(m -> switch (m) {
-            case AgentMessage.User u -> "U:" + u.content();
-            case AgentMessage.Assistant a -> a.hasToolCalls() ? "A:" + a.toolCalls().size() : "A:" + a.text();
-            case AgentMessage.ToolResult r -> "R:" + r.toolCallId()
-                    + (r.content().has("error_code") ? "!" + r.content().get("error_code").getAsString() : "");
+        return messages.stream().map(m -> {
+            if (m instanceof AgentMessage.User u) {
+                return "U:" + u.content();
+            }
+            if (m instanceof AgentMessage.Assistant a) {
+                return a.hasToolCalls() ? "A:" + a.toolCalls().size() : "A:" + a.text();
+            }
+            if (m instanceof AgentMessage.ToolResult r) {
+                return "R:" + r.toolCallId()
+                        + (r.content().has("error_code") ? "!" + r.content().get("error_code").getAsString() : "");
+            }
+            throw new AssertionError("Unexpected message: " + m);
         }).toList();
     }
 

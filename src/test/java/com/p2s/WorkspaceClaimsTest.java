@@ -64,7 +64,8 @@ class WorkspaceClaimsTest {
         assertFalse(SubagentManager.awaitCompletion(monitor, () -> true, 1, AbortSignal.none()));
         var signal = AbortSignal.create();
         var entered = new java.util.concurrent.CountDownLatch(1);
-        try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
             var waiter = executor.submit(() -> assertThrows(AbortSignal.AbortedException.class,
                     () -> SubagentManager.awaitCompletion(monitor, () -> {
                         entered.countDown();
@@ -73,6 +74,8 @@ class WorkspaceClaimsTest {
             assertTrue(entered.await(2, java.util.concurrent.TimeUnit.SECONDS));
             signal.abort("Stop");
             waiter.get(2, java.util.concurrent.TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
         }
     }
 

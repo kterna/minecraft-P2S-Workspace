@@ -586,7 +586,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         int bx1 = bx2 - font.width(start) - 10;
         if (ly + 2 >= clipTop && ly + 15 <= clipBottom) {
             primaryButton(gfx, "start-review", bx1, ly + 2, bx2, ly + 15, start, mouseX, mouseY,
-                    () -> openReview(pending.getFirst().path()));
+                    () -> openReview(pending.get(0).path()));
         }
         return y + h + 6;
     }
@@ -703,7 +703,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.size", size).getString(), PAD, y, c("muted"), false);
                 y += LINE;
             }
-            if (s.has("materials") && !s.getAsJsonArray("materials").isEmpty()) {
+            if (s.has("materials") && s.getAsJsonArray("materials").size() > 0) {
                 gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.materials").getString(), PAD, y + 4, c("muted"), false);
                 int mx = PAD + font.width(P2SI18n.tr("screen.p2s.wb.review.materials").getString()) + 4;
                 for (var element : s.getAsJsonArray("materials")) {
@@ -821,7 +821,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                     () -> discardOpen = false);
         } else if (!pending.isEmpty()) {
             String next = P2SI18n.tr("screen.p2s.wb.next").getString() + " →";
-            String target = pending.getFirst().path();
+            String target = pending.get(0).path();
             primaryButton(gfx, "next", x, y + 4, x + font.width(next) + 12, y + INPUT - 4, next, mouseX, mouseY,
                     () -> selectFile(target));
         }
@@ -860,7 +860,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         if (filePath.isEmpty() || files.stream().noneMatch(f -> f.path().equals(filePath))) {
             String selected = ClientSessionState.getSelectedWorkspacePath();
-            filePath = selected != null && !selected.isBlank() ? selected : files.getFirst().path();
+            filePath = selected != null && !selected.isBlank() ? selected : files.get(0).path();
         }
         int listW = Math.min(96, (pw - PAD * 2) / 3);
         int lx = PAD;
@@ -1156,7 +1156,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             String selected = ClientSessionState.getSelectedWorkspacePath();
             boolean selectedPending = pending.stream().anyMatch(f -> f.path().equals(selected));
             if (!selectedPending && !pending.isEmpty() && !appliedPath.equals(selected)) {
-                selectFile(pending.getFirst().path());
+                selectFile(pending.get(0).path());
             }
         }
         layoutInputs();

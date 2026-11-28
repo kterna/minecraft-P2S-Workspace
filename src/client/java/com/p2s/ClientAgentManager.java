@@ -898,7 +898,7 @@ public final class ClientAgentManager {
         }
         payload.add("matches", arr);
         payload.addProperty("count", arr.size());
-        if (arr.isEmpty()) {
+        if (arr.size() == 0) {
             payload.addProperty("warning", "No matches");
         }
         return payload;

@@ -392,7 +392,7 @@ public final class Geo {
             }
             work = next;
         }
-        return work.getFirst();
+        return work.get(0);
     }
 
     private static double dist(int[] a, int[] b) {
@@ -503,7 +503,7 @@ public final class Geo {
                     int z = (int) (long) row.getKey().intValue();
                     List<Integer> xs = row.getValue();
                     xs.sort(Comparator.naturalOrder());
-                    int start = xs.getFirst();
+                    int start = xs.get(0);
                     int prev = start;
                     for (int i = 1; i <= xs.size(); i++) {
                         boolean end = i == xs.size() || xs.get(i) != prev + 1;

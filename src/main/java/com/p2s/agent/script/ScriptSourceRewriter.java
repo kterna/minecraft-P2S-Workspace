@@ -125,9 +125,9 @@ public final class ScriptSourceRewriter {
                 lastWord = "";
                 continue;
             }
-            if (c == '`' || (c == '}' && !templateDepth.isEmpty() && templateDepth.getLast() == braceDepth)) {
+            if (c == '`' || (c == '}' && !templateDepth.isEmpty() && templateDepth.get(templateDepth.size() - 1) == braceDepth)) {
                 if (c == '}') {
-                    templateDepth.removeLast();
+                    templateDepth.remove(templateDepth.size() - 1);
                 }
                 // Template text up to the closing backtick or the next ${.
                 int j = i + 1;
@@ -329,7 +329,7 @@ public final class ScriptSourceRewriter {
                 || decl.getVariables().size() != 1) {
             return;
         }
-        VariableInitializer variable = decl.getVariables().getFirst();
+        VariableInitializer variable = decl.getVariables().get(0);
         Set<String> names = targetNames(variable.getTarget());
         if (names.isEmpty() || !closureReferences(loop.getBody(), names)) {
             return;

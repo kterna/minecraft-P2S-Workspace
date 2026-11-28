@@ -149,7 +149,7 @@ class AgentToolsV2Test {
                 "{\"path\":\"workspace/house.toml\",\"edits\":[{\"old_text\":\"minecraft:oak_slab\",\"new_text\":\"minecraft:spruce_slab\"}]}");
         assertTrue(result.get("ok").getAsBoolean(), result.toString());
         assertEquals(3, result.get("changed_blocks").getAsInt());
-        assertEquals("rev-1", host.staged.getFirst().get("base_revision").getAsString());
+        assertEquals("rev-1", host.staged.get(0).get("base_revision").getAsString());
         assertTrue(host.toml.contains("minecraft:spruce_slab"));
     }
 
@@ -195,10 +195,10 @@ class AgentToolsV2Test {
         assertEquals("rev-1", call(tools.get("read"), readPath).get("staged_revision").getAsString());
         host.revision = "another-agent";
         assertTrue(AgentToolResult.isErrorPayload(call(tools.get("write"), args.toString())));
-        assertEquals("rev-1", host.staged.getFirst().get("base_revision").getAsString());
+        assertEquals("rev-1", host.staged.get(0).get("base_revision").getAsString());
         call(tools.get("read"), readPath);
         assertFalse(AgentToolResult.isErrorPayload(call(tools.get("write"), args.toString())));
-        assertEquals("another-agent", host.staged.getLast().get("base_revision").getAsString());
+        assertEquals("another-agent", host.staged.get(host.staged.size() - 1).get("base_revision").getAsString());
 
         FakeHost fresh = new FakeHost(false);
         args.addProperty("base_revision", fresh.revision);
@@ -212,9 +212,9 @@ class AgentToolsV2Test {
         args.addProperty("path", "workspace/new.toml");
         args.addProperty("content", host.toml);
         assertFalse(AgentToolResult.isErrorPayload(call(tools(host).get("write"), args.toString())));
-        assertTrue(host.staged.getFirst().get("create").getAsBoolean());
-        assertEquals(args.get("content"), host.staged.getFirst().get("workspace_toml"));
-        assertFalse(host.staged.getFirst().has("base_revision"));
+        assertTrue(host.staged.get(0).get("create").getAsBoolean());
+        assertEquals(args.get("content"), host.staged.get(0).get("workspace_toml"));
+        assertFalse(host.staged.get(0).has("base_revision"));
         assertFalse(host.calls.contains("create_workspace_file"));
     }
 

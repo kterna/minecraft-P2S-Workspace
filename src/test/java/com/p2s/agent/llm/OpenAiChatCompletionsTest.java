@@ -67,13 +67,13 @@ class OpenAiChatCompletionsTest {
         String body = chunk("{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":{\"name\":\"propose_patch\",\"arguments\":\"{}\"}}]}", "length");
         AgentMessage.Assistant message = OpenAiChatCompletions.parseStream(body, events::add);
         assertEquals(StopReason.LENGTH, message.stopReason());
-        assertFalse(message.toolCalls().getFirst().hasValidArguments());
+        assertFalse(message.toolCalls().get(0).hasValidArguments());
     }
 
     @Test
     void malformedArgumentJsonIsInvalid() throws Exception {
         String body = chunk("{\"tool_calls\":[{\"index\":0,\"id\":\"c\",\"function\":{\"name\":\"propose_patch\",\"arguments\":\"{\\\"path\\\": }\"}}]}", "tool_calls");
-        AgentMessage.ToolCall call = OpenAiChatCompletions.parseStream(body, events::add).toolCalls().getFirst();
+        AgentMessage.ToolCall call = OpenAiChatCompletions.parseStream(body, events::add).toolCalls().get(0);
         assertFalse(call.hasValidArguments());
         assertNull(call.arguments());
     }
@@ -93,7 +93,7 @@ class OpenAiChatCompletionsTest {
                 + "\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"read_skill\",\"arguments\":{\"id\":\"x\"}}}]}}]}";
         AgentMessage.Assistant message = OpenAiChatCompletions.parseResponse(withTools, events::add);
         assertEquals(StopReason.TOOL_USE, message.stopReason());
-        assertEquals("x", message.toolCalls().getFirst().arguments().get("id").getAsString());
+        assertEquals("x", message.toolCalls().get(0).arguments().get("id").getAsString());
 
         AgentMessage.Assistant empty = OpenAiChatCompletions.parseResponse(
                 "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"\"}}]}", events::add);
