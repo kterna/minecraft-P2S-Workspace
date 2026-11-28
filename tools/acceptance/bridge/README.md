@@ -40,3 +40,5 @@ python3 build.py --version 1.21 --classpath-file "$P2S_NAMED_CP" \
 | session.new / session.restore | 恢复提供当前项目已存在的存档 `id` |
 
 自动化可以根据 widgets 的逻辑坐标生成实际鼠标输入。将游戏窗口逻辑坐标换算成显示坐标时应考虑窗口原点、GLFW 帧缓冲与窗口比例以及 GUI 缩放。本机 Xvfb 下的单屏场景可直接按 `windowX + x * windowWidth / guiWidth` 换算，Y 同理。真实截屏、焦点和遮挡用显示系统测量。
+
+预览版的 companion 额外提供 `GET /preview`（实际相机、精确玩家坐标、虚影数与选中状态）、`POST /preview/visibility`、`POST /preview/frame`（带世界坐标投影的单帧）以及 `POST /preview/discard_receipt`。最后一项直接读取指定待审文件的真实服务端回执；玩家界面的丢弃操作由另一独立用例验证。新工作台打开时，`GET /state` 还可读取该帧的交互区域、标签和待审层状态。测试动作仍使用真实键鼠。帧时间探针在 `perf.start` 和 `perf.stop` 之间采集单调时钟，附真实快照与落盘调用的起止标记。`perf.seed_session` 只在隔离世界的测试项目中写入固定模板的短/长存档。

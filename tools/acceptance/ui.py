@@ -135,6 +135,17 @@ class Window:
         press(self.display, button, 0, 0)
         self.flush()
 
+    def resize(self, width, height):
+        if not 320 <= width <= 8192 or not 240 <= height <= 8192:
+            raise ValueError("Unsupported game window size")
+        screen = bind(self.x, "XDefaultScreen", Int, Ptr)(self.display)
+        max_width = bind(self.x, "XDisplayWidth", Int, Ptr, Int)(self.display, screen)
+        max_height = bind(self.x, "XDisplayHeight", Int, Ptr, Int)(self.display, screen)
+        if width > max_width or height > max_height:
+            raise ValueError("Requested size exceeds the private display dimensions")
+        bind(self.x, "XResizeWindow", Int, Ptr, ULong, UInt, UInt)(self.display, self.window, width, height)
+        self.flush()
+
     def request_quit(self):
         """Send the same WM_DELETE_WINDOW request as the window manager close button."""
         class ClientMessage(c.Structure):
@@ -188,6 +199,9 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("info")
     sub.add_parser("quit",help="Close this game window and let Minecraft save the isolated world")
+    resize = sub.add_parser("resize", help="Resize this private game window in physical pixels")
+    resize.add_argument("width",type=int)
+    resize.add_argument("height",type=int)
     sub.add_parser("screenshot").add_argument("path", type=Path)
     click = sub.add_parser("click")
     click.add_argument("x", type=int); click.add_argument("y", type=int); click.add_argument("button", nargs="?", type=int, default=1)
@@ -199,6 +213,8 @@ def main():
     try:
         if args.command == "info":
             print(json.dumps({"title":window.title, "width":window.width, "height":window.height,"left":window.left,"top":window.top}))
+        elif args.command == "resize":
+            window.resize(args.width,args.height)
         elif args.command == "quit":
             window.request_quit()
         elif args.command == "screenshot":

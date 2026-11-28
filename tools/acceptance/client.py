@@ -162,7 +162,7 @@ def development_args(manifest, args):
 
 def game_options(args):
     return ("version:3953\nonboardAccessibility:false\nfullscreen:false\nsoundCategory_master:0.0\n"
-            "renderDistance:3\nsimulationDistance:3\nmaxFps:30\nenableVsync:false\ntutorialStep:none\n"
+            f"renderDistance:3\nsimulationDistance:5\nmaxFps:{args.max_fps}\nenableVsync:false\npauseOnLostFocus:false\ntutorialStep:none\n"
             f"guiScale:{args.gui_scale}\nlang:{args.lang}\n")
 
 
@@ -212,6 +212,35 @@ def fabric_versions(project, version):
     return values["loader_version"].strip(), values["fabric_version"].strip()
 
 
+def machine_load_check():
+    """Do not overlap another Minecraft client or a Gradle JVM on this shared test host."""
+    for proc in Path('/proc').glob('[0-9]*/cmdline'):
+        try:
+            args = proc.read_bytes().split(b'\0')
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+        if not args or args[0].rsplit(b'/',1)[-1] not in (b'java',b'javaw'):
+            continue
+        kind = None
+        for arg in args[1:]:
+            if arg.startswith((b'org.gradle.launcher.',b'org.gradle.wrapper.',b'worker.org.gradle.')):
+                kind = 'Gradle'
+            if arg in (b'net.fabricmc.loader.impl.launch.knot.KnotClient',b'net.minecraft.client.main.Main'):
+                kind = 'Minecraft client'
+            if arg.startswith(b'@'):
+                try:
+                    path = Path('/proc')/proc.parent.name/'cwd'/os.fsdecode(arg[1:])
+                    if path.is_file() and path.stat().st_size < 1048576:
+                        with path.open('rb') as handle:
+                            content = handle.read()
+                        if b'net.fabricmc.loader.impl.launch.knot.KnotClient' in content or b'net.minecraft.client.main.Main' in content:
+                            kind = 'Minecraft client'
+                except (OSError,ValueError):
+                    pass
+        if kind:
+            raise ValueError(f'Host already has a {kind} JVM (PID {proc.parent.name}); wait before starting another client or build')
+
+
 def prepare(args):
     run = args.run_dir.resolve()
     args.project = args.project.resolve()
@@ -236,6 +265,13 @@ def prepare(args):
         if Path("/proc", str(pid)).exists():
             raise ValueError("There is an active client associated with this run directory")
         (run / "display.json").unlink()
+    args.cache.mkdir(parents=True, exist_ok=True)
+    machine_lock = (args.cache / ".single-client-lock").open("a")
+    try:
+        fcntl.flock(machine_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        raise ValueError("Another acceptance client/build owns this cache; run them serially") from exc
+    machine_load_check()
     java = java_home(args.java_home)
     game = private_game(run, args)
     gh = args.gradle_home.resolve()
@@ -264,10 +300,11 @@ def prepare(args):
         java_args.extend(["--quickPlaySingleplayer", args.quick_world])
     (run / "java.args").write_text("\n".join('"'+s.replace("\\","\\\\").replace('"','\\"')+'"' for s in java_args) + "\n")
     (run / "launch.json").write_text(json.dumps({"java":str(java/"bin"/"java"), "project":str(args.project), "version":args.version,
-          "width":args.width,"height":args.height,"guiScale":args.gui_scale,"assets":args.assets,"gameDir":str(game)}, indent=2))
+          "width":args.width,"height":args.height,"guiScale":args.gui_scale,"maxFps":args.max_fps,"assets":args.assets,"gameDir":str(game)}, indent=2))
     if args.prepare_only:
         print(f"Prepared Minecraft {args.version}: {run / 'launch.json'}")
         return
+    machine_load_check()
     xvfb = shutil.which("xvfb-run")
     if not xvfb:
         raise ValueError("xvfb-run and xauth are required")
@@ -330,6 +367,7 @@ def main():
     p.add_argument("--quick-world", help="World in the private run/game/saves directory")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
+    p.add_argument("--max-fps",type=int,choices=range(10,261),metavar="10..260",default=30)
     p.add_argument("--gui-scale", type=int, default=2)
     p.add_argument("--lang", choices=("en_us","zh_cn"), default="en_us")
     p.add_argument("--assets", choices=("visual","full"), default="visual")

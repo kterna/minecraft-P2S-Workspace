@@ -37,13 +37,15 @@ with tempfile.TemporaryDirectory(dir=args.output) as temp:
     subprocess.run([
         str(jdk_bin / 'javac') if jdk_bin else 'javac', '--release', '21', '-proc:none',
         '--add-modules', 'jdk.httpserver', '-cp', classpath, '-d', str(classes),
-        str(root / 'src/main/java/com/p2s/AcceptanceBridge.java')
+        *map(str,sorted((root / 'src/main/java').rglob('*.java')))
     ], check=True)
     archive_path = Path(temp) / jar.name
     with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED) as archive:
         for p in sorted(classes.rglob('*.class')):
             archive.write(p, p.relative_to(classes))
-        archive.write(root / 'src/main/resources/fabric.mod.json', 'fabric.mod.json')
+        resources = root / 'src/main/resources'
+        for p in sorted(resources.rglob('*')):
+            if p.is_file(): archive.write(p,p.relative_to(resources))
     archive_path.replace(jar)
     print(jar, flush=True)
     if args.mappings:

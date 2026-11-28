@@ -38,11 +38,13 @@ public final class AcceptanceBridge implements ClientModInitializer {
     @Override public void onInitializeClient() {
         String optIn = System.getProperty("p2s.acceptance.gameDir", "");
         if (!Boolean.getBoolean("p2s.acceptance.enabled") || optIn.isBlank()) return;
+        PreviewObserver.register();
         ClientLifecycleEvents.CLIENT_STARTED.register(mc -> {
             try {
                 Path real = mc.gameDirectory.toPath().toRealPath();
                 if (!real.equals(Path.of(optIn).toRealPath()) || !Files.isRegularFile(real.resolve(MARKER), LinkOption.NOFOLLOW_LINKS)) return;
                 fixture = real;
+                FrameProbe.install();
                 byte[] random = new byte[32];
                 new SecureRandom().nextBytes(random);
                 bearer = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
@@ -90,6 +92,34 @@ public final class AcceptanceBridge implements ClientModInitializer {
             String method = ex.getRequestMethod();
             if (path.equals("/state") && method.equals("GET")) {
                 result = onClient(mc, () -> state(mc)).get(8,TimeUnit.SECONDS);
+            } else if (path.equals("/preview") && method.equals("GET")) {
+                result = onClient(mc, () -> {
+                    if (!isolated(mc)) throw new Problem(409,"singleplayer fixture not ready");
+                    return PreviewObserver.state(mc);
+                }).get(8,TimeUnit.SECONDS);
+            } else if (path.startsWith("/preview/") && method.equals("POST")) {
+                byte[] bytes = ex.getRequestBody().readNBytes(MAX_BODY+1);
+                if (bytes.length>MAX_BODY) throw new Problem(413,"request too large");
+                JsonObject body = JsonParser.parseString(new String(bytes,StandardCharsets.UTF_8)).getAsJsonObject();
+                result = onClient(mc, () -> {
+                    if (!isolated(mc)) throw new Problem(409,"singleplayer fixture not ready");
+                    return switch (path) {
+                        case "/preview/frame" -> PreviewObserver.nextFrame(fixture,body,()->isolated(mc));
+                        case "/preview/visibility" -> {
+                            JsonElement hidden=body.get("hidden");
+                            if (hidden==null || !hidden.isJsonPrimitive() || !hidden.getAsJsonPrimitive().isBoolean()) throw new Problem(400,"expected hidden boolean");
+                            yield CompletableFuture.completedFuture(PreviewObserver.setHidden(hidden.getAsBoolean()));
+                        }
+                        case "/preview/discard_receipt" -> {
+                            String selected=field(body,"path");
+                            if (!localModel() || !selected.equals(ClientSessionState.getSelectedWorkspacePath())
+                                    || !selected.equals(ClientSessionState.getPendingPath())) throw new Problem(409,"select pending file in local fixture");
+                            JsonObject args=new JsonObject();args.addProperty("path",selected);args.addProperty("reason","Acceptance test");
+                            yield ClientToolBridge.call("session_discard_patch",args);
+                        }
+                        default -> throw new Problem(404,"unknown preview endpoint");
+                    };
+                }).thenCompose(f->f).get(14,TimeUnit.SECONDS);
             } else if (path.equals("/world/block") && method.equals("GET")) {
                 Map<String,String> query = new HashMap<>();
                 String raw = Objects.requireNonNullElse(ex.getRequestURI().getRawQuery(), "");
@@ -165,6 +195,7 @@ public final class AcceptanceBridge implements ClientModInitializer {
         } catch(Exception ignored) { r.addProperty("codeSourceName",""); }
         r.addProperty("mcVersion",SharedConstants.getCurrentVersion().getName());
         r.addProperty("screen",mc.screen==null?"":mc.screen.getClass().getName());
+        r.add("workbench", WorkbenchObserver.state(mc.screen));
         r.addProperty("guiWidth",mc.getWindow().getGuiScaledWidth());r.addProperty("guiHeight",mc.getWindow().getGuiScaledHeight());
         r.addProperty("windowX",mc.getWindow().getX());r.addProperty("windowY",mc.getWindow().getY());
         r.addProperty("windowWidth",mc.getWindow().getWidth());r.addProperty("windowHeight",mc.getWindow().getHeight());
@@ -243,6 +274,7 @@ public final class AcceptanceBridge implements ClientModInitializer {
     private CompletableFuture<JsonObject> action(Minecraft mc,JsonObject body) {
         if(!isolated(mc) || !ClientServerBridge.hasRequiredServer()) throw new Problem(409,"singleplayer fixture or P2S server bridge not ready");
         String a=field(body,"action");
+        if (a.startsWith("perf.")) return CompletableFuture.completedFuture(FrameProbe.action(a,body));
         if(Set.of("message","choice","compact","patch.apply","patch.apply_all","patch.discard").contains(a) && !localModel())
             throw new Problem(409,"set a loopback model endpoint in the fixture first");
         JsonObject result=object(true);result.addProperty("accepted",true);
