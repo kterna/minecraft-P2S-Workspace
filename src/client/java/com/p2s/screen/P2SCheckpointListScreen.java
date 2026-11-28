@@ -111,7 +111,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
 
         modeButton = p2sAddRenderableWidget(P2SFlatButton.themed(modeLabel(), btn -> {
             ClientSessionState.toggleRollbackMode();
-            btn.setMessage(modeLabel());
+            P2SWidgetCompat.setMessage(btn, modeLabel());
             refreshRows();
             refreshControls();
         }).bounds(left + 342, bottomY, 120, BUTTON_HEIGHT).build());
@@ -153,11 +153,11 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
                 boolean isSelected = checkpoint.id() != null && checkpoint.id().equals(selectedId);
                 P2SFlatButton.setSelected(rowBtn, isSelected);
                 String prefix = isSelected ? "› " : "  ";
-                rowBtn.setMessage(P2SI18n.lit(prefix + label + "  [" + revision + "]"));
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.lit(prefix + label + "  [" + revision + "]"));
                 rowBtn.visible = true;
                 rowBtn.active = !isSelected;
             } else {
-                rowBtn.setMessage(P2SI18n.empty());
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.empty());
                 rowBtn.visible = false;
                 rowBtn.active = false;
             }
@@ -184,7 +184,7 @@ public class P2SCheckpointListScreen extends P2SScreenBase {
         }
         if (modeButton != null) {
             modeButton.active = hasSelected;
-            modeButton.setMessage(modeLabel());
+            P2SWidgetCompat.setMessage(modeButton, modeLabel());
         }
     }
 

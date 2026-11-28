@@ -1,5 +1,7 @@
 package com.p2s.compat;
 
+import com.p2s.screen.widget.ThemePaint;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.input.InputWithModifiers;
@@ -66,4 +68,12 @@ public abstract class P2SButtonBase extends Button {
     }
 
     protected abstract void p2sRenderWidget(P2SGfx gfx, int mouseX, int mouseY, float partialTick);
+
+    protected int p2sMessageWidth(Font font) {
+        return font == null || getMessage() == null ? 0 : P2STextLine.width(font, getMessage());
+    }
+
+    protected int p2sDrawMessage(P2SGfx gfx, Font font, int x, int y, int ink, boolean shadow) {
+        return ThemePaint.text(gfx, font, getMessage(), x, y, ink, shadow);
+    }
 }

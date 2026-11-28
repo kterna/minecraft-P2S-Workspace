@@ -60,7 +60,8 @@ def compatSpecs = [
 	[facet: 'gui', tier: (findProperty('compat_gui') ?: 'v1_21').toString()],
 	[facet: 'mixins', tier: (findProperty('compat_mixins') ?: 'v1_21').toString()],
 	[facet: 'logger', tier: (findProperty('compat_logger') ?: 'slf4j').toString()],
-	[facet: 'rhino', tier: (findProperty('compat_rhino') ?: 'modern').toString()]
+	[facet: 'rhino', tier: (findProperty('compat_rhino') ?: 'modern').toString()],
+	[facet: 'text', tier: (findProperty('compat_text') ?: 'modern').toString()]
 ]
 def compatCoreTier = (findProperty('compat_core') ?: '').toString().trim()
 if (compatCoreTier) {
@@ -154,6 +155,7 @@ def resourceExpandInputs = { Task task ->
 	task.inputs.property 'javaVersion', targetJava.toString()
 	task.inputs.property 'mixinJavaLevel', mixinJavaLevel
 	task.inputs.property 'fabricApiModId', fabricApiModId
+	task.inputs.property 'extraClientMixins', (findProperty('extra_client_mixins') ?: '').toString()
 
 	task.filesMatching(['fabric.mod.json', 'p2s.mixins.json', 'p2s.client.mixins.json']) {
 		expand(
@@ -162,7 +164,8 @@ def resourceExpandInputs = { Task task ->
 			'mcDepends': task.inputs.properties.mcDepends,
 			'javaVersion': task.inputs.properties.javaVersion,
 			'mixinJavaLevel': task.inputs.properties.mixinJavaLevel,
-			'fabricApiModId': task.inputs.properties.fabricApiModId
+			'fabricApiModId': task.inputs.properties.fabricApiModId,
+			'extraClientMixins': task.inputs.properties.extraClientMixins
 		)
 	}
 }

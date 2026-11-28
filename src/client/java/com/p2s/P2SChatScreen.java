@@ -11,6 +11,7 @@ import com.p2s.screen.chat.P2SWorkspaceExplorerComponent;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SInputCompat;
 import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2STextLine;
 import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SFlatButton;
 import com.p2s.screen.widget.ThemePaint;
@@ -22,8 +23,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1365,8 +1364,8 @@ public class P2SChatScreen extends P2SScreenBase {
         if (key == lastPendingFileCount) return;
         lastPendingFileCount = key;
         Component label = P2SI18n.tr("screen.p2s.chat.apply");
-        if (total > 1 && index > 0) label = label.copy().append(" " + index + "/" + total);
-        contextApplyButton.setMessage(label);
+        if (total > 1 && index > 0) label = P2SI18n.append(label, P2SI18n.lit(" " + index + "/" + total));
+        P2SWidgetCompat.setMessage(contextApplyButton, label);
         P2SWidgetCompat.setTooltip(contextApplyButton, total > 1 ? P2SI18n.tr("screen.p2s.chat.apply_all_hint", total) : null);
     }
 
@@ -3261,7 +3260,7 @@ public class P2SChatScreen extends P2SScreenBase {
         syncChoicePopupRequestState();
         refreshChoiceButtons();
         syncCheckpointNameDraftFromSelection();
-        if (checkpointModeButton != null) { checkpointModeButton.setMessage(P2SI18n.lit(modeLabel())); }
+        if (checkpointModeButton != null) { P2SWidgetCompat.setMessage(checkpointModeButton, P2SI18n.lit(modeLabel())); }
         if (workspaceRenameMode) {
             String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
             if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
@@ -3302,8 +3301,8 @@ public class P2SChatScreen extends P2SScreenBase {
         if (sendButton != null) {
             boolean stopMode = isStopMode();
             Component label = P2SI18n.lit(stopMode ? "\u25A0" : ">");
-            if (!label.getString().equals(sendButton.getMessage().getString())) {
-                sendButton.setMessage(label);
+            if (!label.getString().equals(P2SWidgetCompat.getMessageString(sendButton))) {
+                P2SWidgetCompat.setMessage(sendButton, label);
                 P2SWidgetCompat.setTooltip(sendButton, stopMode ? P2SI18n.tr("screen.p2s.chat.stop") : null);
             }
         }
@@ -3386,10 +3385,10 @@ public class P2SChatScreen extends P2SScreenBase {
             P2SFlatButton.setSelected(infoButton, infoOverlayVisible);
             int infoCount = countInfoSections(panelWidth - PADDING * 2);
             if (infoCount > 0) {
-                infoButton.setMessage(P2SI18n.lit("[i " + infoCount + "]"));
+                P2SWidgetCompat.setMessage(infoButton, P2SI18n.lit("[i " + infoCount + "]"));
                 infoButton.active = true;
             } else {
-                infoButton.setMessage(P2SI18n.lit("[i]"));
+                P2SWidgetCompat.setMessage(infoButton, P2SI18n.lit("[i]"));
                 infoButton.active = false;
             }
         }
@@ -3442,8 +3441,8 @@ public class P2SChatScreen extends P2SScreenBase {
             for (int i = 0; i < queuedContexts.size() && i < maxRows; i++) {
                 ContextSnippet snippet = queuedContexts.get(i);
                 String line = P2SI18n.tr("screen.p2s.chat.context.snippet", i + 1, snippet.label(), snippet.content().length()).getString();
-                List<FormattedCharSequence> wrapped = this.font.split(P2SI18n.lit(line), Math.max(100, panelX - PADDING * 3));
-                for (FormattedCharSequence text : wrapped) {
+                List<P2STextLine> wrapped = P2STextLine.split(this.font, P2SI18n.lit(line), Math.max(100, panelX - PADDING * 3));
+                for (P2STextLine text : wrapped) {
                     ThemePaint.text(gfx, this.font, text, x, infoY, color("muted"), false);
                     infoY += this.font.lineHeight + 1;
                 }
@@ -3802,9 +3801,9 @@ public class P2SChatScreen extends P2SScreenBase {
         gfx.fill(okX, buttonY, okX + CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH, buttonY + CONTEXT_SELECTION_CONFIRM_BUTTON_HEIGHT, color("accent"));
         gfx.fill(cancelX, buttonY, cancelX + CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH, buttonY + CONTEXT_SELECTION_CONFIRM_BUTTON_HEIGHT, color("raised"));
         Component okLabel = P2SI18n.tr("screen.p2s.common.ok");
-        ThemePaint.text(gfx, this.font, okLabel, okX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - this.font.width(okLabel)) / 2, buttonY + 5, color("on-accent"), true);
+        ThemePaint.text(gfx, this.font, okLabel, okX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - P2STextLine.width(this.font, okLabel)) / 2, buttonY + 5, color("on-accent"), true);
         Component cancelLabel = P2SI18n.tr("screen.p2s.common.cancel");
-        ThemePaint.text(gfx, this.font, cancelLabel, cancelX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - this.font.width(cancelLabel)) / 2, buttonY + 5, color("text"), true);
+        ThemePaint.text(gfx, this.font, cancelLabel, cancelX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - P2STextLine.width(this.font, cancelLabel)) / 2, buttonY + 5, color("text"), true);
     }
 
     private void drawContextDiffEditor(P2SGfx gfx) {
@@ -3989,16 +3988,16 @@ public class P2SChatScreen extends P2SScreenBase {
         List<OverlayLine> allLines = new ArrayList<>();
         int cw = contentWidth - PADDING;
 
-        List<FormattedCharSequence> choicePromptLines = getChoicePromptLines(cw);
+        List<P2STextLine> choicePromptLines = getChoicePromptLines(cw);
         if (!choicePromptLines.isEmpty()) {
             allLines.add(new OverlayLine(null, color("warning"), true, P2SI18n.tr("screen.p2s.chat.overlay.action_required").getString()));
-            for (FormattedCharSequence line : choicePromptLines) {
+            for (P2STextLine line : choicePromptLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
             allLines.add(new OverlayLine(null, 0, false, null)); // spacer
         }
 
-        List<FormattedCharSequence> previewLines = getPreviewLines(cw);
+        List<P2STextLine> previewLines = getPreviewLines(cw);
         if (!previewLines.isEmpty()) {
             int color = color("warning");
             String risk = ClientSessionState.getPreviewRisk();
@@ -4009,16 +4008,16 @@ public class P2SChatScreen extends P2SScreenBase {
             int changed = ClientSessionState.getPreviewChangedBlocks();
             if (changed <= 0) changed = ClientSessionState.getPendingChangedBlocks();
             allLines.add(new OverlayLine(null, color, true, P2SI18n.tr("screen.p2s.chat.overlay.pending_patch", changed, P2SI18n.riskComponent(risk)).getString()));
-            for (FormattedCharSequence line : previewLines) {
+            for (P2STextLine line : previewLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
             allLines.add(new OverlayLine(null, 0, false, null));
         }
 
-        List<FormattedCharSequence> summaryLines = getSummaryLines(cw);
+        List<P2STextLine> summaryLines = getSummaryLines(cw);
         if (!summaryLines.isEmpty()) {
             allLines.add(new OverlayLine(null, color("on-overlay"), true, P2SI18n.tr("screen.p2s.chat.overlay.current_structure").getString()));
-            for (FormattedCharSequence line : summaryLines) {
+            for (P2STextLine line : summaryLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
             allLines.add(new OverlayLine(null, 0, false, null));
@@ -4031,10 +4030,10 @@ public class P2SChatScreen extends P2SScreenBase {
             allLines.add(new OverlayLine(null, 0, false, null));
         }
 
-        List<FormattedCharSequence> checkpointLines = getCheckpointLines(cw);
+        List<P2STextLine> checkpointLines = getCheckpointLines(cw);
         if (!checkpointLines.isEmpty()) {
             allLines.add(new OverlayLine(null, color("tool-done"), true, P2SI18n.tr("screen.p2s.chat.overlay.checkpoints", modeLabel()).getString()));
-            for (FormattedCharSequence line : checkpointLines) {
+            for (P2STextLine line : checkpointLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
         }
@@ -4075,19 +4074,19 @@ public class P2SChatScreen extends P2SScreenBase {
     }
 
     private static final class OverlayLine {
-        private final FormattedCharSequence formatted;
+        private final P2STextLine formatted;
         private final int color;
         private final boolean isTitle;
         private final String title;
 
-        private OverlayLine(FormattedCharSequence formatted, int color, boolean isTitle, String title) {
+        private OverlayLine(P2STextLine formatted, int color, boolean isTitle, String title) {
             this.formatted = formatted;
             this.color = color;
             this.isTitle = isTitle;
             this.title = title;
         }
 
-        public FormattedCharSequence formatted() {
+        public P2STextLine formatted() {
             return formatted;
         }
 
@@ -4194,15 +4193,15 @@ public class P2SChatScreen extends P2SScreenBase {
 
     private static final class ChatRenderEntry {
         private final ClientSessionState.ChatMessage message;
-        private final List<FormattedCharSequence> headerLines;
-        private final List<FormattedCharSequence> detailLines;
+        private final List<P2STextLine> headerLines;
+        private final List<P2STextLine> detailLines;
         private final int totalHeight;
         private final int visualHeight;
         private final boolean toolLog;
         private final boolean error;
         private final boolean expanded;
 
-        private ChatRenderEntry(ClientSessionState.ChatMessage message, List<FormattedCharSequence> headerLines, List<FormattedCharSequence> detailLines, int totalHeight, int visualHeight, boolean toolLog, boolean error, boolean expanded) {
+        private ChatRenderEntry(ClientSessionState.ChatMessage message, List<P2STextLine> headerLines, List<P2STextLine> detailLines, int totalHeight, int visualHeight, boolean toolLog, boolean error, boolean expanded) {
             this.message = message;
             this.headerLines = headerLines;
             this.detailLines = detailLines;
@@ -4217,11 +4216,11 @@ public class P2SChatScreen extends P2SScreenBase {
             return message;
         }
 
-        public List<FormattedCharSequence> headerLines() {
+        public List<P2STextLine> headerLines() {
             return headerLines;
         }
 
-        public List<FormattedCharSequence> detailLines() {
+        public List<P2STextLine> detailLines() {
             return detailLines;
         }
 
@@ -4377,7 +4376,7 @@ public class P2SChatScreen extends P2SScreenBase {
     String streamingText = isStreaming ? ClientSessionState.getStreamingText() : null;
     if (isStreaming && streamingText != null && !P2SBackport.isBlank(streamingText)) {
         String streamPrefix = P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT);
-        List<FormattedCharSequence> streamLines = this.font.split(P2SI18n.lit(streamPrefix + streamingText), contentWidth);
+        List<P2STextLine> streamLines = P2STextLine.split(this.font, P2SI18n.lit(streamPrefix + streamingText), contentWidth);
         for (int li = streamLines.size() - 1; li >= 0; li--) {
             y -= this.font.lineHeight + LINE_SPACING;
             if (y < messageTop) {
@@ -4415,7 +4414,7 @@ public class P2SChatScreen extends P2SScreenBase {
     if (ClientSessionState.isStreaming()) {
         String streamingText = ClientSessionState.getStreamingText();
         if (streamingText != null && !P2SBackport.isBlank(streamingText)) {
-            int lines = this.font.split(P2SI18n.lit(P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT) + streamingText), contentWidth).size();
+            int lines = P2STextLine.split(this.font, P2SI18n.lit(P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT) + streamingText), contentWidth).size();
             total += lines * (this.font.lineHeight + LINE_SPACING);
             total += LINE_SPACING;
         }
@@ -4439,8 +4438,8 @@ public class P2SChatScreen extends P2SScreenBase {
         if (isToolLogMessage(message)) {
             boolean expanded = message.id() != null && expandedToolLogIds.contains(message.id());
             String prefix = expanded ? "v " : "> ";
-            List<FormattedCharSequence> headerLines = this.font.split(P2SI18n.lit(prefix + message.text()), toolWidth);
-            List<FormattedCharSequence> detailLines = expanded ? wrapToolLogDetailLines(message.detail(), toolWidth) : P2SBackport.listOf();
+            List<P2STextLine> headerLines = P2STextLine.split(this.font, P2SI18n.lit(prefix + message.text()), toolWidth);
+            List<P2STextLine> detailLines = expanded ? wrapToolLogDetailLines(message.detail(), toolWidth) : P2SBackport.listOf();
             int visualHeight = TOOL_LOG_PADDING_Y * 2 + headerLines.size() * lineStep;
             if (expanded && !detailLines.isEmpty()) {
                 visualHeight += TOOL_LOG_DETAIL_GAP + detailLines.size() * lineStep;
@@ -4459,7 +4458,7 @@ public class P2SChatScreen extends P2SScreenBase {
         }
 
         String line = rolePrefix(message.role()) + message.text();
-        List<FormattedCharSequence> lines = this.font.split(P2SI18n.lit(line), plainWidth);
+        List<P2STextLine> lines = P2STextLine.split(this.font, P2SI18n.lit(line), plainWidth);
         int totalHeight = lines.size() * lineStep + LINE_SPACING;
         entries.add(new ChatRenderEntry(message, lines, P2SBackport.listOf(), totalHeight, totalHeight - LINE_SPACING, false, false, false));
     }
@@ -4545,8 +4544,8 @@ public class P2SChatScreen extends P2SScreenBase {
     }
 }
 
-    private List<FormattedCharSequence> wrapToolLogDetailLines(String detail, int contentWidth) {
-    List<FormattedCharSequence> lines = new ArrayList<>();
+    private List<P2STextLine> wrapToolLogDetailLines(String detail, int contentWidth) {
+    List<P2STextLine> lines = new ArrayList<>();
     if (detail == null || P2SBackport.isBlank(detail)) {
         return lines;
     }
@@ -4556,7 +4555,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (P2SBackport.isBlank(normalized)) {
             continue;
         }
-        lines.addAll(this.font.split(P2SI18n.lit("  " + normalized), contentWidth));
+        lines.addAll(P2STextLine.split(this.font, P2SI18n.lit("  " + normalized), contentWidth));
     }
     return lines;
 }
@@ -4679,23 +4678,23 @@ public class P2SChatScreen extends P2SScreenBase {
         return Math.min(base, popupTop - 8);
     }
 
-    private List<FormattedCharSequence> getSummaryLines(int contentWidth) {
+    private List<P2STextLine> getSummaryLines(int contentWidth) {
         String summary = ClientSessionState.getStructureSummary();
         if (summary == null || P2SBackport.isBlank(summary)) {
             return P2SBackport.listOf();
         }
         String[] lines = summary.split("\\n");
-        List<FormattedCharSequence> result = new ArrayList<>();
+        List<P2STextLine> result = new ArrayList<>();
         for (String line : lines) {
             if (line == null || P2SBackport.isBlank(line)) {
                 continue;
             }
-            result.addAll(this.font.split(P2SI18n.lit(line), contentWidth));
+            result.addAll(P2STextLine.split(this.font, P2SI18n.lit(line), contentWidth));
         }
         return result;
     }
 
-    private List<FormattedCharSequence> getPreviewLines(int contentWidth) {
+    private List<P2STextLine> getPreviewLines(int contentWidth) {
         String summary = ClientSessionState.getPreviewSummary();
         String detail = ClientSessionState.getPreviewDetail();
         if (summary == null || P2SBackport.isBlank(summary)) {
@@ -4704,9 +4703,9 @@ public class P2SChatScreen extends P2SScreenBase {
         if ((summary == null || P2SBackport.isBlank(summary)) && (detail == null || P2SBackport.isBlank(detail))) {
             return P2SBackport.listOf();
         }
-        List<FormattedCharSequence> result = new ArrayList<>();
+        List<P2STextLine> result = new ArrayList<>();
         if (summary != null && !P2SBackport.isBlank(summary)) {
-            result.addAll(this.font.split(P2SI18n.lit(summary), contentWidth));
+            result.addAll(P2STextLine.split(this.font, P2SI18n.lit(summary), contentWidth));
         }
         if (detail != null && !P2SBackport.isBlank(detail)) {
             String[] lines = detail.split("\\n");
@@ -4714,7 +4713,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 if (line == null || P2SBackport.isBlank(line)) {
                     continue;
                 }
-                result.addAll(this.font.split(P2SI18n.lit(line), contentWidth));
+                result.addAll(P2STextLine.split(this.font, P2SI18n.lit(line), contentWidth));
             }
         }
         int max = 12;
@@ -4724,12 +4723,12 @@ public class P2SChatScreen extends P2SScreenBase {
         return result;
     }
 
-    private List<FormattedCharSequence> getChoicePromptLines(int contentWidth) {
+    private List<P2STextLine> getChoicePromptLines(int contentWidth) {
         ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
         if (choice == null || choice.prompt() == null || P2SBackport.isBlank(choice.prompt())) {
             return P2SBackport.listOf();
         }
-        return this.font.split(P2SI18n.lit(choice.prompt().trim()), contentWidth);
+        return P2STextLine.split(this.font, P2SI18n.lit(choice.prompt().trim()), contentWidth);
     }
 
     private List<OverlayLine> getPlanLines(int contentWidth) {
@@ -4740,7 +4739,7 @@ public class P2SChatScreen extends P2SScreenBase {
         }
         List<OverlayLine> lines = new ArrayList<>();
         if (explanation != null && !P2SBackport.isBlank(explanation)) {
-            addPlanLine(lines, P2SI18n.lit(explanation.trim()).withStyle(ChatFormatting.ITALIC), contentWidth, "muted");
+            addPlanLine(lines, P2SI18n.withStyle(P2SI18n.lit(explanation.trim()), ChatFormatting.ITALIC), contentWidth, "muted");
         }
         if (items.isEmpty()) {
             return lines;
@@ -4749,53 +4748,55 @@ public class P2SChatScreen extends P2SScreenBase {
         for (int i = 0; i < limit; i++) {
             ClientSessionState.PlanItem item = items.get(i);
             String status = item.status() == null ? "pending" : item.status();
-            MutableComponent body = P2SI18n.lit(item.step());
+            Component body = P2SI18n.lit(item.step());
             String field;
             if ("completed".equals(status)) {
-                body = body.withStyle(ChatFormatting.STRIKETHROUGH);
+                body = P2SI18n.withStyle(body, ChatFormatting.STRIKETHROUGH);
                 field = "tool-done";
             } else if ("in_progress".equals(status)) {
-                body = body.withStyle(ChatFormatting.BOLD);
+                body = P2SI18n.withStyle(body, ChatFormatting.BOLD);
                 field = "tool-running";
             } else {
                 field = "tool-waiting";
             }
             String marker = "completed".equals(status) ? "✔ " : "□ ";
-            MutableComponent line = P2SI18n.lit(marker).append(body);
+            Component line = P2SI18n.append(P2SI18n.lit(marker), body);
             addPlanLine(lines, line, contentWidth, field);
         }
         int more = items.size() - limit;
         if (more > 0) {
-            lines.add(new OverlayLine(P2SI18n.tr("screen.p2s.common.more", more).getVisualOrderText(), color("muted"), false, null));
+            lines.add(new OverlayLine(P2STextLine.ofComponent(P2SI18n.tr("screen.p2s.common.more", more)), color("muted"), false, null));
         }
         return lines;
     }
 
 
     private void addPlanLine(List<OverlayLine> lines, Component text, int width, String field) {
-        for (FormattedCharSequence wrapped : this.font.split(text, width)) {
+        for (P2STextLine wrapped : P2STextLine.split(this.font, text, width)) {
             lines.add(new OverlayLine(wrapped, color(field), false, null));
         }
     }
 
-    private List<FormattedCharSequence> getCheckpointLines(int contentWidth) {
+    private List<P2STextLine> getCheckpointLines(int contentWidth) {
         List<ClientSessionState.CheckpointInfo> checkpoints = ClientSessionState.getCheckpoints();
         if (checkpoints.isEmpty()) {
             return P2SBackport.listOf();
         }
         ClientSessionState.CheckpointInfo selected = ClientSessionState.getSelectedCheckpoint();
-        List<FormattedCharSequence> lines = new ArrayList<>();
+        List<P2STextLine> lines = new ArrayList<>();
         int start = Math.max(0, checkpoints.size() - 6);
         for (int i = start; i < checkpoints.size(); i++) {
             ClientSessionState.CheckpointInfo cp = checkpoints.get(i);
             boolean isSelected = selected != null && cp.id().equals(selected.id());
             String marker = isSelected ? ">" : "-";
-            MutableComponent line = P2SI18n.lit(marker + " " + shortId(cp.id()) + " ")
-                    .append(P2SI18n.checkpointLabelComponent(cp.label()));
+            Component line = P2SI18n.append(
+                    P2SI18n.lit(marker + " " + shortId(cp.id()) + " "),
+                    P2SI18n.checkpointLabelComponent(cp.label())
+            );
             if (cp.revision() != null && !P2SBackport.isBlank(cp.revision())) {
-                line.append(P2SI18n.lit(" [" + cp.revision() + "]"));
+                line = P2SI18n.append(line, P2SI18n.lit(" [" + cp.revision() + "]"));
             }
-            lines.addAll(this.font.split(line, contentWidth));
+            lines.addAll(P2STextLine.split(this.font, line, contentWidth));
         }
         return lines;
     }
@@ -4955,7 +4956,7 @@ public class P2SChatScreen extends P2SScreenBase {
             choiceToggleButton.visible = hasChoice;
             choiceToggleButton.active = hasChoice;
             String askLabel = P2SI18n.tr("screen.p2s.chat.choice.ask").getString();
-            choiceToggleButton.setMessage(P2SI18n.lit(askLabel + (choicePopupVisible ? " ▲" : " ▼")));
+            P2SWidgetCompat.setMessage(choiceToggleButton, P2SI18n.lit(askLabel + (choicePopupVisible ? " ▲" : " ▼")));
         }
 
         boolean showPopup = hasChoice && choicePopupVisible;
@@ -4965,11 +4966,11 @@ public class P2SChatScreen extends P2SScreenBase {
                 ClientSessionState.ChoiceOption option = options.get(i);
                 button.visible = true;
                 button.active = true;
-                button.setMessage(P2SI18n.lit(choiceButtonLabel(option)));
+                P2SWidgetCompat.setMessage(button, P2SI18n.lit(choiceButtonLabel(option)));
             } else {
                 button.visible = false;
                 button.active = false;
-                button.setMessage(P2SI18n.empty());
+                P2SWidgetCompat.setMessage(button, P2SI18n.empty());
             }
         }
 
@@ -5004,12 +5005,12 @@ public class P2SChatScreen extends P2SScreenBase {
         return label + " — " + description;
     }
 
-    private List<FormattedCharSequence> getChoicePopupPromptLines(int contentWidth) {
+    private List<P2STextLine> getChoicePopupPromptLines(int contentWidth) {
         ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
         if (choice == null || choice.prompt() == null || P2SBackport.isBlank(choice.prompt())) {
             return P2SBackport.listOf();
         }
-        List<FormattedCharSequence> lines = this.font.split(P2SI18n.lit(choice.prompt().trim()), Math.max(40, contentWidth));
+        List<P2STextLine> lines = P2STextLine.split(this.font, P2SI18n.lit(choice.prompt().trim()), Math.max(40, contentWidth));
         int maxLines = 4;
         if (lines.size() <= maxLines) {
             return lines;
@@ -5045,7 +5046,7 @@ public class P2SChatScreen extends P2SScreenBase {
         gfx.fill(left + 6, dividerY, right - 6, dividerY + 1, color("line"));
 
         int promptY = dividerY + 6;
-        List<FormattedCharSequence> promptLines = getChoicePopupPromptLines(choicePopupWidth - 16);
+        List<P2STextLine> promptLines = getChoicePopupPromptLines(choicePopupWidth - 16);
         int lineStep = this.font.lineHeight + 1;
         for (int i = 0; i < promptLines.size(); i++) {
             ThemePaint.text(gfx, this.font, promptLines.get(i), left + 6, promptY + i * lineStep, color("on-overlay"), false);

@@ -3,7 +3,6 @@ package com.p2s.compat;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
 /** 2D UI graphics facade for MC 26.1+ (GuiGraphicsExtractor). */
@@ -32,9 +31,9 @@ public final class P2SGfx {
         return x + font.width(text);
     }
 
-    public int drawString(Font font, FormattedCharSequence text, int x, int y, int argb, boolean shadow) {
-        raw.text(font, text, x, y, argb, shadow);
-        return x + font.width(text);
+    public int drawString(Font font, P2STextLine text, int x, int y, int argb, boolean shadow) {
+        raw.text(font, text.unwrap(), x, y, argb, shadow);
+        return x + P2STextLine.width(font, text);
     }
 
     public void enableScissor(int x1, int y1, int x2, int y2) {

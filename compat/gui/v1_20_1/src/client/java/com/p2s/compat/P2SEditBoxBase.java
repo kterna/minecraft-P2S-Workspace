@@ -5,7 +5,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 
 /** Base EditBox adapter for MC 1.20.1. */
 public class P2SEditBoxBase extends EditBox {
@@ -46,7 +45,7 @@ public class P2SEditBoxBase extends EditBox {
         return ((P2SEditBoxAccess) this).p2s$frame() / 6 % 2 == 0;
     }
 
-    protected FormattedCharSequence p2sFormat(String text, int offset) {
-        return ((P2SEditBoxAccess) this).p2s$formatter().apply(text, offset);
+    protected P2STextLine p2sFormat(String text, int offset) {
+        return new P2STextLine(((P2SEditBoxAccess) this).p2s$formatter().apply(text, offset));
     }
 }

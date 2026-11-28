@@ -1,6 +1,8 @@
 package com.p2s.compat;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.p2s.screen.widget.ThemePaint;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
@@ -57,5 +59,13 @@ public abstract class P2SButtonBase extends Button {
 
     public void p2sSetTooltip(Component tip) {
         // Tooltip API was introduced in MC 1.19.3.
+    }
+
+    protected int p2sMessageWidth(Font font) {
+        return font == null || getMessage() == null ? 0 : P2STextLine.width(font, getMessage());
+    }
+
+    protected int p2sDrawMessage(P2SGfx gfx, Font font, int x, int y, int ink, boolean shadow) {
+        return ThemePaint.text(gfx, font, getMessage(), x, y, ink, shadow);
     }
 }

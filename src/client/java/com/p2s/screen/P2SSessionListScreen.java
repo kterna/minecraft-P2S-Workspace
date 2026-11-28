@@ -10,6 +10,7 @@ import com.p2s.ClientSessionState;
 import com.p2s.P2SI18n;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.store.SessionPersistence;
 
 import net.minecraft.client.gui.components.Button;
@@ -135,14 +136,14 @@ public class P2SSessionListScreen extends P2SScreenBase {
                     title = title.substring(0, 37) + "...";
                 }
                 String time = formatTime(entry.updatedAt());
-                rowBtn.setMessage(P2SI18n.tr("screen.p2s.sessions.row", title, entry.messageCount(), time));
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.tr("screen.p2s.sessions.row", title, entry.messageCount(), time));
                 rowBtn.visible = true;
                 loadBtn.visible = true;
                 loadBtn.active = true;
                 deleteBtn.visible = true;
                 deleteBtn.active = true;
             } else {
-                rowBtn.setMessage(P2SI18n.empty());
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.empty());
                 rowBtn.visible = false;
                 loadBtn.visible = false;
                 loadBtn.active = false;

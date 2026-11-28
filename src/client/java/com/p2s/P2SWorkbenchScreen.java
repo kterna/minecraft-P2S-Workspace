@@ -6,6 +6,7 @@ import com.p2s.compat.P2SGameCompat;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SInputCompat;
 import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2STextLine;
 import com.p2s.preview.ClientPreviewStore;
 import com.p2s.preview.OrbitCamera;
 import com.p2s.screen.P2SCheckpointListScreen;
@@ -16,8 +17,6 @@ import com.p2s.workbench.LineDiff;
 import com.p2s.workbench.WbPalette;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
@@ -442,7 +441,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         y += 8;
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.welcome.title").getString(), PAD, y, c("text"), false);
         y += LINE + 4;
-        for (FormattedCharSequence line : wrap(P2SI18n.tr(ClientSessionState.hasProject()
+        for (P2STextLine line : wrap(P2SI18n.tr(ClientSessionState.hasProject()
                 ? "screen.p2s.wb.welcome.body" : "screen.p2s.wb.welcome.no_project").getString(), w)) {
             gfx.drawString(font, line, PAD, y, c("muted"), false);
             y += LINE;
@@ -452,13 +451,13 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         y += LINE + 2;
         for (String key : EXAMPLES) {
             String text = P2SI18n.tr(key).getString();
-            List<FormattedCharSequence> lines = wrap(text, w - 16);
+            List<P2STextLine> lines = wrap(text, w - 16);
             int h = lines.size() * LINE + 6;
             float hv = hoverAmount("ex-" + key, mouseX, mouseY, PAD, y, PAD + w, y + h);
             gfx.fill(PAD, y, PAD + w, y + h, WbPalette.mix(c("inset"), c("hover"), hv));
             outline(gfx, PAD, y, PAD + w, y + h, c("line"));
             int ly = y + 3;
-            for (FormattedCharSequence line : lines) {
+            for (P2STextLine line : lines) {
                 gfx.drawString(font, line, PAD + 8, ly, c("text"), false);
                 ly += LINE;
             }
@@ -482,13 +481,13 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private int renderMessage(P2SGfx gfx, ClientSessionState.ChatMessage message, int y, int w) {
         String role = message.role();
         if (P2SI18n.ROLE_USER.equals(role)) {
-            List<FormattedCharSequence> lines = wrap(message.text(), w - 10);
+            List<P2STextLine> lines = wrap(message.text(), w - 10);
             int h = 4 + LINE + lines.size() * LINE + 3;
             gfx.fill(PAD, y, PAD + w, y + h, c("raised"));
             gfx.fill(PAD, y, PAD + 2, y + h, c("line"));
             gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.you").getString(), PAD + 6, y + 3, c("faint"), false);
             int ly = y + 3 + LINE;
-            for (FormattedCharSequence line : lines) {
+            for (P2STextLine line : lines) {
                 gfx.drawString(font, line, PAD + 6, ly, c("text"), false);
                 ly += LINE;
             }
@@ -499,7 +498,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         // System notes: one muted block, no chrome.
         int ly = y;
-        for (FormattedCharSequence line : wrap(message.text(), w)) {
+        for (P2STextLine line : wrap(message.text(), w)) {
             gfx.drawString(font, line, PAD, ly, c("faint"), false);
             ly += LINE;
         }
@@ -509,7 +508,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private int renderAgentText(P2SGfx gfx, String text, int y, int w) {
         gfx.drawString(font, "P2S Agent", PAD, y, c("accent"), false);
         int ly = y + LINE;
-        for (FormattedCharSequence line : wrap(text, w - 4)) {
+        for (P2STextLine line : wrap(text, w - 4)) {
             gfx.drawString(font, line, PAD + 4, ly, c("text"), false);
             ly += LINE;
         }
@@ -558,7 +557,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             }
             ly += LINE + 1;
             if (expanded.contains(tool.id()) && hasDetail) {
-                for (FormattedCharSequence line : wrap(tool.detail(), w - 22)) {
+                for (P2STextLine line : wrap(tool.detail(), w - 22)) {
                     gfx.drawString(font, line, x + 16, ly, c("faint"), false);
                     ly += LINE;
                 }
@@ -601,12 +600,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (choice == null) {
             return y;
         }
-        List<FormattedCharSequence> prompt = wrap(choice.prompt(), w - 10);
+        List<P2STextLine> prompt = wrap(choice.prompt(), w - 10);
         int h = 4 + prompt.size() * LINE + 2 + choice.options().size() * 15 + 3;
         gfx.fill(PAD, y, PAD + w, y + h, c("inset"));
         outline(gfx, PAD, y, PAD + w, y + h, c("accent"));
         int ly = y + 4;
-        for (FormattedCharSequence line : prompt) {
+        for (P2STextLine line : prompt) {
             gfx.drawString(font, line, PAD + 5, ly, c("text"), false);
             ly += LINE;
         }
@@ -731,7 +730,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             String note = appliedPath.equals(selected) && !selected.isEmpty()
                     ? P2SI18n.tr("screen.p2s.wb.review.applied", leaf(selected)).getString()
                     : P2SI18n.tr("screen.p2s.wb.review.pick").getString();
-            for (FormattedCharSequence line : wrap(note, w)) {
+            for (P2STextLine line : wrap(note, w)) {
                 gfx.drawString(font, line, PAD, y, c("success"), false);
                 y += LINE;
             }
@@ -751,7 +750,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         String summary = ClientSessionState.getPreviewSummary();
         if (path.equals(ClientSessionState.getPendingPath()) && summary != null && !P2SBackport.isBlank(summary)) {
             gfx.fill(PAD, y - 1, PAD + 2, y + LINE * Math.min(3, wrap(summary, w - 8).size()), c("accent"));
-            for (FormattedCharSequence line : wrap(summary, w - 8)) {
+            for (P2STextLine line : wrap(summary, w - 8)) {
                 gfx.drawString(font, line, PAD + 6, y, c("text"), false);
                 y += LINE;
             }
@@ -797,7 +796,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         String detail = ClientSessionState.getPreviewDetail();
         if (path.equals(ClientSessionState.getPendingPath()) && detail != null && !P2SBackport.isBlank(detail)) {
-            for (FormattedCharSequence line : wrap(detail, w)) {
+            for (P2STextLine line : wrap(detail, w)) {
                 gfx.drawString(font, line, PAD, y, c("warning"), false);
                 y += LINE;
             }
@@ -1334,8 +1333,8 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     // ------------------------------------------------------------------ drawing helpers
 
-    private List<FormattedCharSequence> wrap(String text, int width) {
-        return font.split(FormattedText.of(text == null ? "" : text), Math.max(10, width));
+    private List<P2STextLine> wrap(String text, int width) {
+        return P2STextLine.splitLiteral(font, text == null ? "" : text, Math.max(10, width));
     }
 
     private String ellipsize(String text, int width) {
@@ -1346,7 +1345,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             return text;
         }
         String dots = "…";
-        return font.plainSubstrByWidth(text, Math.max(0, width - font.width(dots))) + dots;
+        return P2STextLine.plainSubstrByWidth(font, text, Math.max(0, width - font.width(dots))) + dots;
     }
 
     private static String leaf(String path) {

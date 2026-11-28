@@ -11,6 +11,7 @@ import com.p2s.screen.widget.ThemePaint;
 import com.p2s.P2SI18n;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2STextLine;
 import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SMultiLineTextEditor;
 import com.p2s.store.SkillStore;
@@ -151,7 +152,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         if (themeButton == null || theme == displayedTheme) return;
         displayedTheme = theme;
         Component label = P2SI18n.tr("screen.p2s.config.appearance", theme.name());
-        themeButton.setMessage(font.width(label) + 8 <= themeButton.getWidth()
+        P2SWidgetCompat.setMessage(themeButton, P2STextLine.width(font, label) + 8 <= themeButton.getWidth()
                 ? label : P2SI18n.lit(theme.name()));
         P2SWidgetCompat.setTooltip(themeButton, P2SI18n.tr("screen.p2s.config.appearance_hint", theme.name(), theme.id()));
     }
@@ -247,11 +248,11 @@ public class P2SConfigScreen extends P2SScreenBase {
         thinking = P2SClientConfig.thinking();
         protocolButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.lit(protocol.label()), btn -> {
             protocol = protocol.next();
-            btn.setMessage(P2SI18n.lit(protocol.label()));
+            P2SWidgetCompat.setMessage(btn, P2SI18n.lit(protocol.label()));
         }).bounds(left + 14 + column, y + 14, column, 20).build());
         thinkingButton = p2sAddRenderableWidget(P2SFlatButton.themed(thinkingLabel(), btn -> {
             thinking = ThinkingLevel.cycle(thinking);
-            btn.setMessage(thinkingLabel());
+            P2SWidgetCompat.setMessage(btn, thinkingLabel());
         }).bounds(left + 18 + 2 * column, y + 14, column, 20).build());
         temperatureInput = new P2SThemedEditBox(this.font, left + 22 + 3 * column, y + 14, column, 20,
                 P2SI18n.tr("screen.p2s.config.llm.temperature"));
@@ -267,19 +268,19 @@ public class P2SConfigScreen extends P2SScreenBase {
         useToolCall = P2SClientConfig.isUseToolCall();
         toolCallButton = p2sAddRenderableWidget(P2SFlatButton.themed(toolCallLabel(), btn -> {
             useToolCall = !useToolCall;
-            btn.setMessage(toolCallLabel());
+            P2SWidgetCompat.setMessage(btn, toolCallLabel());
         }).bounds(left + 140, y + 14, 160, 20).build());
 
         useStreaming = P2SClientConfig.getUseStreaming();
         streamingButton = p2sAddRenderableWidget(P2SFlatButton.themed(streamingLabel(), btn -> {
             useStreaming = !useStreaming;
-            btn.setMessage(streamingLabel());
+            P2SWidgetCompat.setMessage(btn, streamingLabel());
         }).bounds(left + 310, y + 14, 160, 20).build());
 
         autoApplyPatch = P2SClientConfig.getAutoApplyPatch();
         autoApplyButton = p2sAddRenderableWidget(P2SFlatButton.themed(autoApplyLabel(), btn -> {
             autoApplyPatch = !autoApplyPatch;
-            btn.setMessage(autoApplyLabel());
+            P2SWidgetCompat.setMessage(btn, autoApplyLabel());
         }).bounds(left + 480, y + 14, 180, 20).build());
         y += 50;
 
@@ -301,7 +302,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         confirmRequired = P2SClientConfig.getConfirmRequired();
         confirmRequiredButton = p2sAddRenderableWidget(P2SFlatButton.themed(confirmRequiredLabel(), btn -> {
             confirmRequired = !confirmRequired;
-            btn.setMessage(confirmRequiredLabel());
+            P2SWidgetCompat.setMessage(btn, confirmRequiredLabel());
         }).bounds(left + 430, y + 14, 190, 20).build());
         y += 50;
 
@@ -369,7 +370,7 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private int compactHintHeight(int panelWidth) {
-        return Math.max(this.font.lineHeight, this.font.split(P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20).size() * (this.font.lineHeight + 1));
+        return Math.max(this.font.lineHeight, P2STextLine.split(this.font, P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20).size() * (this.font.lineHeight + 1));
     }
 
     private void saveLlmConfig() {
@@ -424,8 +425,8 @@ public class P2SConfigScreen extends P2SScreenBase {
         P2SClientConfig.resetLlmConfigDefaults(true);
         protocol = P2SClientConfig.protocol();
         thinking = P2SClientConfig.thinking();
-        protocolButton.setMessage(P2SI18n.lit(protocol.label()));
-        thinkingButton.setMessage(thinkingLabel());
+        P2SWidgetCompat.setMessage(protocolButton, P2SI18n.lit(protocol.label()));
+        P2SWidgetCompat.setMessage(thinkingButton, thinkingLabel());
         temperatureInput.setValue("");
         if (apiUrlInput != null) apiUrlInput.setValue(P2SClientConfig.getApiUrl());
         if (apiKeyInput != null) apiKeyInput.setValue(P2SClientConfig.getApiKey());
@@ -439,13 +440,13 @@ public class P2SConfigScreen extends P2SScreenBase {
         if (compactKeepRecentTokensInput != null) compactKeepRecentTokensInput.setValue(Integer.toString(P2SClientConfig.getCompactKeepRecentTokens()));
         if (systemPromptEditor != null) systemPromptEditor.setText(P2SClientConfig.getExtraInstructions());
         useToolCall = P2SClientConfig.isUseToolCall();
-        if (toolCallButton != null) toolCallButton.setMessage(toolCallLabel());
+        if (toolCallButton != null) P2SWidgetCompat.setMessage(toolCallButton, toolCallLabel());
         useStreaming = P2SClientConfig.getUseStreaming();
-        if (streamingButton != null) streamingButton.setMessage(streamingLabel());
+        if (streamingButton != null) P2SWidgetCompat.setMessage(streamingButton, streamingLabel());
         autoApplyPatch = P2SClientConfig.getAutoApplyPatch();
-        if (autoApplyButton != null) autoApplyButton.setMessage(autoApplyLabel());
+        if (autoApplyButton != null) P2SWidgetCompat.setMessage(autoApplyButton, autoApplyLabel());
         confirmRequired = P2SClientConfig.getConfirmRequired();
-        if (confirmRequiredButton != null) confirmRequiredButton.setMessage(confirmRequiredLabel());
+        if (confirmRequiredButton != null) P2SWidgetCompat.setMessage(confirmRequiredButton, confirmRequiredLabel());
         statusText = P2SI18n.tr("screen.p2s.status.reset_to_defaults");
         statusColor = "success";
     }
@@ -570,11 +571,11 @@ public class P2SConfigScreen extends P2SScreenBase {
                 String selected = meta.id().equals(selectedId) ? ">" : " ";
                 String label = selected + marker + " " + meta.name();
                 P2SFlatButton.setSelected(btn, meta.id().equals(selectedId));
-                btn.setMessage(P2SI18n.lit(label));
+                P2SWidgetCompat.setMessage(btn, P2SI18n.lit(label));
                 btn.visible = true;
                 btn.active = true;
             } else {
-                btn.setMessage(P2SI18n.lit(""));
+                P2SWidgetCompat.setMessage(btn, P2SI18n.lit(""));
                 btn.visible = false;
                 btn.active = false;
             }
@@ -811,7 +812,7 @@ public class P2SConfigScreen extends P2SScreenBase {
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit"), left + 200, y, ThemePaint.color("muted"), false);
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens"), left + 390, y, ThemePaint.color("muted"), false);
         int hintY = y + 38;
-        for (net.minecraft.util.FormattedCharSequence line : this.font.split(P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20)) {
+        for (P2STextLine line : P2STextLine.split(this.font, P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20)) {
             ThemePaint.text(gfx, this.font, line, left + 10, hintY, ThemePaint.color("faint"), false);
             hintY += this.font.lineHeight + 1;
         }

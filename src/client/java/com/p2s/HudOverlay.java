@@ -2,6 +2,7 @@ package com.p2s;
 
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SHudCompat;
+import com.p2s.compat.P2STextLine;
 import com.p2s.screen.widget.ThemePaint;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -68,7 +69,7 @@ public final class HudOverlay {
     }
 
     private static void drawLine(P2SGfx gfx, Font font, Component line, int x, int y) {
-        gfx.fill(x - 2, y - 1, x + font.width(line) + 2, y + font.lineHeight, ThemePaint.color("overlay"));
+        gfx.fill(x - 2, y - 1, x + P2STextLine.width(font, line) + 2, y + font.lineHeight, ThemePaint.color("overlay"));
         ThemePaint.text(gfx, font, line, x, y, ThemePaint.color("on-overlay"), true);
     }
 }

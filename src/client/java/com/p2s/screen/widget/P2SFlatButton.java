@@ -112,18 +112,18 @@ public class P2SFlatButton extends P2SButtonBase {
         int bx = p2sX(), by = p2sY();
         int left = bx + 2, right = bx + width - 2;
         if (left >= right) return;
-        int textWidth = font.width(getMessage());
+        int textWidth = p2sMessageWidth(font);
         int overflow = textWidth - (right - left);
         int y = by + (height - 8) / 2;
         if (overflow <= 0) {
-            ThemePaint.text(gfx, font, getMessage(), bx + (width - textWidth) / 2, y, ink, true);
+            p2sDrawMessage(gfx, font, bx + (width - textWidth) / 2, y, ink, true);
             return;
         }
         // Vanilla buttons reveal long translated labels by scrolling them inside the button.
         double period = Math.max(overflow * 0.5, 3.0);
         double phase = Math.sin(Math.PI / 2 * Math.cos(2 * Math.PI * P2SGameCompat.millis() / 1000 / period)) / 2 + 0.5;
         gfx.enableScissor(left, by, right, by + height);
-        ThemePaint.text(gfx, font, getMessage(), left - (int) (overflow * phase), y, ink, true);
+        p2sDrawMessage(gfx, font, left - (int) (overflow * phase), y, ink, true);
         gfx.disableScissor();
     }
 }

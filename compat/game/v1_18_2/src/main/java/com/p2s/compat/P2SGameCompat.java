@@ -1,6 +1,7 @@
 package com.p2s.compat;
 
 import com.mojang.brigadier.StringReader;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.Direction;
@@ -160,16 +161,32 @@ public final class P2SGameCompat {
         return Util.getMillis();
     }
 
-    public static MutableComponent literal(String text) {
+    public static Component literal(String text) {
         return new TextComponent(text == null ? "" : text);
     }
 
-    public static MutableComponent translatable(String key, Object... args) {
+    public static Component translatable(String key, Object... args) {
         return new TranslatableComponent(key, args);
     }
 
-    public static MutableComponent emptyText() {
+    public static Component emptyText() {
         return new TextComponent("");
+    }
+
+    public static Component append(Component base, Component child) {
+        Component root = base == null ? emptyText() : base;
+        if (child == null) {
+            return root;
+        }
+        return (root instanceof MutableComponent ? (MutableComponent) root : root.copy()).append(child);
+    }
+
+    public static Component withStyle(Component base, ChatFormatting... styles) {
+        Component root = base == null ? emptyText() : base;
+        if (styles == null || styles.length == 0) {
+            return root;
+        }
+        return (root instanceof MutableComponent ? (MutableComponent) root : root.copy()).withStyle(styles);
     }
 
     public static net.minecraft.world.phys.Vec3 eyePosition(net.minecraft.world.entity.Entity entity) {

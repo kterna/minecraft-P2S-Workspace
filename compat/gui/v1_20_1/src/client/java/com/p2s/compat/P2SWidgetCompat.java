@@ -70,4 +70,14 @@ public final class P2SWidgetCompat {
     public static int getHeight(AbstractWidget widget) {
         return widget == null ? 0 : widget.getHeight();
     }
+
+    public static void setMessage(AbstractWidget widget, Component message) {
+        if (widget != null) {
+            widget.setMessage(message == null ? com.p2s.P2SI18n.empty() : message);
+        }
+    }
+
+    public static String getMessageString(AbstractWidget widget) {
+        return widget == null || widget.getMessage() == null ? "" : widget.getMessage().getString();
+    }
 }

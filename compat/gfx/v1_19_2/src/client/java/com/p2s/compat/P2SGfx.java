@@ -7,7 +7,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
 /** 2D UI graphics facade for PoseStack/GuiComponent versions (MC 1.16-1.19.4). */
@@ -34,8 +33,8 @@ public final class P2SGfx {
         return shadow ? font.drawShadow(raw, text, x, y, argb) : font.draw(raw, text, x, y, argb);
     }
 
-    public int drawString(Font font, FormattedCharSequence text, int x, int y, int argb, boolean shadow) {
-        return shadow ? font.drawShadow(raw, text, x, y, argb) : font.draw(raw, text, x, y, argb);
+    public int drawString(Font font, P2STextLine text, int x, int y, int argb, boolean shadow) {
+        return shadow ? font.drawShadow(raw, text.unwrap(), x, y, argb) : font.draw(raw, text.unwrap(), x, y, argb);
     }
 
     public void enableScissor(int x1, int y1, int x2, int y2) {

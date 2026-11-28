@@ -5,7 +5,7 @@
 	"client": [
 		"P2SClientMixin",
 		"CameraMixin",
-		"P2SEditBoxAccess"
+		"P2SEditBoxAccess"${extraClientMixins}
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -452,13 +452,13 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 }
                 String bbox = "@(" + entry.originX() + "," + entry.originY() + "," + entry.originZ() + ") "
                         + entry.sizeX() + "x" + entry.sizeY() + "x" + entry.sizeZ();
-                rowBtn.setMessage(P2SI18n.tr("screen.p2s.projects.row", title, entry.workspaceCount(), bbox, formatTime(entry.updatedAt())));
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.tr("screen.p2s.projects.row", title, entry.workspaceCount(), bbox, formatTime(entry.updatedAt())));
                 rowBtn.visible = true;
                 rowBtn.active = !loading;
                 openBtn.visible = true;
                 openBtn.active = !loading;
             } else {
-                rowBtn.setMessage(P2SI18n.empty());
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.empty());
                 rowBtn.visible = false;
                 rowBtn.active = false;
                 openBtn.visible = false;

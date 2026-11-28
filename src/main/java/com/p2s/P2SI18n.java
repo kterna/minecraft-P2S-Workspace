@@ -6,8 +6,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.p2s.compat.P2SGameCompat;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,16 +21,24 @@ public final class P2SI18n {
     private P2SI18n() {
     }
 
-    public static MutableComponent tr(String key, Object... args) {
+    public static Component tr(String key, Object... args) {
         return P2SGameCompat.translatable(key, args);
     }
 
-    public static MutableComponent lit(String text) {
+    public static Component lit(String text) {
         return P2SGameCompat.literal(text);
     }
 
-    public static MutableComponent empty() {
+    public static Component empty() {
         return P2SGameCompat.emptyText();
+    }
+
+    public static Component append(Component base, Component child) {
+        return P2SGameCompat.append(base, child);
+    }
+
+    public static Component withStyle(Component base, ChatFormatting... styles) {
+        return P2SGameCompat.withStyle(base, styles);
     }
 
     public static Component literalOrEmpty(String text) {
