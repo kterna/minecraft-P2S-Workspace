@@ -1,5 +1,6 @@
 package com.p2s.mixin.client;
 
+import com.p2s.P2SWorkbenchScreen;
 import com.p2s.preview.OrbitCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
@@ -26,12 +27,15 @@ public abstract class CameraMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void p2s$orbit(BlockGetter level, Entity entity, boolean detachedView, boolean mirrored,
                            float partialTick, CallbackInfo info) {
-        if (!OrbitCamera.active()) {
-            return;
+        float yawOffset = P2SWorkbenchScreen.activePreviewYawOffset();
+        if (OrbitCamera.active()) {
+            setRotation(OrbitCamera.yaw() - yawOffset, OrbitCamera.pitch());
+            setPosition(OrbitCamera.position());
+            // Render the player's body and hide the first-person hand.
+            detached = true;
+        } else if (yawOffset != 0f) {
+            Camera self = (Camera) (Object) this;
+            setRotation(self.getYRot() - yawOffset, self.getXRot());
         }
-        setRotation(OrbitCamera.yaw(), OrbitCamera.pitch());
-        setPosition(OrbitCamera.position());
-        // Render the player's body and hide the first-person hand.
-        detached = true;
     }
 }

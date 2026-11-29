@@ -250,6 +250,53 @@ public final class SubagentManager {
         }
     }
 
+    public record SubagentSummary(
+            String id,
+            String profileId,
+            String profileName,
+            String task,
+            String status,
+            String summary,
+            long startedAt,
+            long endedAt,
+            List<String> toolTrace
+    ) {
+    }
+
+    public static List<SubagentSummary> listSubagentSummaries(String sessionId) {
+        String sid = sessionKey(sessionId);
+        List<String> ids = SESSION_INDEX.get(sid);
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        List<SubagentSummary> out = new ArrayList<>();
+        for (String id : ids) {
+            if (id == null || id.isBlank()) {
+                continue;
+            }
+            SubagentTask task = TASKS.get(id);
+            if (task == null) {
+                continue;
+            }
+            TaskSnapshot snap = snapshot(task);
+            if (snap.status == SubagentStatus.DELETED) {
+                continue;
+            }
+            out.add(new SubagentSummary(
+                    snap.id,
+                    snap.profileId,
+                    snap.profileName,
+                    snap.task,
+                    statusName(snap.status),
+                    snap.summary,
+                    snap.startedAt,
+                    snap.endedAt,
+                    snap.toolTrace == null ? List.of() : List.copyOf(snap.toolTrace)
+            ));
+        }
+        return List.copyOf(out);
+    }
+
     public static JsonObject listSubagents(String sessionId, boolean includeDeleted) {
         String sid = sessionKey(sessionId);
         List<String> ids = SESSION_INDEX.getOrDefault(sid, new CopyOnWriteArrayList<>());

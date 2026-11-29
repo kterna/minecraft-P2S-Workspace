@@ -114,6 +114,14 @@ public final class Agent {
         return steeringQueue.clear();
     }
 
+    public List<AgentMessage> peekSteeringQueue() {
+        return steeringQueue.snapshot();
+    }
+
+    public boolean removeSteeringMessage(AgentMessage target) {
+        return steeringQueue.remove(target);
+    }
+
     public List<AgentMessage> clearFollowUpQueue() {
         return followUpQueue.clear();
     }
@@ -282,6 +290,23 @@ public final class Agent {
                 return drained;
             }
             return List.of(items.removeFirst());
+        }
+
+        synchronized List<AgentMessage> snapshot() {
+            return List.copyOf(items);
+        }
+
+        synchronized boolean remove(AgentMessage target) {
+            if (target == null) {
+                return false;
+            }
+            for (int i = 0; i < items.size(); i++) {
+                if (items.get(i) == target) {
+                    items.remove(i);
+                    return true;
+                }
+            }
+            return false;
         }
 
         synchronized List<AgentMessage> clear() {

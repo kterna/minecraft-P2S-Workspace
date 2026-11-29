@@ -339,6 +339,174 @@ public final class ClientSessionState {
         streamingBuffer.setLength(0);
     }
 
+    public record QueuedMessageInfo(String id, String displayText, String fullText) {
+    }
+
+    public record RunToolStep(
+            String toolCallId,
+            String toolName,
+            String summary,
+            String state,
+            long startedAtMs,
+            long endedAtMs,
+            List<String> nestedLines
+    ) {
+    }
+
+    private static final List<QueuedMessageInfo> queuedMessages = new ArrayList<>();
+    private static final List<RunToolStep> runToolSteps = new ArrayList<>();
+    private static final StringBuilder thinkingBuffer = new StringBuilder();
+    private static long runStartedAtMs;
+    private static long runEndedAtMs;
+    private static int contextUsedTokens;
+    private static int contextMaxTokens;
+
+    public static synchronized void setQueuedMessages(List<QueuedMessageInfo> items) {
+        queuedMessages.clear();
+        if (items != null) {
+            queuedMessages.addAll(items);
+        }
+    }
+
+    public static synchronized List<QueuedMessageInfo> getQueuedMessages() {
+        return List.copyOf(queuedMessages);
+    }
+
+    public static synchronized void beginRunTelemetry(long startedAtMs) {
+        runStartedAtMs = startedAtMs;
+        runEndedAtMs = 0L;
+        thinkingBuffer.setLength(0);
+        runToolSteps.clear();
+    }
+
+    public static synchronized void endRunTelemetry(long endedAtMs) {
+        if (runStartedAtMs > 0L && runEndedAtMs == 0L) {
+            runEndedAtMs = endedAtMs;
+        }
+        for (int i = 0; i < runToolSteps.size(); i++) {
+            RunToolStep step = runToolSteps.get(i);
+            if ("running".equals(step.state())) {
+                runToolSteps.set(i, new RunToolStep(step.toolCallId(), step.toolName(), step.summary(),
+                        "done", step.startedAtMs(), endedAtMs, step.nestedLines()));
+            }
+        }
+    }
+
+    public static synchronized void appendThinkingDelta(String delta) {
+        if (delta == null || delta.isEmpty()) {
+            return;
+        }
+        thinkingBuffer.append(delta);
+        if (thinkingBuffer.length() > 16_384) {
+            thinkingBuffer.delete(0, thinkingBuffer.length() - 16_384);
+        }
+    }
+
+    public static synchronized String getThinkingText() {
+        return thinkingBuffer.toString();
+    }
+
+    public static synchronized int getThinkingWordCount() {
+        String text = thinkingBuffer.toString().trim();
+        if (text.isEmpty()) {
+            return 0;
+        }
+        int cjkOrWordChars = 0;
+        boolean inAsciiWord = false;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (Character.UnicodeScript.of(ch) == Character.UnicodeScript.HAN) {
+                cjkOrWordChars++;
+                inAsciiWord = false;
+            } else if (Character.isLetterOrDigit(ch)) {
+                if (!inAsciiWord) {
+                    cjkOrWordChars++;
+                    inAsciiWord = true;
+                }
+            } else {
+                inAsciiWord = false;
+            }
+        }
+        return cjkOrWordChars;
+    }
+
+    public static synchronized void onToolStart(String toolCallId, String toolName, String summary) {
+        long now = System.currentTimeMillis();
+        if (runStartedAtMs == 0L) {
+            runStartedAtMs = now;
+        }
+        String cid = toolCallId == null ? "" : toolCallId;
+        for (int i = 0; i < runToolSteps.size(); i++) {
+            if (!cid.isEmpty() && cid.equals(runToolSteps.get(i).toolCallId())) {
+                return;
+            }
+        }
+        runToolSteps.add(new RunToolStep(
+                cid,
+                toolName == null ? "" : toolName,
+                summary == null ? (toolName == null ? "" : toolName) : summary,
+                "running",
+                now,
+                0L,
+                List.of()
+        ));
+        if (runToolSteps.size() > 64) {
+            runToolSteps.remove(0);
+        }
+    }
+
+    public static synchronized void onToolEnd(String toolCallId, String summary, boolean error, List<String> nestedLines) {
+        long now = System.currentTimeMillis();
+        String cid = toolCallId == null ? "" : toolCallId;
+        String finalState = error ? "error" : "done";
+        List<String> nested = nestedLines == null ? List.of() : List.copyOf(nestedLines);
+        for (int i = runToolSteps.size() - 1; i >= 0; i--) {
+            RunToolStep existing = runToolSteps.get(i);
+            if ((!cid.isEmpty() && cid.equals(existing.toolCallId()))
+                    || ("running".equals(existing.state()) && existing.toolName().equals(existing.toolName()))) {
+                if (!cid.isEmpty() && !cid.equals(existing.toolCallId())) {
+                    continue;
+                }
+                runToolSteps.set(i, new RunToolStep(
+                        existing.toolCallId(),
+                        existing.toolName(),
+                        (summary != null && !summary.isBlank()) ? summary : existing.summary(),
+                        finalState,
+                        existing.startedAtMs(),
+                        now,
+                        nested.isEmpty() ? existing.nestedLines() : nested
+                ));
+                return;
+            }
+        }
+        runToolSteps.add(new RunToolStep(cid, "", summary == null ? "" : summary, finalState, now, now, nested));
+    }
+
+    public static synchronized List<RunToolStep> getRunToolSteps() {
+        return List.copyOf(runToolSteps);
+    }
+
+    public static synchronized long getRunStartedAtMs() {
+        return runStartedAtMs;
+    }
+
+    public static synchronized long getRunEndedAtMs() {
+        return runEndedAtMs;
+    }
+
+    public static synchronized void setContextUsage(int usedTokens, int maxTokens) {
+        contextUsedTokens = Math.max(0, usedTokens);
+        contextMaxTokens = Math.max(0, maxTokens);
+    }
+
+    public static synchronized int getContextUsedTokens() {
+        return contextUsedTokens;
+    }
+
+    public static synchronized int getContextMaxTokens() {
+        return contextMaxTokens;
+    }
+
     static synchronized void addMessage(String role, String text) {
         addMessage(role, text, MESSAGE_KIND_NORMAL, "");
     }
@@ -411,6 +579,13 @@ public final class ClientSessionState {
         streamingBuffer.setLength(0);
         streaming = false;
         currentWorkspaceToml = "";
+        queuedMessages.clear();
+        runToolSteps.clear();
+        thinkingBuffer.setLength(0);
+        runStartedAtMs = 0L;
+        runEndedAtMs = 0L;
+        contextUsedTokens = 0;
+        contextMaxTokens = 0;
     }
 
     public static synchronized List<ChatMessage> getMessages() {

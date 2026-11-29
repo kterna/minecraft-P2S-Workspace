@@ -1,0 +1,387 @@
+package com.p2s.workbench;
+
+import com.p2s.ClientServerBridge;
+import com.p2s.ClientSessionState;
+import com.p2s.P2SI18n;
+import com.p2s.preview.ClientPreviewStore;
+import com.p2s.preview.OrbitCamera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.AABB;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
+
+/**
+ * Right-side framed architectural preview window.
+ * Keeps ONLY the inner viewport rectangle (vx1, vy1, vx2, vy2) transparent so the live Minecraft
+ * 3D world renders inside a bounded Studio card while masking the rest of the screen.
+ */
+public final class WbPreviewWindow {
+    private boolean collapsed;
+    private boolean dragging;
+
+    // Outer card bounds
+    private int cardX;
+    private int cardY;
+    private int cardW;
+    private int cardH;
+
+    // Inner transparent world viewport bounds
+    private int vx1;
+    private int vy1;
+    private int vx2;
+    private int vy2;
+
+    public boolean isCollapsed() {
+        return collapsed;
+    }
+
+    public void setCollapsed(boolean collapsed) {
+        this.collapsed = collapsed;
+        if (collapsed) {
+            dragging = false;
+            OrbitCamera.endDrag();
+        }
+    }
+
+    public void toggleCollapsed() {
+        setCollapsed(!collapsed);
+    }
+
+    public int cardX() {
+        return cardX;
+    }
+
+    public int vx1() {
+        return vx1;
+    }
+
+    public int vy1() {
+        return vy1;
+    }
+
+    public int vx2() {
+        return vx2;
+    }
+
+    public int vy2() {
+        return vy2;
+    }
+
+    public boolean hasViewport() {
+        return !collapsed && vx2 - vx1 >= 40 && vy2 - vy1 >= 40;
+    }
+
+    public boolean isInViewport(double mx, double my) {
+        return hasViewport() && mx >= vx1 && mx < vx2 && my >= vy1 && my < vy2;
+    }
+
+    public void computeBounds(int colX, int bodyY, int colW, int bodyH) {
+        int pad = 8;
+        cardX = colX + pad;
+        cardY = bodyY + pad;
+        cardW = Math.max(0, colW - pad * 2);
+        cardH = Math.max(0, bodyH - pad * 2);
+
+        if (collapsed || cardW < 80 || cardH < 100) {
+            vx1 = vy1 = vx2 = vy2 = 0;
+            return;
+        }
+        int headerH = 24;
+        int footerH = Math.min(72, Math.max(48, cardH / 4));
+        vx1 = cardX + 6;
+        vy1 = cardY + headerH + 4;
+        vx2 = cardX + cardW - 6;
+        vy2 = Math.max(vy1 + 32, cardY + cardH - footerH - 4);
+    }
+
+    /** Paints the Studio backdrop around (or over) the world so only the framed viewport stays transparent. */
+    public void renderBackdropMask(GuiGraphics gfx, int screenW, int screenH, boolean showPreview) {
+        int backdrop = WbUi.c("backdrop");
+        if (!showPreview || !hasViewport()) {
+            gfx.fill(0, 0, screenW, screenH, backdrop);
+            return;
+        }
+        // 4 non-overlapping rectangles around (vx1, vy1, vx2, vy2)
+        gfx.fill(0, 0, screenW, vy1, backdrop);
+        gfx.fill(0, vy2, screenW, screenH, backdrop);
+        gfx.fill(0, vy1, vx1, vy2, backdrop);
+        gfx.fill(vx2, vy1, screenW, vy2, backdrop);
+    }
+
+    public void renderCard(
+            GuiGraphics gfx,
+            WbUi.Regions regions,
+            Font font,
+            double mx,
+            double my,
+            Runnable onCollapseToggle
+    ) {
+        if (collapsed || cardW < 80 || cardH < 100) {
+            return;
+        }
+
+        // Card chrome surrounding the inner viewport (must not cover vx1..vx2 x vy1..vy2)
+        int topStripH = vy1 - cardY;
+        int botStripY = vy2;
+        int botStripH = (cardY + cardH) - botStripY;
+        int panelCol = WbUi.c("panel");
+        int lineCol = WbUi.c("line");
+
+        WbUi.rect(gfx, cardX, cardY, cardW, topStripH, panelCol);
+        WbUi.rect(gfx, cardX, botStripY, cardW, botStripH, panelCol);
+        WbUi.rect(gfx, cardX, vy1, vx1 - cardX, vy2 - vy1, panelCol);
+        WbUi.rect(gfx, vx2, vy1, (cardX + cardW) - vx2, vy2 - vy1, panelCol);
+        WbUi.border(gfx, cardX, cardY, cardW, cardH, lineCol);
+
+        // Card Header (24px)
+        int hy = cardY + 1;
+        WbUi.rect(gfx, cardX + 1, hy, cardW - 2, 23, WbUi.c("inset"));
+        gfx.fill(cardX + 1, cardY + 24, cardX + cardW - 1, cardY + 25, lineCol);
+
+        int hx = cardX + 7;
+        WbIcons.draw(gfx, WbIcons.Icon.PREVIEW, hx, hy + 7, WbUi.c("accent"));
+        hx += 13;
+        String title = P2SI18n.tr(cardW < 225 ? "screen.p2s.wb.preview.expand" : "screen.p2s.wb.preview.title").getString();
+        String sizeTag = buildBoundsTag();
+
+        int rightBtnW = 36;
+        int resetBtnW = 38;
+        int buttonsW = rightBtnW + resetBtnW + 10;
+        int titleMaxW = Math.max(30, cardW - (hx - cardX) - buttonsW - 6);
+        String headerTxt = sizeTag.isEmpty() ? title : (title + " · " + sizeTag);
+        gfx.drawString(font, WbUi.clip(font, headerTxt, titleMaxW), hx, hy + 7, WbUi.c("text"), false);
+
+        int bxRight = cardX + cardW - 5 - rightBtnW;
+        WbUi.button(gfx, regions, font, mx, my, bxRight, hy + 4, rightBtnW, 16,
+                P2SI18n.tr("screen.p2s.wb.preview.collapse").getString(),
+                null, WbUi.ButtonStyle.GHOST, true, false,
+                P2SI18n.tr("screen.p2s.wb.preview.collapse_tip"), onCollapseToggle);
+
+        int bxReset = bxRight - resetBtnW - 3;
+        WbUi.button(gfx, regions, font, mx, my, bxReset, hy + 4, resetBtnW, 16,
+                P2SI18n.tr("screen.p2s.wb.preview.reset_short").getString(),
+                null, WbUi.ButtonStyle.SECONDARY, OrbitCamera.active(), false,
+                P2SI18n.tr("screen.p2s.wb.world.reset"), OrbitCamera::stop);
+
+        // Inner viewport crisp frame + corner accent ticks
+        WbUi.border(gfx, vx1 - 1, vy1 - 1, (vx2 - vx1) + 2, (vy2 - vy1) + 2, lineCol);
+        int acc = WbUi.c("accent");
+        int corner = 7;
+        // Top-left L
+        gfx.fill(vx1 - 1, vy1 - 1, vx1 - 1 + corner, vy1, acc);
+        gfx.fill(vx1 - 1, vy1 - 1, vx1, vy1 - 1 + corner, acc);
+        // Top-right L
+        gfx.fill(vx2 + 1 - corner, vy1 - 1, vx2 + 1, vy1, acc);
+        gfx.fill(vx2, vy1 - 1, vx2 + 1, vy1 - 1 + corner, acc);
+        // Bottom-left L
+        gfx.fill(vx1 - 1, vy2, vx1 - 1 + corner, vy2 + 1, acc);
+        gfx.fill(vx1 - 1, vy2 + 1 - corner, vx1, vy2 + 1, acc);
+        // Bottom-right L
+        gfx.fill(vx2 + 1 - corner, vy2, vx2 + 1, vy2 + 1, acc);
+        gfx.fill(vx2, vy2 + 1 - corner, vx2 + 1, vy2 + 1, acc);
+
+        // Minimal in-viewport overlay badges (kept tiny at edges so center model is unobstructed)
+        renderViewportOverlays(gfx, regions, font, mx, my);
+
+        // Bottom metadata & pending file filter strip inside card
+        renderFooter(gfx, regions, font, mx, my, botStripY + 4);
+    }
+
+    private void renderViewportOverlays(GuiGraphics gfx, WbUi.Regions regions, Font font, double mx, double my) {
+        if (vx2 - vx1 < 90 || vy2 - vy1 < 60) {
+            return;
+        }
+        int overlayBg = WbUi.withAlpha(WbUi.c("overlay"), 205);
+        int overlayFg = WbUi.c("on-overlay");
+        int borderCol = WbUi.c("line");
+
+        // Top-left dynamic compass readout
+        String compass = compassStrip();
+        int cw = font.width(compass) + 8;
+        WbUi.box(gfx, vx1 + 5, vy1 + 5, cw, 13, overlayBg, borderCol);
+        gfx.drawString(font, compass, vx1 + 9, vy1 + 8, overlayFg, false);
+
+        // Top-right proposal visibility toggle pill
+        boolean hidden = ClientPreviewStore.hidden();
+        String visLabel = P2SI18n.tr(hidden ? "screen.p2s.wb.world.applied_only" : "screen.p2s.wb.world.show").getString();
+        int vw = Math.min(vx2 - vx1 - cw - 18, font.width(visLabel) + 12);
+        if (vw >= 42) {
+            int tx = vx2 - 5 - vw;
+            int ty = vy1 + 5;
+            boolean hov = WbUi.isHovered(mx, my, tx, ty, vw, 13);
+            WbUi.box(gfx, tx, ty, vw, 13, hov ? WbUi.c("raised") : overlayBg, hov ? WbUi.c("accent") : borderCol);
+            gfx.drawString(font, WbUi.clip(font, visLabel, vw - 8), tx + 4, ty + 3,
+                    hidden ? WbUi.c("muted") : WbUi.c("accent"), false);
+            regions.addClick(tx, ty, vw, 13, () -> ClientPreviewStore.setHidden(!ClientPreviewStore.hidden()));
+        }
+
+        // Bottom-center orbit hint when pointer inside viewport or orbiting
+        if (isInViewport(mx, my) || OrbitCamera.active()) {
+            String hint = P2SI18n.tr("screen.p2s.wb.world.hint").getString();
+            String clippedHint = WbUi.clip(font, hint, vx2 - vx1 - 14);
+            int hw = font.width(clippedHint) + 10;
+            int hx = vx1 + (vx2 - vx1 - hw) / 2;
+            int hy = vy2 - 17;
+            WbUi.box(gfx, hx, hy, hw, 13, WbUi.withAlpha(WbUi.c("overlay"), 185), borderCol);
+            gfx.drawString(font, clippedHint, hx + 5, hy + 3, WbUi.c("muted"), false);
+        }
+    }
+
+    private void renderFooter(GuiGraphics gfx, WbUi.Regions regions, Font font, double mx, double my, int y) {
+        int fx = cardX + 7;
+        int fw = cardW - 14;
+        int bottomLimit = cardY + cardH - 5;
+
+        // Legend line: +add / -remove swatches + camera mode tag
+        int addCol = WbUi.c("preview-add");
+        int remCol = WbUi.c("preview-remove");
+
+        int addBlocks = 0;
+        int remBlocks = 0;
+        List<ClientPreviewStore.FilePreview> files = ClientPreviewStore.files();
+        for (ClientPreviewStore.FilePreview fp : files) {
+            if (fp.ghosts() == null) {
+                continue;
+            }
+            for (ClientPreviewStore.Ghost g : fp.ghosts()) {
+                if (g.removal()) {
+                    remBlocks++;
+                } else {
+                    addBlocks++;
+                }
+            }
+        }
+        int cx = fx;
+        WbUi.rect(gfx, cx, y + 2, 7, 7, addCol);
+        String addStr = "+" + addBlocks;
+        gfx.drawString(font, addStr, cx + 10, y + 1, WbUi.c("text"), false);
+        cx += 14 + font.width(addStr);
+
+        WbUi.rect(gfx, cx, y + 2, 7, 7, remCol);
+        String remStr = "-" + remBlocks;
+        gfx.drawString(font, remStr, cx + 10, y + 1, WbUi.c("text"), false);
+
+        String modeStr = P2SI18n.tr(OrbitCamera.active() ? "screen.p2s.wb.preview.orbit" : "screen.p2s.wb.preview.player").getString();
+        int modeW = font.width(modeStr);
+        if (cx + 16 + font.width(remStr) + modeW < fx + fw) {
+            gfx.drawString(font, modeStr, fx + fw - modeW, y + 1, WbUi.c("muted"), false);
+        }
+
+        int curY = y + 14;
+        // Pending file chips for preview focus switching
+        if (!files.isEmpty() && curY + 13 <= bottomLimit) {
+            String activePath = ClientSessionState.getSelectedWorkspacePath();
+            int px = fx;
+            for (ClientPreviewStore.FilePreview fp : files) {
+                String p = fp.path();
+                String shortName = p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p;
+                String chip = WbUi.clip(font, shortName, Math.min(90, fw / 2));
+                int chipW = font.width(chip) + 10;
+                if (px + chipW > fx + fw) {
+                    px = fx;
+                    curY += 15;
+                    if (curY + 13 > bottomLimit) {
+                        break;
+                    }
+                }
+                boolean sel = p.equals(activePath);
+                boolean hov = WbUi.isHovered(mx, my, px, curY, chipW, 13);
+                int bg = sel ? WbUi.c("selected") : (hov ? WbUi.c("raised") : WbUi.c("inset"));
+                int bd = sel ? WbUi.c("accent") : WbUi.c("line");
+                WbUi.box(gfx, px, curY, chipW, 13, bg, bd);
+                gfx.drawString(font, chip, px + 5, curY + 3, sel ? WbUi.c("accent") : WbUi.c("text"), false);
+                regions.addClick(px, curY, chipW, 13, () -> {
+                    if (ClientSessionState.setSelectedWorkspacePath(p)) {
+                        ClientServerBridge.sendSessionAction("select_workspace_file", p);
+                    }
+                });
+                px += chipW + 4;
+            }
+            curY += 16;
+        }
+
+        // Bottom summary line
+        if (curY + font.lineHeight <= bottomLimit) {
+            String summary = ClientSessionState.hasPendingPatch() && !ClientSessionState.getPendingSummary().isBlank()
+                    ? ClientSessionState.getPendingSummary()
+                    : (!ClientSessionState.hasProject()
+                        ? P2SI18n.tr("screen.p2s.wb.preview.no_project").getString()
+                        : P2SI18n.tr("screen.p2s.wb.preview.total_blocks", ClientSessionState.getTotalBlocks()).getString());
+            gfx.drawString(font, WbUi.clip(font, summary, fw), fx, curY, WbUi.c("muted"), false);
+        }
+    }
+
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (!isInViewport(mx, my)) {
+            return false;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+            dragging = false;
+            OrbitCamera.stop();
+            return true;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+            dragging = true;
+            OrbitCamera.beginDrag();
+            return true;
+        }
+        return false;
+    }
+
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (!dragging) {
+            return false;
+        }
+        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+            OrbitCamera.drag(dx, dy);
+            return true;
+        }
+        return false;
+    }
+
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (!dragging) {
+            return false;
+        }
+        dragging = false;
+        OrbitCamera.endDrag();
+        return true;
+    }
+
+    public boolean mouseScrolled(double mx, double my, double deltaY) {
+        if (!isInViewport(mx, my)) {
+            return false;
+        }
+        OrbitCamera.zoom(deltaY);
+        return true;
+    }
+
+    private String buildBoundsTag() {
+        AABB previewBounds = ClientPreviewStore.bounds();
+        if (previewBounds != null) {
+            int sx = Math.max(1, (int) Math.round(previewBounds.maxX - previewBounds.minX));
+            int sy = Math.max(1, (int) Math.round(previewBounds.maxY - previewBounds.minY));
+            int sz = Math.max(1, (int) Math.round(previewBounds.maxZ - previewBounds.minZ));
+            return sx + "×" + sy + "×" + sz;
+        }
+        if (ClientSessionState.hasProject() && ClientSessionState.hasSize()) {
+            return ClientSessionState.getSizeX() + "×" + ClientSessionState.getSizeY() + "×" + ClientSessionState.getSizeZ();
+        }
+        return "";
+    }
+
+    private String compassStrip() {
+        Minecraft mc = Minecraft.getInstance();
+        float yaw = OrbitCamera.active() ? OrbitCamera.yaw() : (mc.player == null ? 0f : mc.player.getYRot());
+        float norm = ((yaw % 360f) + 360f) % 360f;
+        String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
+        int idx = Math.round(norm / 45f) % 8;
+        int prev = (idx + 7) % 8;
+        int next = (idx + 1) % 8;
+        return dirs[prev] + " · " + dirs[idx] + " · " + dirs[next];
+    }
+}

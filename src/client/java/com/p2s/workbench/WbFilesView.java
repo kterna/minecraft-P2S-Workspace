@@ -1,0 +1,593 @@
+package com.p2s.workbench;
+
+import com.google.gson.JsonObject;
+import com.p2s.ClientAgentManager;
+import com.p2s.ClientServerBridge;
+import com.p2s.ClientSessionState;
+import com.p2s.ClientToolBridge;
+import com.p2s.P2SI18n;
+import com.p2s.screen.widget.P2SMultiLineTextEditor;
+import com.p2s.screen.widget.P2SThemedEditBox;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * Studio Stage 3: Workspace File Explorer & In-Place TOML Editor.
+ * Groups files by folder, supports creating/renaming/deleting files, and lets users edit TOML
+ * directly inside Studio and stage changes as pending patches via stage_workspace_file.
+ */
+public final class WbFilesView {
+    private enum PromptMode { NONE, CREATE_FILE, RENAME_FILE }
+
+    private final Font font;
+    private final P2SThemedEditBox promptBox;
+    private final P2SMultiLineTextEditor inlineEditor;
+    private final Set<String> collapsedFolders = new HashSet<>();
+    private final Map<String, String> tomlCache = new HashMap<>();
+    private final Set<String> loadingPaths = new HashSet<>();
+
+    private PromptMode promptMode = PromptMode.NONE;
+    private boolean editing;
+    private String editingPath = "";
+    private String statusMsg = "";
+    private String statusColorField = "muted";
+
+    private int treeScroll;
+    private int treeMaxScroll;
+    private int codeScroll;
+    private int codeMaxScroll;
+
+    private int treeX, treeY, treeW, treeH;
+    private int codeX, codeY, codeW, codeH;
+
+    public WbFilesView(Font font) {
+        this.font = font;
+        this.promptBox = new P2SThemedEditBox(font, 0, 0, 120, 18, P2SI18n.tr("screen.p2s.workspace.path"));
+        this.promptBox.setMaxLength(160);
+        this.inlineEditor = new P2SMultiLineTextEditor(font);
+        this.inlineEditor.setMaxLength(131072);
+    }
+
+    public List<P2SThemedEditBox> widgets() {
+        return List.of(promptBox);
+    }
+
+    public boolean hasFocusedInput() {
+        return promptBox.isFocused() || (editing && inlineEditor.isFocused());
+    }
+
+    public void openPath(String path) {
+        if (path == null || path.isBlank()) {
+            return;
+        }
+        editing = false;
+        promptMode = PromptMode.NONE;
+        if (ClientSessionState.setSelectedWorkspacePath(path)) {
+            ClientServerBridge.sendSessionAction("select_workspace_file", path);
+        }
+        codeScroll = 0;
+        fetchTomlAsync(path, true);
+    }
+
+    public void render(
+            GuiGraphics gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            double mx,
+            double my,
+            Runnable onGoReview
+    ) {
+        promptBox.setVisible(false);
+        List<ClientSessionState.WorkspaceFileInfo> files = ClientSessionState.getWorkspaceFiles();
+        String selectedPath = ClientSessionState.getSelectedWorkspacePath();
+        if ((selectedPath == null || selectedPath.isBlank()) && !files.isEmpty()) {
+            selectedPath = files.get(0).path();
+            ClientSessionState.setSelectedWorkspacePath(selectedPath);
+        }
+
+        int splitW = w < 380 ? Math.max(122, (int) (w * 0.37)) : Math.min(205, (int) (w * 0.36));
+        treeX = x + 6;
+        treeY = y + 6;
+        treeW = splitW - 6;
+        treeH = h - 12;
+
+        codeX = x + splitW + 6;
+        codeY = y + 6;
+        codeW = Math.max(100, w - splitW - 12);
+        codeH = h - 12;
+
+        renderTreePane(gfx, regions, files, selectedPath, mx, my);
+        renderCodePane(gfx, regions, selectedPath, files, mx, my, onGoReview);
+    }
+
+    private void renderTreePane(
+            GuiGraphics gfx,
+            WbUi.Regions regions,
+            List<ClientSessionState.WorkspaceFileInfo> files,
+            String selectedPath,
+            double mx,
+            double my
+    ) {
+        WbUi.card(gfx, treeX, treeY, treeW, treeH, "panel", "line");
+        int hdrH = 22;
+        WbUi.rect(gfx, treeX + 1, treeY + 1, treeW - 2, hdrH, WbUi.c("inset"));
+        gfx.fill(treeX + 1, treeY + hdrH + 1, treeX + treeW - 1, treeY + hdrH + 2, WbUi.c("line"));
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.files.tree_title").getString(), treeX + 7, treeY + 7, WbUi.c("text"), false);
+
+        // Toolbar buttons (+, edit-rename, delete)
+        int bw = 18;
+        int rx = treeX + treeW - 5 - bw;
+        boolean hasSel = selectedPath != null && !selectedPath.isBlank();
+        WbUi.button(gfx, regions, font, mx, my, rx, treeY + 3, bw, 16, null, WbIcons.Icon.CROSS,
+                WbUi.ButtonStyle.DANGER, hasSel && ClientSessionState.hasProject(), false,
+                P2SI18n.tr("screen.p2s.workspace.delete_short"), () -> deleteFile(selectedPath));
+        rx -= bw + 3;
+        WbUi.button(gfx, regions, font, mx, my, rx, treeY + 3, bw, 16, null, WbIcons.Icon.EDIT,
+                WbUi.ButtonStyle.SECONDARY, hasSel && ClientSessionState.hasProject(), promptMode == PromptMode.RENAME_FILE,
+                P2SI18n.tr("screen.p2s.workspace.rename_short"), () -> beginPrompt(PromptMode.RENAME_FILE, selectedPath));
+        rx -= bw + 3;
+        WbUi.button(gfx, regions, font, mx, my, rx, treeY + 3, bw, 16, null, WbIcons.Icon.PLUS,
+                WbUi.ButtonStyle.PRIMARY, ClientSessionState.hasProject(), promptMode == PromptMode.CREATE_FILE,
+                P2SI18n.tr("screen.p2s.workspace.new_file_short"), () -> beginPrompt(PromptMode.CREATE_FILE, ""));
+
+        int curY = treeY + hdrH + 4;
+        if (promptMode != PromptMode.NONE) {
+            int pH = 40;
+            WbUi.card(gfx, treeX + 4, curY, treeW - 8, pH, "inset", "accent");
+            promptBox.setVisible(true);
+            promptBox.setX(treeX + 8);
+            promptBox.setY(curY + 3);
+            promptBox.setWidth(Math.max(40, treeW - 16));
+            promptBox.render(gfx, (int) mx, (int) my, 0f);
+            WbUi.button(gfx, regions, font, mx, my, treeX + 8, curY + 23, 44, 14,
+                    P2SI18n.tr("screen.p2s.common.save").getString(),
+                    null, WbUi.ButtonStyle.PRIMARY, !promptBox.getValue().trim().isEmpty(), false, null,
+                    () -> submitPrompt(selectedPath));
+            WbUi.button(gfx, regions, font, mx, my, treeX + 56, curY + 23, 44, 14,
+                    P2SI18n.tr("screen.p2s.wb.cancel").getString(),
+                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> promptMode = PromptMode.NONE);
+            curY += pH + 4;
+        }
+
+        int listTop = curY;
+        int listH = Math.max(20, treeY + treeH - listTop - 4);
+        if (files.isEmpty()) {
+            List<String> lines = WbUi.wrapLines(font, P2SI18n.tr("screen.p2s.wb.files.empty").getString(), treeW - 16);
+            int ly = listTop + 8;
+            for (String l : lines) {
+                gfx.drawString(font, l, treeX + 8, ly, WbUi.c("faint"), false);
+                ly += font.lineHeight + 2;
+            }
+            return;
+        }
+
+        List<TreeRow> rows = buildTreeRows(files);
+        int rowH = 19;
+        int totalH = rows.size() * rowH;
+        treeMaxScroll = Math.max(0, totalH - listH);
+        if (treeScroll > treeMaxScroll) treeScroll = treeMaxScroll;
+
+        gfx.enableScissor(treeX + 1, listTop, treeX + treeW - 1, treeY + treeH - 2);
+        int ry = listTop - treeScroll;
+        for (TreeRow row : rows) {
+            if (ry + rowH >= listTop && ry <= treeY + treeH) {
+                if (row.folder() != null) {
+                    boolean collapsed = collapsedFolders.contains(row.folder());
+                    boolean hov = WbUi.isHovered(mx, my, treeX + 4, ry, treeW - 10, rowH - 1);
+                    if (hov) {
+                        WbUi.rect(gfx, treeX + 4, ry, treeW - 10, rowH - 1, WbUi.c("hover"));
+                    }
+                    String prefix = collapsed ? "▸ " : "▾ ";
+                    WbIcons.draw(gfx, WbIcons.Icon.FOLDER, treeX + 6, ry + 5, WbUi.c("accent"));
+                    gfx.drawString(font, WbUi.clip(font, prefix + row.folder(), treeW - 26), treeX + 18, ry + 5, WbUi.c("muted"), false);
+                    regions.addClick(treeX + 4, ry, treeW - 10, rowH - 1, () -> {
+                        if (collapsed) collapsedFolders.remove(row.folder());
+                        else collapsedFolders.add(row.folder());
+                    });
+                } else {
+                    ClientSessionState.WorkspaceFileInfo f = row.file();
+                    boolean sel = f.path().equals(selectedPath);
+                    boolean hov = WbUi.isHovered(mx, my, treeX + 4, ry, treeW - 10, rowH - 1);
+                    int bg = sel ? WbUi.c("selected") : (hov ? WbUi.c("hover") : 0);
+                    if ((bg >>> 24) != 0) {
+                        WbUi.rect(gfx, treeX + 4, ry, treeW - 10, rowH - 1, bg);
+                    }
+                    if (sel) {
+                        WbUi.rect(gfx, treeX + 4, ry + 1, 2, rowH - 3, WbUi.c("accent"));
+                    }
+                    int indent = f.path().contains("/") ? 16 : 6;
+                    ItemStack icon = WbUi.hintBlockItem(f.path() + " " + f.summary());
+                    gfx.renderItem(icon, treeX + indent, ry + 1);
+                    String name = f.path().contains("/") ? f.path().substring(f.path().lastIndexOf('/') + 1) : f.path();
+                    int dotSpace = f.hasPendingPatch() ? 10 : 0;
+                    gfx.drawString(font, WbUi.clip(font, name, treeW - indent - 24 - dotSpace), treeX + indent + 18, ry + 5,
+                            sel ? WbUi.c("accent") : WbUi.c("text"), false);
+                    if (f.hasPendingPatch()) {
+                        WbUi.rect(gfx, treeX + treeW - 14, ry + 7, 5, 5, WbUi.c("warning"));
+                    }
+                    regions.addClick(treeX + 4, ry, treeW - 10, rowH - 1, () -> openPath(f.path()));
+                }
+            }
+            ry += rowH;
+        }
+        gfx.disableScissor();
+        WbUi.drawScrollbar(gfx, treeX + treeW - 4, listTop, listH, listH, totalH, treeScroll);
+    }
+
+    private void renderCodePane(
+            GuiGraphics gfx,
+            WbUi.Regions regions,
+            String selectedPath,
+            List<ClientSessionState.WorkspaceFileInfo> files,
+            double mx,
+            double my,
+            Runnable onGoReview
+    ) {
+        WbUi.card(gfx, codeX, codeY, codeW, codeH, "panel", "line");
+        if (selectedPath == null || selectedPath.isBlank()) {
+            String hint = P2SI18n.tr("screen.p2s.wb.files.select_hint").getString();
+            gfx.drawString(font, WbUi.clip(font, hint, codeW - 20), codeX + 12, codeY + 14, WbUi.c("faint"), false);
+            return;
+        }
+
+        ClientSessionState.WorkspaceFileInfo info = null;
+        for (ClientSessionState.WorkspaceFileInfo f : files) {
+            if (f != null && selectedPath.equals(f.path())) {
+                info = f;
+                break;
+            }
+        }
+
+        int hdrH = 26;
+        WbUi.rect(gfx, codeX + 1, codeY + 1, codeW - 2, hdrH, WbUi.c("inset"));
+        gfx.fill(codeX + 1, codeY + hdrH + 1, codeX + codeW - 1, codeY + hdrH + 2, WbUi.c("line"));
+
+        boolean isEditingThis = editing && selectedPath.equals(editingPath);
+        int rightCursor = codeX + codeW - 6;
+
+        if (isEditingThis) {
+            int saveW = 104;
+            int cancelW = 46;
+            rightCursor -= cancelW;
+            WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, cancelW, 18,
+                    P2SI18n.tr("screen.p2s.wb.cancel").getString(),
+                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> editing = false);
+            rightCursor -= saveW + 4;
+            WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, saveW, 18,
+                    P2SI18n.tr("screen.p2s.wb.files.stage_save").getString(),
+                    WbIcons.Icon.CHECK, WbUi.ButtonStyle.PRIMARY, !ClientAgentManager.isAgentRunning(), false, null,
+                    () -> stageInlineEdits(selectedPath, onGoReview));
+        } else {
+            int editW = 68;
+            rightCursor -= editW;
+            WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, editW, 18,
+                    P2SI18n.tr("screen.p2s.wb.files.edit").getString(),
+                    WbIcons.Icon.EDIT, WbUi.ButtonStyle.PRIMARY, !ClientAgentManager.isAgentRunning(), false, null,
+                    () -> beginInlineEdit(selectedPath));
+            if (info != null && info.hasPendingPatch()) {
+                int revW = 54;
+                rightCursor -= revW + 4;
+                WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, revW, 18,
+                        P2SI18n.tr("screen.p2s.wb.chat.go_review").getString(),
+                        WbIcons.Icon.REVIEW, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false, null, onGoReview);
+            }
+        }
+
+        String badge = info != null && info.hasPendingPatch()
+                ? P2SI18n.tr("screen.p2s.wb.files.pending_badge").getString()
+                : (info != null ? info.revision() : "");
+        String hdrTxt = selectedPath + (badge.isEmpty() ? "" : (" · " + badge));
+        gfx.drawString(font, WbUi.clip(font, hdrTxt, Math.max(30, rightCursor - (codeX + 10) - 6)), codeX + 8, codeY + 9, WbUi.c("text"), false);
+
+        int footH = statusMsg.isEmpty() ? 0 : 18;
+        int bodyY = codeY + hdrH + 3;
+        int bodyH = Math.max(40, codeH - hdrH - 6 - footH);
+
+        if (isEditingThis) {
+            inlineEditor.setBounds(codeX + 4, bodyY, codeW - 8, bodyH);
+            inlineEditor.render(gfx);
+        } else {
+            String text = resolveCachedOrFetch(selectedPath);
+            if (text == null) {
+                gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.loading").getString(), codeX + 10, bodyY + 10, WbUi.c("muted"), false);
+            } else {
+                String[] lines = text.replace("\r\n", "\n").split("\n", -1);
+                int rowH = font.lineHeight + 3;
+                int totalH = lines.length * rowH + 6;
+                codeMaxScroll = Math.max(0, totalH - bodyH);
+                if (codeScroll > codeMaxScroll) codeScroll = codeMaxScroll;
+
+                gfx.enableScissor(codeX + 1, bodyY, codeX + codeW - 1, bodyY + bodyH);
+                int ry = bodyY + 2 - codeScroll;
+                int gutterW = 32;
+                WbUi.rect(gfx, codeX + 1, bodyY, gutterW, bodyH, WbUi.c("inset"));
+                gfx.fill(codeX + gutterW + 1, bodyY, codeX + gutterW + 2, bodyY + bodyH, WbUi.c("line"));
+                for (int i = 0; i < lines.length; i++) {
+                    if (ry + rowH >= bodyY && ry <= bodyY + bodyH) {
+                        gfx.drawString(font, Integer.toString(i + 1), codeX + 6, ry + 1, WbUi.c("faint"), false);
+                        gfx.drawString(font, WbUi.clip(font, lines[i], codeW - gutterW - 16), codeX + gutterW + 7, ry + 1,
+                                colorTomlLine(lines[i]), false);
+                    }
+                    ry += rowH;
+                }
+                gfx.disableScissor();
+                WbUi.drawScrollbar(gfx, codeX + codeW - 4, bodyY, bodyH, bodyH, totalH, codeScroll);
+            }
+        }
+
+        if (footH > 0) {
+            int fy = codeY + codeH - footH;
+            WbUi.rect(gfx, codeX + 1, fy, codeW - 2, footH - 1, WbUi.c("inset"));
+            gfx.drawString(font, WbUi.clip(font, statusMsg, codeW - 16), codeX + 8, fy + 5, WbUi.c(statusColorField), false);
+        }
+    }
+
+    private int colorTomlLine(String line) {
+        String s = line.trim();
+        if (s.startsWith("#")) return WbUi.c("faint");
+        if (s.startsWith("[")) return WbUi.c("accent");
+        if (s.contains("=")) return WbUi.c("info");
+        return WbUi.c("text");
+    }
+
+    private void beginInlineEdit(String path) {
+        String initial = resolveCachedOrFetch(path);
+        if (initial == null) {
+            initial = "";
+        }
+        editingPath = path;
+        editing = true;
+        inlineEditor.setText(initial);
+        inlineEditor.setFocused(true);
+        statusMsg = P2SI18n.tr("screen.p2s.wb.files.editing_hint").getString();
+        statusColorField = "info";
+    }
+
+    private void stageInlineEdits(String path, Runnable onGoReview) {
+        ClientSessionState.WorkspaceFileInfo wf = findInfo(path);
+        String baseRev = wf != null ? (!wf.pendingRevision().isBlank() ? wf.pendingRevision() : wf.revision()) : "";
+        String edited = inlineEditor.getText();
+        JsonObject args = new JsonObject();
+        args.addProperty("path", path);
+        args.addProperty("workspace_toml", edited);
+        if (!baseRev.isBlank()) {
+            args.addProperty("base_revision", baseRev);
+        }
+        args.addProperty("intent", "Inline edit in Studio Files");
+        statusMsg = P2SI18n.tr("screen.p2s.chat.context.status.saving_workspace").getString();
+        statusColorField = "muted";
+
+        ClientToolBridge.call("stage_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+            if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
+                String err = res != null && res.has("error") ? res.get("error").getAsString() : "Stage failed";
+                statusMsg = err;
+                statusColorField = "danger";
+                return;
+            }
+            tomlCache.put(path, edited);
+            ClientSessionState.setWorkspaceFileToml(path, edited);
+            editing = false;
+            statusMsg = P2SI18n.tr("screen.p2s.wb.files.staged_ok").getString();
+            statusColorField = "success";
+            ClientServerBridge.sendSessionAction("select_workspace_file", path);
+            if (res.has("staged") && res.get("staged").getAsBoolean() && onGoReview != null) {
+                onGoReview.run();
+            }
+        }));
+    }
+
+    private void beginPrompt(PromptMode mode, String selectedPath) {
+        promptMode = mode;
+        promptBox.setValue(mode == PromptMode.RENAME_FILE && selectedPath != null ? selectedPath : "parts/new_part.toml");
+        promptBox.setFocused(true);
+    }
+
+    private void submitPrompt(String selectedPath) {
+        String val = promptBox.getValue().trim();
+        if (val.isEmpty()) {
+            return;
+        }
+        PromptMode mode = promptMode;
+        promptMode = PromptMode.NONE;
+        if (mode == PromptMode.CREATE_FILE) {
+            JsonObject args = new JsonObject();
+            args.addProperty("path", val);
+            args.addProperty("switchToNew", true);
+            ClientToolBridge.call("create_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+                if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
+                    statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString();
+                    statusColorField = "success";
+                    openPath(val);
+                } else {
+                    statusMsg = res != null && res.has("error") ? res.get("error").getAsString() : "Create failed";
+                    statusColorField = "danger";
+                }
+            }));
+        } else if (mode == PromptMode.RENAME_FILE && selectedPath != null && !selectedPath.isBlank()) {
+            JsonObject args = new JsonObject();
+            args.addProperty("old_path", selectedPath);
+            args.addProperty("new_path", val);
+            ClientToolBridge.call("rename_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+                if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
+                    tomlCache.remove(selectedPath);
+                    openPath(val);
+                } else {
+                    statusMsg = res != null && res.has("error") ? res.get("error").getAsString() : "Rename failed";
+                    statusColorField = "danger";
+                }
+            }));
+        }
+    }
+
+    private void deleteFile(String path) {
+        if (path == null || path.isBlank()) {
+            return;
+        }
+        JsonObject args = new JsonObject();
+        args.addProperty("path", path);
+        ClientToolBridge.call("delete_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+            if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
+                tomlCache.remove(path);
+                if (path.equals(editingPath)) editing = false;
+                statusMsg = P2SI18n.tr("screen.p2s.wb.files.deleted").getString();
+                statusColorField = "success";
+            } else {
+                statusMsg = res != null && res.has("error") ? res.get("error").getAsString() : "Delete failed";
+                statusColorField = "danger";
+            }
+        }));
+    }
+
+    private String resolveCachedOrFetch(String path) {
+        if (tomlCache.containsKey(path)) {
+            return tomlCache.get(path);
+        }
+        String cached = ClientSessionState.getWorkspaceFileToml(path);
+        if (cached != null && !cached.isBlank()) {
+            tomlCache.put(path, cached);
+            return cached;
+        }
+        fetchTomlAsync(path, false);
+        return null;
+    }
+
+    private void fetchTomlAsync(String path, boolean force) {
+        if (path == null || path.isBlank() || (!force && loadingPaths.contains(path))) {
+            return;
+        }
+        loadingPaths.add(path);
+        JsonObject args = new JsonObject();
+        args.addProperty("path", path);
+        args.addProperty("committed", false);
+        ClientToolBridge.call("read_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+            loadingPaths.remove(path);
+            if (res == null) return;
+            String toml = res.has("workspace_toml") ? res.get("workspace_toml").getAsString()
+                    : (res.has("state") && res.get("state").isJsonObject() && res.getAsJsonObject("state").has("workspace_toml")
+                        ? res.getAsJsonObject("state").get("workspace_toml").getAsString() : "");
+            if (toml != null) {
+                tomlCache.put(path, toml);
+                ClientSessionState.setWorkspaceFileToml(path, toml);
+            }
+        }));
+    }
+
+    private ClientSessionState.WorkspaceFileInfo findInfo(String path) {
+        for (ClientSessionState.WorkspaceFileInfo f : ClientSessionState.getWorkspaceFiles()) {
+            if (f != null && path.equals(f.path())) return f;
+        }
+        return null;
+    }
+
+    private List<TreeRow> buildTreeRows(List<ClientSessionState.WorkspaceFileInfo> files) {
+        List<ClientSessionState.WorkspaceFileInfo> rootFiles = new ArrayList<>();
+        Map<String, List<ClientSessionState.WorkspaceFileInfo>> folders = new TreeMap<>();
+        for (ClientSessionState.WorkspaceFileInfo f : files) {
+            if (f == null || f.path() == null || f.path().isBlank()) continue;
+            int slash = f.path().lastIndexOf('/');
+            if (slash < 0) {
+                rootFiles.add(f);
+            } else {
+                String folder = f.path().substring(0, slash);
+                folders.computeIfAbsent(folder, k -> new ArrayList<>()).add(f);
+            }
+        }
+        List<TreeRow> rows = new ArrayList<>();
+        for (Map.Entry<String, List<ClientSessionState.WorkspaceFileInfo>> entry : folders.entrySet()) {
+            rows.add(new TreeRow(entry.getKey(), null));
+            if (!collapsedFolders.contains(entry.getKey())) {
+                for (ClientSessionState.WorkspaceFileInfo f : entry.getValue()) {
+                    rows.add(new TreeRow(null, f));
+                }
+            }
+        }
+        for (ClientSessionState.WorkspaceFileInfo rf : rootFiles) {
+            rows.add(new TreeRow(null, rf));
+        }
+        return rows;
+    }
+
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (promptMode != PromptMode.NONE && promptBox.isFocused()) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                promptMode = PromptMode.NONE;
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                submitPrompt(ClientSessionState.getSelectedWorkspacePath());
+                return true;
+            }
+            return promptBox.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (editing && inlineEditor.isFocused()) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                editing = false;
+                return true;
+            }
+            return inlineEditor.keyPressed(keyCode, modifiers);
+        }
+        return false;
+    }
+
+    public boolean charTyped(char ch, int modifiers) {
+        if (promptMode != PromptMode.NONE && promptBox.isFocused()) {
+            return promptBox.charTyped(ch, modifiers);
+        }
+        if (editing && inlineEditor.isFocused()) {
+            return inlineEditor.charTyped(ch, modifiers);
+        }
+        return false;
+    }
+
+    public boolean mouseClicked(double mx, double my, int button) {
+        if (editing && inlineEditor.mouseClicked(mx, my, button)) {
+            promptBox.setFocused(false);
+            return true;
+        }
+        if (editing && button == 0) {
+            inlineEditor.setFocused(false);
+        }
+        return false;
+    }
+
+    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+        return editing && inlineEditor.mouseDragged(mx, my, button);
+    }
+
+    public boolean mouseReleased(double mx, double my, int button) {
+        return editing && inlineEditor.mouseReleased(mx, my, button);
+    }
+
+    public boolean mouseScrolled(double mx, double my, double deltaY) {
+        if (mx >= treeX && mx < treeX + treeW && my >= treeY && my < treeY + treeH) {
+            treeScroll = Math.max(0, Math.min(treeMaxScroll, treeScroll - (int) Math.round(deltaY * 18)));
+            return true;
+        }
+        if (mx >= codeX && mx < codeX + codeW && my >= codeY && my < codeY + codeH) {
+            if (editing) {
+                return inlineEditor.mouseScrolled(mx, my, deltaY);
+            }
+            codeScroll = Math.max(0, Math.min(codeMaxScroll, codeScroll - (int) Math.round(deltaY * 22)));
+            return true;
+        }
+        return false;
+    }
+
+    private record TreeRow(String folder, ClientSessionState.WorkspaceFileInfo file) {
+    }
+}
