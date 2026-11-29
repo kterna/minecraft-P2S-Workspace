@@ -56,6 +56,12 @@ public final class ClientAgentManager {
         t.setDaemon(true);
         return t;
     });
+    private static final ExecutorService MEMORY_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "p2s-memory-agent");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile CompletableFuture<Void> lastMemoryUpdateFuture = CompletableFuture.completedFuture(null);
     private static final int SAFETY_TURN_LIMIT = 50;
     private static final int MAX_PLAN_ITEMS = 40;
     private static final int MAX_CHOICE_OPTIONS = 3;
@@ -199,6 +205,8 @@ public final class ClientAgentManager {
         }
         postToClient(session, run, () -> ClientSessionState.setStatus("compacting"));
         startRun(session, run, () -> {
+            waitForPendingPersistentMemoryUpdate(session);
+            refreshPersistentMemoryPrompt(session);
             boolean compacted = session.contextWindow.manual(modelContext(session, session.agent.messages()), session.runSignal);
             if (!compacted) {
                 postToClient(session, run, () -> {
@@ -552,10 +560,11 @@ public final class ClientAgentManager {
 
     /** Runs the core agent for one prompt and bridges its events to the client. */
     private static AgentEvent.EndReason promptAgent(LocalSession session, RunIdentity run, List<AgentMessage> prompts) {
+        waitForPendingPersistentMemoryUpdate(session);
         if (!isCurrentRun(session, run)) {
             return AgentEvent.EndReason.ABORTED;
         }
-        session.agent.setSystemPrompt(systemPrompt());
+        session.agent.setSystemPrompt(systemPrompt(session));
         if (P2SClientConfig.isToolsetV2()) {
             session.agent.setTools(AgentToolsV2.create(v2Host(session, run), null).agentTools(
                     () -> isCurrentRun(session, run), (name, payload) -> interactionControl(session, name, payload)));
@@ -723,6 +732,10 @@ public final class ClientAgentManager {
                 if (reason != AgentEvent.EndReason.ERROR) {
                     maybeAutoApplyPendingPatch();
                 }
+                if (reason != AgentEvent.EndReason.ABORTED && reason != AgentEvent.EndReason.PAUSED
+                        && reason != AgentEvent.EndReason.ERROR && !waitingForUser) {
+                    schedulePersistentMemoryUpdate(session);
+                }
             }
         });
     }
@@ -761,12 +774,38 @@ public final class ClientAgentManager {
                 .shouldStopAfterTurn(turn -> turn.turnIndex() + 1 >= SAFETY_TURN_LIMIT)
                 .toolExecutor(ToolExecutors.shared())
                 .build();
-        return new Agent(config, systemPrompt(), List.of(), transcript);
+        return new Agent(config, systemPrompt(session), List.of(), transcript);
     }
 
     private static String systemPrompt() {
-        return P2SClientConfig.getSystemPrompt() + "\n\n"
+        return systemPrompt(null);
+    }
+
+    private static String systemPrompt(LocalSession session) {
+        String base = P2SClientConfig.getSystemPrompt() + "\n\n"
                 + (P2SClientConfig.isToolsetV2() ? CLIENT_TOOL_CONTRACT_V2 : CLIENT_TOOL_CONTRACT);
+        if (!P2SClientConfig.isPersistentMemoryEnabled()) {
+            return base;
+        }
+        String projectId = session != null && session.projectId != null && !session.projectId.isBlank()
+                ? session.projectId
+                : ClientSessionState.getProjectId();
+        try {
+            ClientPersistentMemoryManager.PromptSnapshot prompt = ClientPersistentMemoryManager.loadPromptSnapshot(projectId);
+            if (prompt.hasContent() && prompt.systemMessage() != null && !prompt.systemMessage().isBlank()) {
+                return base + "\n\n" + prompt.systemMessage();
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed loading persistent memory prompt for project {}: {}", projectId, e.getMessage());
+        }
+        return base;
+    }
+
+    private static void refreshPersistentMemoryPrompt(LocalSession session) {
+        if (session == null || session.agent == null) {
+            return;
+        }
+        session.agent.setSystemPrompt(systemPrompt(session));
     }
 
     /** v2 tools for the main agent of {@code session}, fenced by {@code run}. */
@@ -1444,7 +1483,8 @@ public final class ClientAgentManager {
         for (ClientSessionState.ChatMessage message : view.messages()) {
             chatLog.add(new SessionPersistence.ChatMessageEntry(message.id(), message.role(),
                     message.text(), message.kind(), message.detail()));
-            if (title.isBlank() && P2SI18n.isUserRole(message.role())) {
+            if (title.isBlank() && P2SI18n.isUserRole(message.role())
+                    && message.text() != null && !message.text().isBlank()) {
                 title = message.text().trim();
             }
         }
@@ -1663,15 +1703,15 @@ public final class ClientAgentManager {
         LocalSession session = new LocalSession();
         session.id = saved.id();
         session.runs = new AgentRunGuard(session.id, connectionEpoch);
-        // The saved system message is replaced by the current prompt and contract.
-        List<AgentMessage> transcript = SessionTranscript.decode(saved.llmHistory());
-        session.agent = createAgent(session, transcript);
-        session.contextWindow.restore(saved.firstKept(), saved.contextSummary(), transcript);
-        saved.scriptStore().entrySet().forEach(entry -> session.scriptStore.put(entry.getKey(), entry.getValue().deepCopy()));
         session.createdAt = saved.createdAt();
         session.serverSessionStarted = false;
         session.projectId = saved.projectId() == null ? "" : saved.projectId();
         session.selectedWorkspacePath = saved.selectedWorkspacePath() == null ? "" : saved.selectedWorkspacePath();
+        // The saved system message is replaced by the current prompt, contract and durable memories.
+        List<AgentMessage> transcript = SessionTranscript.decode(saved.llmHistory());
+        session.agent = createAgent(session, transcript);
+        session.contextWindow.restore(saved.firstKept(), saved.contextSummary(), transcript);
+        saved.scriptStore().entrySet().forEach(entry -> session.scriptStore.put(entry.getKey(), entry.getValue().deepCopy()));
         List<ClientSessionState.ChatMessage> savedMessages = new ArrayList<>();
         for (SessionPersistence.ChatMessageEntry message : saved.chatLog()) {
             savedMessages.add(new ClientSessionState.ChatMessage(message.id(), message.role(), message.text(), message.kind(), message.detail()));
@@ -1854,10 +1894,10 @@ public final class ClientAgentManager {
         String existingSessionId = ClientSessionState.isActive() ? ClientSessionState.getSessionId() : "";
         session.id = existingSessionId == null || existingSessionId.isBlank() ? UUID.randomUUID().toString() : existingSessionId;
         session.runs = new AgentRunGuard(session.id, connectionEpoch);
-        session.agent = createAgent(session, List.of());
         session.createdAt = System.currentTimeMillis();
         session.projectId = projectId;
         session.selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
+        session.agent = createAgent(session, List.of());
 
         currentSession = session;
         refreshSessionViewLocked(session);
@@ -1946,6 +1986,133 @@ public final class ClientAgentManager {
         return session.contextWindow.estimateTokens(modelContext(session, session.agent.messages()));
     }
 
+    private static void schedulePersistentMemoryUpdate(LocalSession session) {
+        if (session == null || !P2SClientConfig.isPersistentMemoryEnabled()) {
+            return;
+        }
+        ClientPersistentMemoryManager.UpdateInput input = collectPersistentMemoryUpdateInput(session);
+        if (input == null) {
+            return;
+        }
+
+        long timeoutSeconds = Math.max(1L, Math.max(
+                P2SClientConfig.getSessionJobTimeoutSeconds(),
+                P2SClientConfig.getHttpTimeoutSeconds() + 5L
+        ));
+
+        CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
+            try {
+                ClientPersistentMemoryManager.UpdateResult result = ClientPersistentMemoryManager.updateFromTurn(
+                        input,
+                        P2SClientConfig.llmRequestConfig(),
+                        timeoutSeconds
+                );
+                if (result.changed()) {
+                    P2SMod.LOGGER.info("Updated persistent memories for session {} ({})", session.id, input.projectId());
+                }
+            } catch (Exception e) {
+                P2SMod.LOGGER.warn("Persistent memory update failed for session {}: {}", session.id, formatAgentError(e));
+            } finally {
+                refreshPersistentMemoryPrompt(session);
+            }
+        }, MEMORY_EXECUTOR);
+
+        synchronized (LOCK) {
+            session.pendingMemoryFuture = future;
+            lastMemoryUpdateFuture = future;
+        }
+    }
+
+    private static void waitForPendingPersistentMemoryUpdate(LocalSession session) {
+        CompletableFuture<Void> sessionFuture;
+        CompletableFuture<Void> globalFuture = lastMemoryUpdateFuture;
+        synchronized (LOCK) {
+            sessionFuture = session == null ? null : session.pendingMemoryFuture;
+        }
+        try {
+            if (sessionFuture != null) {
+                sessionFuture.join();
+            } else if (globalFuture != null && !globalFuture.isDone()) {
+                globalFuture.join();
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Pending persistent memory update join failed for session {}: {}",
+                    session == null ? "" : session.id, formatAgentError(e));
+        } finally {
+            synchronized (LOCK) {
+                if (session != null && session.pendingMemoryFuture == sessionFuture) {
+                    session.pendingMemoryFuture = null;
+                }
+            }
+            refreshPersistentMemoryPrompt(session);
+        }
+    }
+
+    private static ClientPersistentMemoryManager.UpdateInput collectPersistentMemoryUpdateInput(LocalSession session) {
+        if (session == null || session.agent == null
+                || ClientSessionState.hasAnyPendingPatch() || ClientSessionState.hasPendingChoice()) {
+            return null;
+        }
+
+        List<AgentMessage> messages = session.agent.messages();
+        int lastUserIndex = -1;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            if (messages.get(i) instanceof AgentMessage.User u && ClientHistoryCompactor.isTask(u)) {
+                lastUserIndex = i;
+                break;
+            }
+        }
+        if (lastUserIndex < 0) {
+            return null;
+        }
+
+        String userText = normalizeMemoryTurnText(((AgentMessage.User) messages.get(lastUserIndex)).content());
+        if (userText.isBlank()) {
+            return null;
+        }
+
+        StringBuilder assistantText = new StringBuilder();
+        for (int i = lastUserIndex + 1; i < messages.size(); i++) {
+            if (!(messages.get(i) instanceof AgentMessage.Assistant a) || a.failed()) {
+                continue;
+            }
+            String normalized = normalizeMemoryTurnText(a.text());
+            if (normalized.isBlank()) {
+                continue;
+            }
+            if (assistantText.length() > 0) {
+                assistantText.append("\n\n");
+            }
+            assistantText.append(normalized);
+        }
+        if (assistantText.isEmpty()) {
+            return null;
+        }
+
+        String projectId = session.projectId == null || session.projectId.isBlank()
+                ? ClientSessionState.getProjectId()
+                : session.projectId;
+        return new ClientPersistentMemoryManager.UpdateInput(
+                projectId == null ? "" : projectId,
+                ClientSessionState.getProjectName(),
+                ClientSessionState.getProjectDescription(),
+                ClientSessionState.getSelectedWorkspacePath(),
+                userText,
+                assistantText.toString()
+        );
+    }
+
+    private static String normalizeMemoryTurnText(String text) {
+        if (text == null) {
+            return "";
+        }
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n').trim();
+        if (normalized.length() > 4_000) {
+            normalized = normalized.substring(0, 3_997).trim() + "...";
+        }
+        return normalized;
+    }
+
     private static List<ClientSessionState.QueuedMessageInfo> queuedInfosLocked(LocalSession session) {
         List<ClientSessionState.QueuedMessageInfo> out = new ArrayList<>();
         for (QueuedEntry entry : session.queuedUserEntries) {
@@ -1971,7 +2138,6 @@ public final class ClientAgentManager {
             revision = revision == null ? "" : revision;
         }
     }
-
     private static final class LocalSession {
         String id;
         AgentRunGuard runs;
@@ -1991,5 +2157,6 @@ public final class ClientAgentManager {
         long createdAt;
         String projectId = "";
         String selectedWorkspacePath = "";
+        CompletableFuture<Void> pendingMemoryFuture;
     }
 }

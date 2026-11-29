@@ -113,6 +113,8 @@ public final class WbSettingsView {
     private final P2SThemedEditBox riskThresholdBox;
     private final P2SThemedEditBox ctxWindowBox;
     private final P2SThemedEditBox keepRecentBox;
+    private final P2SThemedEditBox memGlobalBox;
+    private final P2SThemedEditBox memProjectBox;
     private final P2SMultiLineTextEditor extraInstructionsEditor;
     private LlmApi protocol;
     private ThinkingLevel thinking;
@@ -120,6 +122,7 @@ public final class WbSettingsView {
     private boolean useStreaming;
     private boolean autoApplyPatch;
     private boolean confirmRequired;
+    private boolean persistentMemoryEnabled;
     private boolean apiKeyMasked = true;
     private int llmScroll;
     private int llmMaxScroll;
@@ -160,6 +163,8 @@ public final class WbSettingsView {
         this.riskThresholdBox = box(8, "3500");
         this.ctxWindowBox = box(10, "128000");
         this.keepRecentBox = box(10, "20000");
+        this.memGlobalBox = box(8, "8");
+        this.memProjectBox = box(8, "16");
         this.extraInstructionsEditor = new P2SMultiLineTextEditor(font);
         this.extraInstructionsEditor.setMaxLength(16384);
         this.extraInstructionsEditor.setShowLineNumbers(false);
@@ -185,7 +190,7 @@ public final class WbSettingsView {
         return List.of(
                 selectionItemBox, itemFilterBox,
                 apiUrlBox, apiKeyBox, modelBox, tempBox,
-                httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, riskThresholdBox, ctxWindowBox, keepRecentBox,
+                httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, riskThresholdBox, ctxWindowBox, keepRecentBox, memGlobalBox, memProjectBox,
                 skillNameBox, skillDescBox, subdocPathBox
         );
     }
@@ -220,6 +225,8 @@ public final class WbSettingsView {
         riskThresholdBox.setValue(Integer.toString(P2SClientConfig.getRiskAutoApplyThreshold()));
         ctxWindowBox.setValue(Integer.toString(P2SClientConfig.getContextWindowTokens()));
         keepRecentBox.setValue(Integer.toString(P2SClientConfig.getCompactKeepRecentTokens()));
+        memGlobalBox.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxGlobalEntries()));
+        memProjectBox.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxProjectEntries()));
         extraInstructionsEditor.setText(P2SClientConfig.getExtraInstructions());
         protocol = P2SClientConfig.protocol();
         thinking = P2SClientConfig.thinking();
@@ -227,6 +234,7 @@ public final class WbSettingsView {
         useStreaming = P2SClientConfig.getUseStreaming();
         autoApplyPatch = P2SClientConfig.getAutoApplyPatch();
         confirmRequired = P2SClientConfig.getConfirmRequired();
+        persistentMemoryEnabled = P2SClientConfig.isPersistentMemoryEnabled();
     }
 
     private void applyApiKeyMask() {
@@ -537,7 +545,7 @@ public final class WbSettingsView {
         llmH = Math.max(60, h - footH - 4);
 
         int contentW = w - 10;
-        int totalH = 426;
+        int totalH = 504;
         llmMaxScroll = Math.max(0, totalH - llmH);
         if (llmScroll > llmMaxScroll) llmScroll = llmMaxScroll;
 
@@ -623,7 +631,22 @@ public final class WbSettingsView {
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens").getString(), keepRecentBox, x + 26 + thirdW * 2, curY + 105, thirdW, llmY, llmY + llmH, mx, my);
         curY += s2H + 7;
 
-        // Section 3: Custom System Instructions
+        // Section 3: Durable Persistent Memory
+        int s3MemH = 71;
+        WbUi.card(gfx, x, curY, contentW, s3MemH, "panel", "line");
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.persistent_memory_section").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
+        if (curY + 31 >= llmY && curY + 50 <= llmY + llmH) {
+            WbUi.drawToggle(gfx, regions, font, mx, my, x + 10, curY + 31, thirdW, 18,
+                    P2SI18n.tr("screen.p2s.wb.settings.persistent_memory").getString(),
+                    persistentMemoryEnabled, null, () -> persistentMemoryEnabled = !persistentMemoryEnabled);
+        }
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_global_memories").getString(), memGlobalBox, x + 18 + thirdW, curY + 19, thirdW, llmY, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_project_memories").getString(), memProjectBox, x + 26 + thirdW * 2, curY + 19, thirdW, llmY, llmY + llmH, mx, my);
+        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.config.llm.persistent_memory_hint").getString(), contentW - 20),
+                x + 10, curY + 55, WbUi.c("faint"), false);
+        curY += s3MemH + 7;
+
+        // Section 4: Custom System Instructions
         int s3H = 114;
         WbUi.card(gfx, x, curY, contentW, s3H, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.config.llm.system_prompt").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
@@ -691,12 +714,15 @@ public final class WbSettingsView {
                 parseInt(riskThresholdBox.getValue()),
                 parsePosInt(ctxWindowBox.getValue()),
                 parsePosInt(keepRecentBox.getValue()),
+                parsePosInt(memGlobalBox.getValue()),
+                parsePosInt(memProjectBox.getValue()),
                 extraInstructionsEditor.getText(),
                 false
         );
         if (ok) {
             P2SClientConfig.setProtocolOptions(protocol, thinking, temperature);
             P2SClientConfig.setUseStreaming(useStreaming, false);
+            P2SClientConfig.setPersistentMemoryEnabled(persistentMemoryEnabled, false);
             P2SClientConfig.setAutoApplyPatch(autoApplyPatch, true);
             statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString();
             statusField = "success";
