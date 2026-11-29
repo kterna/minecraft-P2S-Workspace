@@ -234,13 +234,60 @@ public final class WbPreviewWindow {
             regions.addClick(tx, ty, vw, 13, () -> ClientPreviewStore.setHidden(!ClientPreviewStore.hidden()));
         }
 
-        // Bottom-center orbit hint only while hovering inside the viewport so the build stays unobstructed
+        // Bottom-left compact camera angle preset pills inside viewport (等轴 / 俯视 / 正视)
+        OrbitCamera.Preset curPreset = OrbitCamera.active() ? OrbitCamera.preset() : null;
+        OrbitCamera.Preset[] presets = {
+                OrbitCamera.Preset.ISO,
+                OrbitCamera.Preset.TOP,
+                OrbitCamera.Preset.FRONT
+        };
+        String[] presetKeys = {
+                "screen.p2s.wb.preview.preset.iso",
+                "screen.p2s.wb.preview.preset.top",
+                "screen.p2s.wb.preview.preset.front"
+        };
+        int px = vx1 + 5;
+        int py = vy2 - 18;
+        for (int i = 0; i < presets.length; i++) {
+            OrbitCamera.Preset p = presets[i];
+            String label = P2SI18n.tr(presetKeys[i]).getString();
+            int pw = font.width(label) + 8;
+            if (px + pw > vx2 - 5) {
+                break;
+            }
+            boolean act = curPreset == p;
+            boolean hov = WbUi.isHovered(mx, my, px, py, pw, 13);
+            int pBg = act ? WbUi.c("selected") : (hov ? WbUi.c("raised") : overlayBg);
+            int pBd = (act || hov) ? WbUi.c("accent") : borderCol;
+            WbUi.box(gfx, px, py, pw, 13, pBg, pBd);
+            gfx.drawString(font, label, px + 4, py + 3, act ? WbUi.c("accent") : overlayFg, false);
+            regions.addClick(px, py, pw, 13, () -> {
+                userPreferPlayerView = false;
+                OrbitCamera.applyPreset(p);
+            });
+            px += pw + 3;
+        }
+
+        // Contextual region source tag (only when falling back to nearby ground or single anchor point)
+        OrbitCamera.TargetKind kind = OrbitCamera.active() ? OrbitCamera.targetKind() : OrbitCamera.TargetKind.NONE;
+        if (kind == OrbitCamera.TargetKind.NEARBY || kind == OrbitCamera.TargetKind.ANCHOR) {
+            String tagKey = kind == OrbitCamera.TargetKind.ANCHOR
+                    ? "screen.p2s.wb.preview.tag.anchor"
+                    : "screen.p2s.wb.preview.tag.nearby";
+            String tagTxt = WbUi.clip(font, P2SI18n.tr(tagKey).getString(), vx2 - vx1 - 14);
+            int tw = font.width(tagTxt) + 8;
+            int ty = vy1 + 21;
+            WbUi.box(gfx, vx1 + 5, ty, tw, 13, overlayBg, borderCol);
+            gfx.drawString(font, tagTxt, vx1 + 9, ty + 3, WbUi.c("muted"), false);
+        }
+
+        // Hover-only orbit hint pill placed cleanly above preset pills
         if (isInViewport(mx, my)) {
             String hint = P2SI18n.tr("screen.p2s.wb.world.hint").getString();
             String clippedHint = WbUi.clip(font, hint, vx2 - vx1 - 14);
             int hw = font.width(clippedHint) + 10;
             int hx = vx1 + (vx2 - vx1 - hw) / 2;
-            int hy = vy2 - 17;
+            int hy = vy2 - 34;
             WbUi.box(gfx, hx, hy, hw, 13, WbUi.withAlpha(WbUi.c("overlay"), 185), borderCol);
             gfx.drawString(font, clippedHint, hx + 5, hy + 3, WbUi.c("muted"), false);
         }
@@ -403,6 +450,13 @@ public final class WbPreviewWindow {
         }
         if (ClientSessionState.hasProject() && ClientSessionState.hasSize()) {
             return ClientSessionState.getSizeX() + "×" + ClientSessionState.getSizeY() + "×" + ClientSessionState.getSizeZ();
+        }
+        AABB activeBox = OrbitCamera.activeTargetBox();
+        if (activeBox != null) {
+            int sx = Math.max(1, (int) Math.round(activeBox.maxX - activeBox.minX));
+            int sy = Math.max(1, (int) Math.round(activeBox.maxY - activeBox.minY));
+            int sz = Math.max(1, (int) Math.round(activeBox.maxZ - activeBox.minZ));
+            return sx + "×" + sy + "×" + sz;
         }
         return "";
     }

@@ -5,6 +5,8 @@
 	"client": [
 		"P2SClientMixin",
 		"CameraMixin",
+		"EntityRenderDispatcherMixin",
+		"GameRendererMixin",
 		"P2SEditBoxAccess"
 	],
 	"injectors": {

@@ -124,9 +124,7 @@ public class P2SWorkbenchScreen extends Screen {
             double aspect = (double) this.width / Math.max(1.0, this.height);
             double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
             OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
-            if (!OrbitCamera.active() && OrbitCamera.hasRegionTarget()) {
-                OrbitCamera.focusDefaultRegion();
-            }
+            OrbitCamera.syncPreviewRegion(previewWindow.isUserPreferPlayerView());
         }
     }
 
@@ -149,6 +147,7 @@ public class P2SWorkbenchScreen extends Screen {
         } else if (next == Stage.CHAT && chatView != null) {
             chatView.focusInput();
         }
+        ensureRegionPreviewActive();
     }
 
     @Override
@@ -181,9 +180,7 @@ public class P2SWorkbenchScreen extends Screen {
                 double aspect = (double) this.width / Math.max(1.0, this.height);
                 double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
                 OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
-                if (!OrbitCamera.active() && !previewWindow.isUserPreferPlayerView() && OrbitCamera.hasRegionTarget()) {
-                    OrbitCamera.focusDefaultRegion();
-                }
+                OrbitCamera.syncPreviewRegion(previewWindow.isUserPreferPlayerView());
             }
         }
         // Mask full screen outside (vx1, vy1, vx2, vy2), or entire screen when preview collapsed/non-preview page.
@@ -714,8 +711,32 @@ public class P2SWorkbenchScreen extends Screen {
     }
 
     /**
-     * Yaw & pitch offsets in degrees so the target center projects squarely into the center of
-     * the right-hand framed preview viewport rather than behind left UI panels.
+     * Exact NDC center + aspect + vertical FOV for CameraMixin to laterally center the detached
+     * region camera inside the right-hand preview card without yaw distortion at steep angles.
+     */
+    public double[] previewViewportParams() {
+        if (!stage.showsPreview || previewWindow.isCollapsed() || !previewWindow.hasViewport() || this.width <= 0 || this.height <= 0) {
+            return null;
+        }
+        double vpCenterX = (previewWindow.vx1() + previewWindow.vx2()) * 0.5;
+        double vpCenterY = (previewWindow.vy1() + previewWindow.vy2()) * 0.5;
+        double ndcX = (vpCenterX - this.width * 0.5) / (this.width * 0.5);
+        double ndcY = (this.height * 0.5 - vpCenterY) / (this.height * 0.5);
+        double aspect = (double) this.width / Math.max(1.0, this.height);
+        double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
+        return new double[]{ndcX, ndcY, aspect, fovY};
+    }
+
+    public static double[] activePreviewViewportParams() {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.screen instanceof P2SWorkbenchScreen wb) {
+            return wb.previewViewportParams();
+        }
+        return null;
+    }
+
+    /**
+     * Yaw & pitch offsets in degrees when the user explicitly toggles back to Player View.
      */
     public float previewYawOffsetDegrees() {
         if (!stage.showsPreview || previewWindow.isCollapsed() || !previewWindow.hasViewport() || this.width <= 0 || this.height <= 0) {

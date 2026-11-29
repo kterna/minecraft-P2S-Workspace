@@ -6,24 +6,58 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Objects;
+
 /**
- * Detached 3/4 region camera inside the P2S preview window: automatically frames the active project,
- * pending patch, or selection bounds inside the right viewport, supports dragging to orbit and wheel
- * zoom, and can toggle back to the player's own view or restore cleanly on panel close.
+ * Player-independent 3D architectural camera for the Studio preview viewport.
+ * Automatically frames project, pending patch, selection, single-point anchor, or nearby ground
+ * regions from a fixed isometric angle without involving the player's facing direction.
  */
 public final class OrbitCamera {
+    public enum Preset {
+        ISO,
+        TOP,
+        FRONT,
+        CUSTOM
+    }
+
+    public enum TargetKind {
+        NONE,
+        PROJECT,
+        PENDING,
+        SELECTION,
+        ANCHOR,
+        NEARBY
+    }
+
     static final double MIN_DISTANCE = 4;
     /** Keeps the camera inside chunks the client is likely to have loaded. */
     static final double MAX_DISTANCE = 96;
 
+    private static final float[] ISO_CORNER_YAWS = {135f, -135f, -45f, 45f};
+    private static final float[] CARDINAL_YAWS = {180f, 90f, 0f, -90f};
+    private static final float ISO_PITCH = 36f;
+    private static final float TOP_PITCH = 82f;
+    private static final float FRONT_PITCH = 10f;
+
     private static boolean active;
     private static boolean dragging;
     private static Vec3 center = Vec3.ZERO;
-    private static float yaw;
-    private static float pitch;
-    private static double distance;
+    private static float yaw = ISO_CORNER_YAWS[0];
+    private static float pitch = ISO_PITCH;
+    private static double distance = 16;
+    private static Preset preset = Preset.ISO;
+    private static int isoCornerIndex = 0;
+    private static int cardinalIndex = 0;
+    private static TargetKind targetKind = TargetKind.NONE;
+    private static AABB activeTargetBox;
+    private static AABB nearbyFallbackBox;
+    private static String lastSyncedSignature = "";
+
     private static double lastVpWFrac = 0.32;
     private static double lastVpHFrac = 0.65;
     private static double lastAspect = 16.0 / 9.0;
@@ -40,7 +74,23 @@ public final class OrbitCamera {
         return dragging;
     }
 
-    /** Right button pressed: enter orbit on first use, then follow the drag. */
+    public static Preset preset() {
+        return preset;
+    }
+
+    public static TargetKind targetKind() {
+        return targetKind;
+    }
+
+    public static AABB activeTargetBox() {
+        return activeTargetBox;
+    }
+
+    public static double distance() {
+        return distance;
+    }
+
+    /** Right/left button pressed inside preview: activate region camera if needed, then follow drag. */
     public static void beginDrag() {
         if (!active) {
             start();
@@ -56,8 +106,9 @@ public final class OrbitCamera {
         if (!active) {
             return;
         }
-        yaw = Mth.wrapDegrees(yaw + (float) dx * 0.4f);
-        pitch = Mth.clamp(pitch + (float) dy * 0.4f, -10f, 89f);
+        yaw = Mth.wrapDegrees(yaw + (float) dx * 0.45f);
+        pitch = Mth.clamp(pitch + (float) dy * 0.45f, -15f, 89f);
+        preset = Preset.CUSTOM;
     }
 
     public static void zoom(double wheel) {
@@ -70,6 +121,8 @@ public final class OrbitCamera {
     public static void stop() {
         active = false;
         dragging = false;
+        nearbyFallbackBox = null;
+        lastSyncedSignature = "";
     }
 
     public static void updateViewportMetrics(double vpWFrac, double vpHFrac, double aspect, double fovDeg) {
@@ -79,16 +132,41 @@ public final class OrbitCamera {
         if (fovDeg >= 20.0 && fovDeg <= 130.0) lastFovDeg = fovDeg;
     }
 
+    public static boolean hasExplicitRegionTarget() {
+        TargetResolution res = resolveExplicitTarget();
+        return res != null;
+    }
+
     public static boolean hasRegionTarget() {
-        return target() != null;
+        return resolveTarget(false) != null;
+    }
+
+    /** Refreshes the camera if the active region target changed (project switched, selection set, etc.). */
+    public static boolean syncPreviewRegion(boolean userPreferPlayerView) {
+        if (userPreferPlayerView) {
+            return false;
+        }
+        TargetResolution res = resolveTarget(true);
+        if (res == null) {
+            return false;
+        }
+        if (!active || !Objects.equals(res.signature(), lastSyncedSignature)) {
+            Preset targetPreset = active && (preset == Preset.TOP || preset == Preset.FRONT) ? preset : Preset.ISO;
+            applyFocus(res.box(), res.kind(), res.signature(), targetPreset,
+                    targetPreset == Preset.ISO ? ISO_CORNER_YAWS[isoCornerIndex] : yaw,
+                    targetPreset == Preset.TOP ? TOP_PITCH : (targetPreset == Preset.FRONT ? FRONT_PITCH : ISO_PITCH));
+        }
+        return active;
     }
 
     public static boolean focusDefaultRegion() {
-        AABB box = target();
-        if (box == null) {
+        nearbyFallbackBox = null;
+        TargetResolution res = resolveTarget(true);
+        if (res == null) {
             return false;
         }
-        focusRegion(box);
+        isoCornerIndex = 0;
+        applyFocus(res.box(), res.kind(), res.signature(), Preset.ISO, ISO_CORNER_YAWS[0], ISO_PITCH);
         return true;
     }
 
@@ -96,34 +174,77 @@ public final class OrbitCamera {
         if (box == null) {
             return;
         }
-        Minecraft mc = Minecraft.getInstance();
-        center = box.getCenter();
-        float baseYaw = mc != null && mc.player != null ? mc.player.getYRot() : 0f;
-        // Offset by +28 deg from player approach direction so front, side, and roof all show clearly in 3/4 perspective.
-        yaw = Mth.wrapDegrees(baseYaw + 28f);
-        pitch = 28f;
-        distance = fitDistance(box, yaw, pitch);
-        active = true;
-        dragging = false;
+        TargetResolution explicit = resolveExplicitTarget();
+        TargetKind kind = explicit != null ? explicit.kind() : TargetKind.PROJECT;
+        applyFocus(box, kind, "EXPLICIT:" + signatureForBox(box), Preset.ISO, ISO_CORNER_YAWS[isoCornerIndex], ISO_PITCH);
+    }
+
+    /** Cycles through canonical 3/4 isometric corners, top-down plan, or cardinal elevation. */
+    public static void applyPreset(Preset requested) {
+        if (requested == null || requested == Preset.CUSTOM) {
+            return;
+        }
+        TargetResolution res = resolveTarget(true);
+        AABB box = activeTargetBox != null ? activeTargetBox : (res != null ? res.box() : null);
+        TargetKind kind = res != null ? res.kind() : targetKind;
+        String sig = res != null ? res.signature() : lastSyncedSignature;
+        if (box == null) {
+            return;
+        }
+        switch (requested) {
+            case ISO -> {
+                if (active && preset == Preset.ISO) {
+                    isoCornerIndex = (isoCornerIndex + 1) % ISO_CORNER_YAWS.length;
+                }
+                applyFocus(box, kind, sig, Preset.ISO, ISO_CORNER_YAWS[isoCornerIndex], ISO_PITCH);
+            }
+            case TOP -> {
+                if (active && preset == Preset.TOP) {
+                    cardinalIndex = (cardinalIndex + 1) % CARDINAL_YAWS.length;
+                }
+                applyFocus(box, kind, sig, Preset.TOP, CARDINAL_YAWS[cardinalIndex], TOP_PITCH);
+            }
+            case FRONT -> {
+                if (active && preset == Preset.FRONT) {
+                    cardinalIndex = (cardinalIndex + 1) % CARDINAL_YAWS.length;
+                }
+                applyFocus(box, kind, sig, Preset.FRONT, CARDINAL_YAWS[cardinalIndex], FRONT_PITCH);
+            }
+            default -> {
+            }
+        }
     }
 
     private static void start() {
-        AABB box = target();
-        if (box != null) {
-            focusRegion(box);
-            return;
+        if (!focusDefaultRegion()) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.player == null) {
+                return;
+            }
+            BlockPos p = mc.player.blockPosition();
+            AABB box = new AABB(p.getX() - 5, p.getY() - 1, p.getZ() - 5, p.getX() + 6, p.getY() + 6, p.getZ() + 6);
+            applyFocus(box, TargetKind.NEARBY, "NEARBY", Preset.ISO, ISO_CORNER_YAWS[0], ISO_PITCH);
         }
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) {
-            return;
-        }
-        Vec3 eye = mc.player.getEyePosition();
-        box = new AABB(eye, eye).inflate(4);
+    }
+
+    private static void applyFocus(
+            AABB box,
+            TargetKind kind,
+            String signature,
+            Preset nextPreset,
+            float targetYaw,
+            float targetPitch
+    ) {
         center = box.getCenter();
-        distance = Mth.clamp(12, MIN_DISTANCE, MAX_DISTANCE);
-        yaw = mc.player.getYRot();
-        pitch = 28f;
+        yaw = Mth.wrapDegrees(targetYaw);
+        pitch = Mth.clamp(targetPitch, -15f, 89f);
+        preset = nextPreset;
+        distance = fitDistance(box, yaw, pitch);
+        targetKind = kind;
+        activeTargetBox = box;
+        lastSyncedSignature = signature == null ? "" : signature;
         active = true;
+        dragging = false;
     }
 
     private static double fitDistance(AABB box, float yawDeg, float pitchDeg) {
@@ -132,7 +253,7 @@ public final class OrbitCamera {
         double dz = Math.max(1.0, box.getZsize());
         double radYaw = Math.toRadians(yawDeg);
         double radPitch = Math.toRadians(pitchDeg);
-        // Project AABB extents onto camera right and up axes so the whole region fits cleanly inside the right card.
+        // Project AABB extents onto camera right and up axes so the whole region fits inside the preview card.
         double cosY = Math.abs(Math.cos(radYaw));
         double sinY = Math.abs(Math.sin(radYaw));
         double cosP = Math.abs(Math.cos(radPitch));
@@ -144,27 +265,82 @@ public final class OrbitCamera {
         double halfVertTan = Math.tan(Math.toRadians(lastFovDeg * 0.5));
         double halfHorizTan = halfVertTan * lastAspect * lastVpWFrac;
         double effectiveVertTan = halfVertTan * lastVpHFrac;
-        double distH = (horizSpan * 0.5 * 1.42) / Math.max(0.08, halfHorizTan);
-        double distV = (vertSpan * 0.5 * 1.42) / Math.max(0.08, effectiveVertTan);
+        double distH = (horizSpan * 0.5 * 1.55) / Math.max(0.08, halfHorizTan);
+        double distV = (vertSpan * 0.5 * 1.55) / Math.max(0.08, effectiveVertTan);
         return Mth.clamp(Math.max(distH, distV), MIN_DISTANCE, MAX_DISTANCE);
     }
 
-    /** Project bounds (merged with pending), pending bounds alone, or current wand selection box. */
-    public static AABB target() {
+    /** Project bounds (merged with pending), pending bounds alone, full selection, or single anchor. */
+    private static TargetResolution resolveExplicitTarget() {
         AABB project = projectBounds();
         AABB pending = ClientPreviewStore.bounds();
         if (project != null) {
-            return pending != null ? project.minmax(pending) : project;
+            AABB box = pending != null ? project.minmax(pending) : project;
+            return new TargetResolution(box, TargetKind.PROJECT, "PROJECT:" + signatureForBox(box));
         }
         if (pending != null) {
-            return pending;
+            return new TargetResolution(pending, TargetKind.PENDING, "PENDING:" + signatureForBox(pending));
         }
         BlockPos a = ClientSelectionManager.getPos1();
         BlockPos b = ClientSelectionManager.getPos2();
         if (a != null && b != null) {
-            return AABB.encapsulatingFullBlocks(a, b);
+            AABB box = AABB.encapsulatingFullBlocks(a, b);
+            return new TargetResolution(box, TargetKind.SELECTION, "SELECTION:" + signatureForBox(box));
+        }
+        if (a != null || b != null) {
+            BlockPos anchor = a != null ? a : b;
+            AABB box = new AABB(
+                    anchor.getX() - 4, anchor.getY() - 1, anchor.getZ() - 4,
+                    anchor.getX() + 5, anchor.getY() + 6, anchor.getZ() + 5
+            );
+            return new TargetResolution(box, TargetKind.ANCHOR, "ANCHOR:" + anchor.getX() + "," + anchor.getY() + "," + anchor.getZ());
         }
         return null;
+    }
+
+    private static TargetResolution resolveTarget(boolean createFallback) {
+        TargetResolution explicit = resolveExplicitTarget();
+        if (explicit != null) {
+            nearbyFallbackBox = null;
+            return explicit;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.player == null || mc.level == null) {
+            return null;
+        }
+        if (nearbyFallbackBox == null) {
+            if (!createFallback) {
+                return new TargetResolution(computeNearbyFallbackBox(mc), TargetKind.NEARBY, "NEARBY");
+            }
+            nearbyFallbackBox = computeNearbyFallbackBox(mc);
+        }
+        return new TargetResolution(nearbyFallbackBox, TargetKind.NEARBY, "NEARBY");
+    }
+
+    private static AABB computeNearbyFallbackBox(Minecraft mc) {
+        BlockPos anchor = mc.player.blockPosition();
+        HitResult hit = mc.hitResult;
+        if (hit instanceof BlockHitResult bhr && hit.getType() == HitResult.Type.BLOCK) {
+            BlockPos hitPos = bhr.getBlockPos();
+            if (hitPos.distToCenterSqr(mc.player.position()) <= 28.0 * 28.0) {
+                anchor = hitPos;
+            }
+        }
+        return new AABB(
+                anchor.getX() - 5, anchor.getY() - 1, anchor.getZ() - 5,
+                anchor.getX() + 6, anchor.getY() + 6, anchor.getZ() + 6
+        );
+    }
+
+    private static String signatureForBox(AABB box) {
+        return Math.round(box.minX * 2) + "," + Math.round(box.minY * 2) + "," + Math.round(box.minZ * 2)
+                + ":" + Math.round(box.maxX * 2) + "," + Math.round(box.maxY * 2) + "," + Math.round(box.maxZ * 2);
+    }
+
+    /** Project/pending/explicit selection bounds, or null if falling back to nearby preview. */
+    public static AABB target() {
+        TargetResolution res = resolveExplicitTarget();
+        return res != null ? res.box() : null;
     }
 
     public static AABB projectBounds() {
@@ -188,9 +364,12 @@ public final class OrbitCamera {
         return pitch;
     }
 
-    /** Camera position: back from the centre along the view direction. */
+    /** Camera base position: pulled back from region center along inverse view ray. */
     public static Vec3 position() {
         Vec3 forward = Vec3.directionFromRotation(pitch, yaw);
         return center.subtract(forward.scale(distance));
+    }
+
+    private record TargetResolution(AABB box, TargetKind kind, String signature) {
     }
 }

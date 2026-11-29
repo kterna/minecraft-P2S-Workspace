@@ -10,6 +10,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.p2s.preview.OrbitCamera;
 import com.p2s.workbench.WbPalette;
 import net.minecraft.client.renderer.MultiBufferSource;
 
@@ -21,9 +22,12 @@ public final class SelectionRenderer {
         WorldRenderEvents.AFTER_TRANSLUCENT.register(context -> {
             BlockPos p1 = ClientSelectionManager.getPos1();
             BlockPos p2 = ClientSelectionManager.getPos2();
-            boolean hasProjectBounds = ClientSessionState.hasProject() && ClientSessionState.hasSize()
-                    && Minecraft.getInstance().screen instanceof P2SWorkbenchScreen;
-            if (p1 == null && p2 == null && !hasProjectBounds) {
+            boolean studioOpen = Minecraft.getInstance().screen instanceof P2SWorkbenchScreen;
+            boolean hasProjectBounds = ClientSessionState.hasProject() && ClientSessionState.hasSize() && studioOpen;
+            boolean hasNearbyFallback = studioOpen && OrbitCamera.active()
+                    && OrbitCamera.targetKind() == OrbitCamera.TargetKind.NEARBY
+                    && OrbitCamera.activeTargetBox() != null;
+            if (p1 == null && p2 == null && !hasProjectBounds && !hasNearbyFallback) {
                 return;
             }
 
@@ -68,6 +72,12 @@ public final class SelectionRenderer {
                     float b = (accent & 0xFF) / 255f;
                     LevelRenderer.renderLineBox(poseStack, lines, projBox.inflate(0.02), r, g, b, 0.65f);
                 }
+            } else if (hasNearbyFallback && selBox == null && p1 == null && p2 == null) {
+                int accent = WbPalette.color("accent");
+                float r = ((accent >> 16) & 0xFF) / 255f;
+                float g = ((accent >> 8) & 0xFF) / 255f;
+                float b = (accent & 0xFF) / 255f;
+                LevelRenderer.renderLineBox(poseStack, lines, OrbitCamera.activeTargetBox().inflate(0.02), r, g, b, 0.42f);
             }
 
             poseStack.popPose();
