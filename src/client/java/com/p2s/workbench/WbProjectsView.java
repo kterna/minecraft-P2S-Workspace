@@ -49,7 +49,9 @@ public final class WbProjectsView {
     private final P2SThemedEditBox renameBox;
 
     private final List<ProjectEntry> projects = new ArrayList<>();
+    private String selectedProjectId = "";
     private String renamingId = "";
+    private boolean rightCreateMode;
     private boolean loading;
     private boolean fetchedOnce;
     private String statusMsg = "";
@@ -86,6 +88,9 @@ public final class WbProjectsView {
     }
 
     public void onActivated() {
+        if (!ClientSessionState.getProjectId().isBlank()) {
+            selectedProjectId = ClientSessionState.getProjectId();
+        }
         refreshProjects();
     }
 
@@ -124,6 +129,12 @@ public final class WbProjectsView {
                     ));
                 }
             }
+            if ((selectedProjectId == null || selectedProjectId.isBlank()
+                    || projects.stream().noneMatch(p -> p.id().equals(selectedProjectId))) && !projects.isEmpty()) {
+                String activeId = ClientSessionState.getProjectId();
+                boolean hasActive = !activeId.isBlank() && projects.stream().anyMatch(p -> p.id().equals(activeId));
+                selectedProjectId = hasActive ? activeId : projects.get(0).id();
+            }
         })).exceptionally(ex -> {
             Minecraft.getInstance().execute(() -> {
                 loading = false;
@@ -149,8 +160,8 @@ public final class WbProjectsView {
             refreshProjects();
         }
         searchBox.setVisible(true);
-        createNameBox.setVisible(true);
-        createDescBox.setVisible(true);
+        createNameBox.setVisible(false);
+        createDescBox.setVisible(false);
         renameBox.setVisible(false);
 
         int pad = 10;
@@ -160,7 +171,7 @@ public final class WbProjectsView {
         int rx = x + pad + leftW + colGap;
 
         renderListColumn(gfx, regions, x + pad, y + pad, leftW, h - pad * 2, mx, my, onOpenedToChat);
-        renderCreateColumn(gfx, regions, rx, y + pad, rightW, h - pad * 2, mx, my, onOpenedToChat);
+        renderRightColumn(gfx, regions, rx, y + pad, rightW, h - pad * 2, mx, my, onOpenedToChat);
     }
 
     private void renderListColumn(
@@ -226,20 +237,22 @@ public final class WbProjectsView {
             for (ProjectEntry entry : filtered) {
                 if (cy + cardH >= listY && cy <= listY + listH) {
                     boolean active = entry.id().equals(currentId);
+                    boolean inspected = !rightCreateMode && entry.id().equals(selectedProjectId);
                     boolean editingName = entry.id().equals(renamingId);
                     boolean hov = WbUi.isHovered(mx, my, listX, cy, listW - 6, cardH);
 
                     if (active) {
-                        WbUi.accentCard(gfx, listX, cy, listW - 6, cardH, "selected", "accent");
+                        WbUi.accentCard(gfx, listX, cy, listW - 6, cardH, "selected", inspected ? "focus" : "accent");
+                    } else if (inspected) {
+                        WbUi.accentCard(gfx, listX, cy, listW - 6, cardH, "raised", "focus");
                     } else {
                         WbUi.card(gfx, listX, cy, listW - 6, cardH, hov ? "raised" : "inset", hov ? "focus" : "line");
                     }
                     if (!editingName) {
-                        // Add row click BEFORE child buttons so inner buttons take priority in reverse Z-order hit testing.
+                        // Clicking card body selects project to inspect details; only explicit Open button opens it.
                         regions.addClick(listX, cy, listW - 6, cardH, () -> {
-                            if (!loading) {
-                                openProject(entry, onOpenedToChat);
-                            }
+                            selectedProjectId = entry.id();
+                            rightCreateMode = false;
                         });
                     }
 
@@ -298,7 +311,25 @@ public final class WbProjectsView {
         }
     }
 
-    private void renderCreateColumn(
+    private ProjectEntry findInspectedProject() {
+        if (projects.isEmpty()) {
+            return null;
+        }
+        for (ProjectEntry p : projects) {
+            if (p.id().equals(selectedProjectId)) {
+                return p;
+            }
+        }
+        String currentId = ClientSessionState.getProjectId();
+        for (ProjectEntry p : projects) {
+            if (p.id().equals(currentId)) {
+                return p;
+            }
+        }
+        return projects.get(0);
+    }
+
+    private void renderRightColumn(
             GuiGraphics gfx,
             WbUi.Regions regions,
             int x,
@@ -313,13 +344,134 @@ public final class WbProjectsView {
         int hdrH = 26;
         WbUi.rect(gfx, x + 1, y + 1, w - 2, hdrH, WbUi.c("inset"));
         gfx.fill(x + 1, y + hdrH + 1, x + w - 1, y + hdrH + 2, WbUi.c("line"));
-        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.projects.create_title").getString(), x + 8, y + 9, WbUi.c("text"), false);
+
+        ProjectEntry inspected = findInspectedProject();
+        boolean showCreate = rightCreateMode || inspected == null;
+        List<String> modes = List.of(
+                P2SI18n.tr("screen.p2s.wb.projects.detail_tab").getString(),
+                P2SI18n.tr("screen.p2s.wb.projects.create_tab").getString()
+        );
+        WbUi.drawSegmented(gfx, regions, font, mx, my, x + 6, y + 4, w - 12, 18, modes, showCreate ? 1 : 0, idx -> {
+            rightCreateMode = (idx == 1);
+            if (!rightCreateMode && selectedProjectId.isBlank() && inspected != null) {
+                selectedProjectId = inspected.id();
+            }
+        });
+
+        if (showCreate) {
+            renderCreateContent(gfx, regions, x, y + hdrH + 8, w, h - hdrH - 8, mx, my, onOpenedToChat);
+        } else {
+            renderDetailContent(gfx, regions, x, y + hdrH + 8, w, h - hdrH - 8, inspected, mx, my, onOpenedToChat);
+        }
+    }
+
+    private void renderDetailContent(
+            GuiGraphics gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            ProjectEntry entry,
+            double mx,
+            double my,
+            Runnable onOpenedToChat
+    ) {
+        String currentId = ClientSessionState.getProjectId();
+        boolean active = entry.id().equals(currentId);
+        int curY = y;
+
+        // 3D Isometric wireframe preview sized to project bounds
+        int cubeBoxH = Math.min(108, Math.max(72, h / 3));
+        WbUi.card(gfx, x + 8, curY, w - 16, cubeBoxH, "inset", active ? "accent" : "line");
+        int rx = Math.max(22, Math.min((w - 60) / 2, 40));
+        int ry = Math.max(10, rx / 2);
+        int hz = Math.max(22, Math.min(cubeBoxH - ry * 2 - 20, 44));
+        WbUi.drawIsoCube(gfx, x + w / 2, curY + cubeBoxH / 2 + 4, rx, ry, hz, true);
+
+        long volume = (long) Math.max(1, entry.sx()) * Math.max(1, entry.sy()) * Math.max(1, entry.sz());
+        String dimTag = entry.sx() + " × " + entry.sy() + " × " + entry.sz() + " (" + volume + " blk)";
+        gfx.drawString(font, WbUi.clip(font, dimTag, w - 26), x + 12, curY + cubeBoxH - 13,
+                active ? WbUi.c("accent") : WbUi.c("info"), false);
+        curY += cubeBoxH + 8;
+
+        // Project Name + Current badge
+        int pillW = active ? font.width(P2SI18n.tr("screen.p2s.wb.projects.current").getString()) + 12 : 0;
+        gfx.drawString(font, WbUi.clip(font, entry.name(), Math.max(40, w - 20 - pillW)), x + 8, curY,
+                active ? WbUi.c("accent") : WbUi.c("text"), false);
+        if (active) {
+            WbUi.pill(gfx, font, x + w - 8 - pillW, curY - 2,
+                    P2SI18n.tr("screen.p2s.wb.projects.current").getString(),
+                    WbUi.c("accent"), WbUi.c("selected"), WbUi.c("accent"));
+        }
+        curY += font.lineHeight + 6;
+
+        // Metadata fields
+        String idLine = "ID: " + entry.id();
+        String originLine = P2SI18n.tr("screen.p2s.wb.projects.detail_coords",
+                entry.ox() + ", " + entry.oy() + ", " + entry.oz(),
+                (entry.ox() + entry.sx() - 1) + ", " + (entry.oy() + entry.sy() - 1) + ", " + (entry.oz() + entry.sz() - 1)).getString();
+        String wsLine = P2SI18n.tr("screen.p2s.wb.projects.detail_meta",
+                entry.workspaceCount(), formatTimeFull(entry.updatedAt())).getString();
+
+        gfx.drawString(font, WbUi.clip(font, idLine, w - 16), x + 8, curY, WbUi.c("faint"), false);
+        curY += font.lineHeight + 3;
+        gfx.drawString(font, WbUi.clip(font, originLine, w - 16), x + 8, curY, WbUi.c("muted"), false);
+        curY += font.lineHeight + 3;
+        gfx.drawString(font, WbUi.clip(font, wsLine, w - 16), x + 8, curY, WbUi.c("muted"), false);
+        curY += font.lineHeight + 6;
+
+        // Multi-line description box
+        int footBtnH = 26;
+        int descH = Math.max(28, (y + h - footBtnH - 6) - curY);
+        WbUi.card(gfx, x + 8, curY, w - 16, descH, "inset", "line");
+        String descText = entry.description().isBlank()
+                ? P2SI18n.tr("screen.p2s.wb.projects.detail_no_desc").getString()
+                : entry.description();
+        List<String> wrapped = WbUi.wrapLines(font, descText, Math.max(40, w - 26));
+        int ty = curY + 5;
+        for (String line : wrapped) {
+            if (ty + font.lineHeight > curY + descH - 4) break;
+            gfx.drawString(font, line, x + 13, ty, entry.description().isBlank() ? WbUi.c("faint") : WbUi.c("text"), false);
+            ty += font.lineHeight + 2;
+        }
+
+        // Explicit Action Buttons (Open button actually opens the project!)
+        int by = y + h - 26;
+        int renW = 64;
+        int openW = Math.max(70, w - 16 - renW - 6);
+        String openLabel = P2SI18n.tr(active ? "screen.p2s.wb.projects.enter_chat" : "screen.p2s.wb.projects.open_btn").getString();
+        WbUi.button(gfx, regions, font, mx, my, x + 8, by, openW, 20,
+                openLabel, WbIcons.Icon.CHECK, active ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.PRIMARY,
+                !loading, false, null, () -> openProject(entry, onOpenedToChat));
+        WbUi.button(gfx, regions, font, mx, my, x + 14 + openW, by, renW, 20,
+                P2SI18n.tr("screen.p2s.common.rename").getString(),
+                null, WbUi.ButtonStyle.SECONDARY, !loading, false, null, () -> {
+                    renamingId = entry.id();
+                    renameBox.setValue(entry.name());
+                    renameBox.setFocused(true);
+                });
+    }
+
+    private void renderCreateContent(
+            GuiGraphics gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            double mx,
+            double my,
+            Runnable onOpenedToChat
+    ) {
+        createNameBox.setVisible(true);
+        createDescBox.setVisible(true);
 
         BlockPos p1 = ClientSelectionManager.getPos1();
         BlockPos p2 = ClientSelectionManager.getPos2();
         boolean complete = p1 != null && p2 != null;
 
-        int curY = y + hdrH + 8;
+        int curY = y;
         // 3D Isometric selection wireframe canvas
         int cubeBoxH = Math.min(110, Math.max(76, h / 3));
         WbUi.card(gfx, x + 8, curY, w - 16, cubeBoxH, "inset", complete ? "accent" : "line");
@@ -494,6 +646,15 @@ public final class WbProjectsView {
             return new SimpleDateFormat("MM-dd HH:mm").format(new Date(ms));
         } catch (Exception e) {
             return "";
+        }
+    }
+
+    private static String formatTimeFull(long ms) {
+        if (ms <= 0) return "-";
+        try {
+            return new SimpleDateFormat("yyyy-MM-dd HH:mm").format(new Date(ms));
+        } catch (Exception e) {
+            return "-";
         }
     }
 }
