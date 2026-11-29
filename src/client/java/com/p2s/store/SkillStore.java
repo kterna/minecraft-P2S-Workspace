@@ -199,6 +199,92 @@ public final class SkillStore {
         }
     }
 
+    public static synchronized SubdocDocument saveSubdoc(String id, String path, String body) {
+        ensureBootstrap();
+        if (id == null || id.isBlank() || path == null || path.isBlank()) {
+            return null;
+        }
+        String skillId = id.trim();
+        if (!existsSkill(skillId)) {
+            return null;
+        }
+        String normalizedPath = normalizeSubdocWritePath(path);
+        if (normalizedPath == null) {
+            return null;
+        }
+        Path root = skillDir(skillId);
+        Path resolved = resolveSubdocPath(root, normalizedPath);
+        if (resolved == null) {
+            return null;
+        }
+        String rel = normalizeRelativePath(root, resolved);
+        if (!isSubdocPath(rel)) {
+            return null;
+        }
+        try {
+            ensureDir(resolved.getParent());
+            String content = body == null ? "" : body.replace("\r\n", "\n");
+            if (!content.endsWith("\n")) {
+                content = content + "\n";
+            }
+            Files.writeString(resolved, content, StandardCharsets.UTF_8);
+            long updatedAt = Files.getLastModifiedTime(resolved).toMillis();
+            return new SubdocDocument(skillId, rel, content, updatedAt);
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed saving subdoc {} for skill {}: {}", path, skillId, e.getMessage());
+            return null;
+        }
+    }
+
+    public static synchronized boolean deleteSubdoc(String id, String path) {
+        ensureBootstrap();
+        if (id == null || id.isBlank() || path == null || path.isBlank()) {
+            return false;
+        }
+        String skillId = id.trim();
+        if (!existsSkill(skillId)) {
+            return false;
+        }
+        Path root = skillDir(skillId);
+        Path resolved = resolveSubdocPath(root, path);
+        if (resolved == null || !Files.exists(resolved) || !Files.isRegularFile(resolved)) {
+            return false;
+        }
+        String rel = normalizeRelativePath(root, resolved);
+        if (!isSubdocPath(rel)) {
+            return false;
+        }
+        try {
+            return Files.deleteIfExists(resolved);
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed deleting subdoc {} for skill {}: {}", path, skillId, e.getMessage());
+            return false;
+        }
+    }
+
+    private static String normalizeSubdocWritePath(String rawPath) {
+        if (rawPath == null) {
+            return null;
+        }
+        String cleaned = rawPath.trim().replace('\\', '/');
+        while (cleaned.startsWith("/")) {
+            cleaned = cleaned.substring(1);
+        }
+        if (cleaned.isBlank()) {
+            return null;
+        }
+        if (!cleaned.toLowerCase(Locale.ROOT).endsWith(".md")) {
+            cleaned = cleaned + ".md";
+        }
+        if (!cleaned.contains("/")) {
+            cleaned = "subdocs/" + cleaned;
+        }
+        if (SKILL_FILE_NAME.equalsIgnoreCase(cleaned)) {
+            return null;
+        }
+        return cleaned;
+    }
+
     public static synchronized SkillDocument readActiveSkill() {
         String active = activeSkillId();
         if (active == null || active.isBlank()) {

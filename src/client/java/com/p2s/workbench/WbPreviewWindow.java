@@ -127,6 +127,8 @@ public final class WbPreviewWindow {
             Font font,
             double mx,
             double my,
+            boolean fullscreen,
+            Runnable onFullscreenToggle,
             Runnable onCollapseToggle
     ) {
         if (collapsed || cardW < 80 || cardH < 100) {
@@ -154,13 +156,14 @@ public final class WbPreviewWindow {
         int hx = cardX + 7;
         WbIcons.draw(gfx, WbIcons.Icon.PREVIEW, hx, hy + 7, WbUi.c("accent"));
         hx += 13;
-        String title = P2SI18n.tr(cardW < 225 ? "screen.p2s.wb.preview.expand" : "screen.p2s.wb.preview.title").getString();
+        String title = P2SI18n.tr(cardW < 235 ? "screen.p2s.wb.preview.expand" : "screen.p2s.wb.preview.title").getString();
         String sizeTag = buildBoundsTag();
 
-        int rightBtnW = 36;
-        int resetBtnW = 38;
-        int buttonsW = rightBtnW + resetBtnW + 10;
-        int titleMaxW = Math.max(30, cardW - (hx - cardX) - buttonsW - 6);
+        int rightBtnW = 32;
+        int fsBtnW = 34;
+        int resetBtnW = 34;
+        int buttonsW = rightBtnW + fsBtnW + resetBtnW + 14;
+        int titleMaxW = Math.max(24, cardW - (hx - cardX) - buttonsW - 6);
         String headerTxt = sizeTag.isEmpty() ? title : (title + " · " + sizeTag);
         gfx.drawString(font, WbUi.clip(font, headerTxt, titleMaxW), hx, hy + 7, WbUi.c("text"), false);
 
@@ -170,7 +173,13 @@ public final class WbPreviewWindow {
                 null, WbUi.ButtonStyle.GHOST, true, false,
                 P2SI18n.tr("screen.p2s.wb.preview.collapse_tip"), onCollapseToggle);
 
-        int bxReset = bxRight - resetBtnW - 3;
+        int bxFs = bxRight - fsBtnW - 3;
+        WbUi.button(gfx, regions, font, mx, my, bxFs, hy + 4, fsBtnW, 16,
+                P2SI18n.tr(fullscreen ? "screen.p2s.wb.preview.exit_fullscreen" : "screen.p2s.wb.preview.fullscreen").getString(),
+                null, fullscreen ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.SECONDARY, true, fullscreen,
+                P2SI18n.tr("screen.p2s.wb.preview.fullscreen_tip"), onFullscreenToggle);
+
+        int bxReset = bxFs - resetBtnW - 3;
         boolean canReset = OrbitCamera.hasRegionTarget() || OrbitCamera.active();
         WbUi.button(gfx, regions, font, mx, my, bxReset, hy + 4, resetBtnW, 16,
                 P2SI18n.tr("screen.p2s.wb.preview.reset_short").getString(),

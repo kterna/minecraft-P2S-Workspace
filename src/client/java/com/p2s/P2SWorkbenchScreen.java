@@ -51,6 +51,7 @@ public class P2SWorkbenchScreen extends Screen {
 
     private static final int TOP_BAR_H = 30;
     private static final int BOT_BAR_H = 20;
+    private static float savedPreviewWidthFrac = 0.34f;
 
     private final WbUi.Regions regions = new WbUi.Regions();
     private final WbPreviewWindow previewWindow = new WbPreviewWindow();
@@ -60,6 +61,12 @@ public class P2SWorkbenchScreen extends Screen {
     private int themePopoverX, themePopoverY, themePopoverW, themePopoverH;
     private String quickToast = "";
     private long quickToastUntil;
+    private boolean previewFullscreen;
+    private boolean resizingPreview;
+    private int splitterX = -1;
+    private int splitterTop;
+    private int splitterBot;
+    private long lastSplitterClickMs;
 
     private WbChatView chatView;
     private WbReviewView reviewView;
@@ -109,6 +116,27 @@ public class P2SWorkbenchScreen extends Screen {
         ensureRegionPreviewActive();
     }
 
+    private int computePreviewColW(int railW) {
+        int availW = Math.max(200, this.width - railW);
+        int minW = 180;
+        int maxW = Math.max(minW, availW - 210);
+        return Math.max(minW, Math.min(maxW, Math.round(availW * savedPreviewWidthFrac)));
+    }
+
+    private void syncPreviewCameraMetrics() {
+        if (!previewWindow.hasViewport()) {
+            return;
+        }
+        double vpWFrac = (previewWindow.vx2() - previewWindow.vx1()) / Math.max(1.0, (double) this.width);
+        double vpHFrac = (previewWindow.vy2() - previewWindow.vy1()) / Math.max(1.0, (double) this.height);
+        double aspect = (double) this.width / Math.max(1.0, this.height);
+        double fovY = previewWindow.isUserPreferPlayerView()
+                ? (this.minecraft == null ? 70.0 : this.minecraft.options.fov().get())
+                : OrbitCamera.PREVIEW_FOV_DEG;
+        OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
+        OrbitCamera.syncPreviewRegion(previewWindow.isUserPreferPlayerView());
+    }
+
     private void ensureRegionPreviewActive() {
         if (!stage.showsPreview || previewWindow.isCollapsed() || previewWindow.isUserPreferPlayerView()) {
             return;
@@ -116,16 +144,13 @@ public class P2SWorkbenchScreen extends Screen {
         int railW = this.width < 680 ? 102 : 130;
         int bodyY = TOP_BAR_H;
         int bodyH = Math.max(120, this.height - TOP_BAR_H - BOT_BAR_H);
-        int prevColW = Math.max(194, Math.min(340, Math.round((this.width - railW) * 0.34f)));
-        previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
-        if (previewWindow.hasViewport()) {
-            double vpWFrac = (previewWindow.vx2() - previewWindow.vx1()) / Math.max(1.0, (double) this.width);
-            double vpHFrac = (previewWindow.vy2() - previewWindow.vy1()) / Math.max(1.0, (double) this.height);
-            double aspect = (double) this.width / Math.max(1.0, this.height);
-            double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
-            OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
-            OrbitCamera.syncPreviewRegion(previewWindow.isUserPreferPlayerView());
+        if (previewFullscreen) {
+            previewWindow.computeBounds(0, bodyY, this.width, bodyH);
+        } else {
+            int prevColW = computePreviewColW(railW);
+            previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
         }
+        syncPreviewCameraMetrics();
     }
 
     public void switchStage(Stage next) {
@@ -133,6 +158,9 @@ public class P2SWorkbenchScreen extends Screen {
             return;
         }
         stage = next;
+        if (!next.showsPreview) {
+            previewFullscreen = false;
+        }
         themePopoverOpen = false;
         blurAllEditBoxes();
         for (P2SThemedEditBox box : allEditBoxes) {
@@ -166,51 +194,76 @@ public class P2SWorkbenchScreen extends Screen {
         int bodyY = TOP_BAR_H;
         int bodyH = Math.max(120, this.height - TOP_BAR_H - BOT_BAR_H);
 
-        boolean previewAllowed = stage.showsPreview && this.width >= 480;
+        boolean previewAllowed = stage.showsPreview && (previewFullscreen || this.width >= 480);
         boolean showPreviewCol = previewAllowed && !previewWindow.isCollapsed();
-        int prevColW = showPreviewCol ? Math.max(194, Math.min(340, Math.round((this.width - railW) * 0.34f))) : 0;
+        if (!showPreviewCol) {
+            previewFullscreen = false;
+        }
+        int prevColW = !showPreviewCol ? 0 : (previewFullscreen ? this.width : computePreviewColW(railW));
         int centerX = railW;
         int centerW = Math.max(200, this.width - railW - prevColW);
+        splitterX = -1;
 
         if (showPreviewCol) {
-            previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
-            if (previewWindow.hasViewport()) {
-                double vpWFrac = (previewWindow.vx2() - previewWindow.vx1()) / Math.max(1.0, (double) this.width);
-                double vpHFrac = (previewWindow.vy2() - previewWindow.vy1()) / Math.max(1.0, (double) this.height);
-                double aspect = (double) this.width / Math.max(1.0, this.height);
-                double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
-                OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
-                OrbitCamera.syncPreviewRegion(previewWindow.isUserPreferPlayerView());
+            if (previewFullscreen) {
+                previewWindow.computeBounds(0, bodyY, this.width, bodyH);
+            } else {
+                previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
+                splitterX = this.width - prevColW;
+                splitterTop = bodyY;
+                splitterBot = bodyY + bodyH;
             }
+            syncPreviewCameraMetrics();
         }
         // Mask full screen outside (vx1, vy1, vx2, vy2), or entire screen when preview collapsed/non-preview page.
         previewWindow.renderBackdropMask(gfx, this.width, this.height, showPreviewCol);
 
-        // Active center stage view
-        switch (stage) {
-            case CHAT -> chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                    () -> switchStage(Stage.REVIEW), () -> switchStage(Stage.PROJECTS));
-            case REVIEW -> reviewView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                    () -> switchStage(Stage.CHAT), path -> {
-                        filesView.openPath(path);
-                        switchStage(Stage.FILES);
-                    });
-            case FILES -> filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                    () -> switchStage(Stage.REVIEW));
-            case PROJECTS -> projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                    () -> switchStage(Stage.CHAT));
-            case SESSIONS -> sessionsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                    () -> switchStage(Stage.CHAT));
-            case SETTINGS -> settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
-        }
+        // Active center stage view (hidden when preview is fullscreen)
+        if (!previewFullscreen) {
+            switch (stage) {
+                case CHAT -> chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                        () -> switchStage(Stage.REVIEW), () -> switchStage(Stage.PROJECTS));
+                case REVIEW -> reviewView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                        () -> switchStage(Stage.CHAT), path -> {
+                            filesView.openPath(path);
+                            switchStage(Stage.FILES);
+                        });
+                case FILES -> filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                        () -> switchStage(Stage.REVIEW));
+                case PROJECTS -> projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                        () -> switchStage(Stage.CHAT));
+                case SESSIONS -> sessionsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                        () -> switchStage(Stage.CHAT));
+                case SETTINGS -> settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+            }
 
-        // Studio Shell Chrome
-        renderLeftRail(gfx, railW, bodyY, bodyH, mouseX, mouseY);
+            renderLeftRail(gfx, railW, bodyY, bodyH, mouseX, mouseY);
+        }
         renderTopBar(gfx, previewAllowed, mouseX, mouseY);
         renderBottomBar(gfx);
 
         if (showPreviewCol) {
-            previewWindow.renderCard(gfx, regions, this.font, mouseX, mouseY, () -> previewWindow.toggleCollapsed());
+            previewWindow.renderCard(
+                    gfx, regions, this.font, mouseX, mouseY,
+                    previewFullscreen,
+                    () -> {
+                        previewFullscreen = !previewFullscreen;
+                        ensureRegionPreviewActive();
+                    },
+                    () -> {
+                        previewFullscreen = false;
+                        previewWindow.toggleCollapsed();
+                    }
+            );
+            if (!previewFullscreen && splitterX > 0) {
+                boolean sHov = Math.abs(mouseX - splitterX) <= 4 && mouseY >= splitterTop && mouseY <= splitterBot;
+                int sCol = (resizingPreview || sHov) ? WbUi.c("accent") : WbUi.c("line");
+                gfx.fill(splitterX - (resizingPreview || sHov ? 1 : 0), splitterTop + 8, splitterX + 1, splitterBot - 8, sCol);
+                int midY = (splitterTop + splitterBot) / 2;
+                for (int dy = -6; dy <= 6; dy += 6) {
+                    WbUi.rect(gfx, splitterX - 1, midY + dy, 3, 2, (resizingPreview || sHov) ? WbUi.c("accent") : WbUi.c("muted"));
+                }
+            }
         }
 
         if (themePopoverOpen) {
@@ -582,11 +635,24 @@ public class P2SWorkbenchScreen extends Screen {
             }
         }
 
-        if (stage == Stage.FILES && filesView.mouseClicked(mx, my, button)) {
+        if (button == 0 && !previewFullscreen && stage.showsPreview && !previewWindow.isCollapsed()
+                && splitterX > 0 && Math.abs(mx - splitterX) <= 4 && my >= splitterTop && my <= splitterBot) {
+            long now = System.currentTimeMillis();
+            if (now - lastSplitterClickMs < 350) {
+                savedPreviewWidthFrac = 0.34f;
+                ensureRegionPreviewActive();
+                lastSplitterClickMs = 0L;
+            } else {
+                resizingPreview = true;
+                lastSplitterClickMs = now;
+            }
+            return true;
+        }
+        if (stage == Stage.FILES && !previewFullscreen && filesView.mouseClicked(mx, my, button)) {
             blurAllEditBoxes();
             return true;
         }
-        if (stage == Stage.SETTINGS && settingsView.mouseClicked(mx, my, button)) {
+        if (stage == Stage.SETTINGS && !previewFullscreen && settingsView.mouseClicked(mx, my, button)) {
             setFocused(null);
             return true;
         }
@@ -614,14 +680,29 @@ public class P2SWorkbenchScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (stage == Stage.FILES && filesView.mouseDragged(mx, my, button, dx, dy)) return true;
-        if (stage == Stage.SETTINGS && settingsView.mouseDragged(mx, my, button, dx, dy)) return true;
+        if (resizingPreview && button == 0) {
+            int railW = this.width < 680 ? 102 : 130;
+            int availW = Math.max(200, this.width - railW);
+            int desiredW = (int) Math.round(this.width - mx);
+            int minW = 180;
+            int maxW = Math.max(minW, availW - 210);
+            int clamped = Math.max(minW, Math.min(maxW, desiredW));
+            savedPreviewWidthFrac = Math.max(0.18f, Math.min(0.70f, clamped / (float) availW));
+            ensureRegionPreviewActive();
+            return true;
+        }
+        if (stage == Stage.FILES && !previewFullscreen && filesView.mouseDragged(mx, my, button, dx, dy)) return true;
+        if (stage == Stage.SETTINGS && !previewFullscreen && settingsView.mouseDragged(mx, my, button, dx, dy)) return true;
         if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseDragged(mx, my, button, dx, dy)) return true;
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
+        if (resizingPreview && button == 0) {
+            resizingPreview = false;
+            return true;
+        }
         if (stage == Stage.FILES && filesView.mouseReleased(mx, my, button)) return true;
         if (stage == Stage.SETTINGS && settingsView.mouseReleased(mx, my, button)) return true;
         if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseReleased(mx, my, button)) return true;
@@ -655,13 +736,18 @@ public class P2SWorkbenchScreen extends Screen {
                 return true;
             }
         }
+        if (keyCode == GLFW.GLFW_KEY_F11 && stage.showsPreview && !previewWindow.isCollapsed()) {
+            previewFullscreen = !previewFullscreen;
+            ensureRegionPreviewActive();
+            return true;
+        }
 
         if (themePopoverOpen && keyCode == GLFW.GLFW_KEY_ESCAPE) {
             themePopoverOpen = false;
             return true;
         }
 
-        boolean viewHandled = switch (stage) {
+        boolean viewHandled = !previewFullscreen && switch (stage) {
             case CHAT -> chatView.keyPressed(keyCode, scanCode, modifiers);
             case REVIEW -> reviewView.keyPressed(keyCode, scanCode, modifiers);
             case FILES -> filesView.keyPressed(keyCode, scanCode, modifiers);
@@ -676,6 +762,11 @@ public class P2SWorkbenchScreen extends Screen {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (hasAnyFocusedInput()) {
                 blurAllEditBoxes();
+                return true;
+            }
+            if (previewFullscreen) {
+                previewFullscreen = false;
+                ensureRegionPreviewActive();
                 return true;
             }
             onClose();
@@ -723,7 +814,9 @@ public class P2SWorkbenchScreen extends Screen {
         double ndcX = (vpCenterX - this.width * 0.5) / (this.width * 0.5);
         double ndcY = (this.height * 0.5 - vpCenterY) / (this.height * 0.5);
         double aspect = (double) this.width / Math.max(1.0, this.height);
-        double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
+        double fovY = previewWindow.isUserPreferPlayerView()
+                ? (this.minecraft == null ? 70.0 : this.minecraft.options.fov().get())
+                : OrbitCamera.PREVIEW_FOV_DEG;
         return new double[]{ndcX, ndcY, aspect, fovY};
     }
 

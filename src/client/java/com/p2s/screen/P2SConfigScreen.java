@@ -234,7 +234,12 @@ public class P2SConfigScreen extends Screen {
         protocol = P2SClientConfig.protocol();
         thinking = P2SClientConfig.thinking();
         protocolButton = addRenderableWidget(P2SFlatButton.themed(Component.literal(protocol.label()), btn -> {
-            protocol = protocol.next();
+            protocol = switch (protocol) {
+                case OPENAI_COMPLETIONS -> LlmApi.OPENAI_RESPONSES;
+                case OPENAI_RESPONSES -> LlmApi.ANTHROPIC_MESSAGES;
+                case ANTHROPIC_MESSAGES -> LlmApi.GOOGLE_GENERATIVE_AI;
+                default -> LlmApi.OPENAI_COMPLETIONS;
+            };
             btn.setMessage(Component.literal(protocol.label()));
         }).bounds(left + 14 + column, y + 14, column, 20).build());
         thinkingButton = addRenderableWidget(P2SFlatButton.themed(thinkingLabel(), btn -> {

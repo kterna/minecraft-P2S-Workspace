@@ -34,9 +34,10 @@ public final class OrbitCamera {
         NEARBY
     }
 
+    public static final double PREVIEW_FOV_DEG = 36.0;
     static final double MIN_DISTANCE = 4;
-    /** Keeps the camera inside chunks the client is likely to have loaded. */
-    static final double MAX_DISTANCE = 96;
+    /** Keeps the camera inside chunks the client is likely to have loaded even at telephoto FOV. */
+    static final double MAX_DISTANCE = 128;
 
     private static final float[] ISO_CORNER_YAWS = {135f, -135f, -45f, 45f};
     private static final float[] CARDINAL_YAWS = {180f, 90f, 0f, -90f};
@@ -46,10 +47,11 @@ public final class OrbitCamera {
 
     private static boolean active;
     private static boolean dragging;
+    private static boolean customZoom;
     private static Vec3 center = Vec3.ZERO;
     private static float yaw = ISO_CORNER_YAWS[0];
     private static float pitch = ISO_PITCH;
-    private static double distance = 16;
+    private static double distance = 32;
     private static Preset preset = Preset.ISO;
     private static int isoCornerIndex = 0;
     private static int cardinalIndex = 0;
@@ -58,10 +60,10 @@ public final class OrbitCamera {
     private static AABB nearbyFallbackBox;
     private static String lastSyncedSignature = "";
 
-    private static double lastVpWFrac = 0.32;
+    private static double lastVpWFrac = 0.25;
     private static double lastVpHFrac = 0.65;
     private static double lastAspect = 16.0 / 9.0;
-    private static double lastFovDeg = 70.0;
+    private static double lastFovDeg = PREVIEW_FOV_DEG;
 
     private OrbitCamera() {
     }
@@ -114,6 +116,7 @@ public final class OrbitCamera {
     public static void zoom(double wheel) {
         if (active && wheel != 0) {
             distance = Mth.clamp(distance * (wheel > 0 ? 0.9 : 1.1), MIN_DISTANCE, MAX_DISTANCE);
+            customZoom = true;
         }
     }
 
@@ -121,15 +124,27 @@ public final class OrbitCamera {
     public static void stop() {
         active = false;
         dragging = false;
+        customZoom = false;
         nearbyFallbackBox = null;
         lastSyncedSignature = "";
     }
 
     public static void updateViewportMetrics(double vpWFrac, double vpHFrac, double aspect, double fovDeg) {
+        boolean resized = Math.abs(vpWFrac - lastVpWFrac) > 0.015 || Math.abs(vpHFrac - lastVpHFrac) > 0.015;
         if (vpWFrac > 0.05 && vpWFrac <= 1.0) lastVpWFrac = vpWFrac;
         if (vpHFrac > 0.05 && vpHFrac <= 1.0) lastVpHFrac = vpHFrac;
         if (aspect > 0.2) lastAspect = aspect;
         if (fovDeg >= 20.0 && fovDeg <= 130.0) lastFovDeg = fovDeg;
+        if (resized && active && !customZoom && activeTargetBox != null) {
+            distance = fitDistance(activeTargetBox, yaw, pitch);
+        }
+    }
+
+    public static void resetAutoFit() {
+        customZoom = false;
+        if (active && activeTargetBox != null) {
+            distance = fitDistance(activeTargetBox, yaw, pitch);
+        }
     }
 
     public static boolean hasExplicitRegionTarget() {
@@ -243,6 +258,7 @@ public final class OrbitCamera {
         targetKind = kind;
         activeTargetBox = box;
         lastSyncedSignature = signature == null ? "" : signature;
+        customZoom = false;
         active = true;
         dragging = false;
     }
@@ -265,8 +281,8 @@ public final class OrbitCamera {
         double halfVertTan = Math.tan(Math.toRadians(lastFovDeg * 0.5));
         double halfHorizTan = halfVertTan * lastAspect * lastVpWFrac;
         double effectiveVertTan = halfVertTan * lastVpHFrac;
-        double distH = (horizSpan * 0.5 * 1.55) / Math.max(0.08, halfHorizTan);
-        double distV = (vertSpan * 0.5 * 1.55) / Math.max(0.08, effectiveVertTan);
+        double distH = (horizSpan * 0.5 * 1.38) / Math.max(0.06, halfHorizTan);
+        double distV = (vertSpan * 0.5 * 1.38) / Math.max(0.06, effectiveVertTan);
         return Mth.clamp(Math.max(distH, distV), MIN_DISTANCE, MAX_DISTANCE);
     }
 

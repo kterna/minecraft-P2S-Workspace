@@ -234,6 +234,14 @@ public final class WbProjectsView {
                     } else {
                         WbUi.card(gfx, listX, cy, listW - 6, cardH, hov ? "raised" : "inset", hov ? "focus" : "line");
                     }
+                    if (!editingName) {
+                        // Add row click BEFORE child buttons so inner buttons take priority in reverse Z-order hit testing.
+                        regions.addClick(listX, cy, listW - 6, cardH, () -> {
+                            if (!loading) {
+                                openProject(entry, onOpenedToChat);
+                            }
+                        });
+                    }
 
                     int rowRight = listX + listW - 12;
                     if (editingName) {
