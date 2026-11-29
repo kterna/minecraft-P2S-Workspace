@@ -22,6 +22,7 @@ import java.util.List;
 public final class WbPreviewWindow {
     private boolean collapsed;
     private boolean dragging;
+    private boolean userPreferPlayerView;
 
     // Outer card bounds
     private int cardX;
@@ -45,6 +46,14 @@ public final class WbPreviewWindow {
             dragging = false;
             OrbitCamera.endDrag();
         }
+    }
+
+    public boolean isUserPreferPlayerView() {
+        return userPreferPlayerView;
+    }
+
+    public void setUserPreferPlayerView(boolean preferPlayerView) {
+        this.userPreferPlayerView = preferPlayerView;
     }
 
     public void toggleCollapsed() {
@@ -162,10 +171,16 @@ public final class WbPreviewWindow {
                 P2SI18n.tr("screen.p2s.wb.preview.collapse_tip"), onCollapseToggle);
 
         int bxReset = bxRight - resetBtnW - 3;
+        boolean canReset = OrbitCamera.hasRegionTarget() || OrbitCamera.active();
         WbUi.button(gfx, regions, font, mx, my, bxReset, hy + 4, resetBtnW, 16,
                 P2SI18n.tr("screen.p2s.wb.preview.reset_short").getString(),
-                null, WbUi.ButtonStyle.SECONDARY, OrbitCamera.active(), false,
-                P2SI18n.tr("screen.p2s.wb.world.reset"), OrbitCamera::stop);
+                null, WbUi.ButtonStyle.SECONDARY, canReset, false,
+                P2SI18n.tr("screen.p2s.wb.world.reset"), () -> {
+                    userPreferPlayerView = false;
+                    if (!OrbitCamera.focusDefaultRegion()) {
+                        OrbitCamera.stop();
+                    }
+                });
 
         // Inner viewport crisp frame + corner accent ticks
         WbUi.border(gfx, vx1 - 1, vy1 - 1, (vx2 - vx1) + 2, (vy2 - vy1) + 2, lineCol);
@@ -219,8 +234,8 @@ public final class WbPreviewWindow {
             regions.addClick(tx, ty, vw, 13, () -> ClientPreviewStore.setHidden(!ClientPreviewStore.hidden()));
         }
 
-        // Bottom-center orbit hint when pointer inside viewport or orbiting
-        if (isInViewport(mx, my) || OrbitCamera.active()) {
+        // Bottom-center orbit hint only while hovering inside the viewport so the build stays unobstructed
+        if (isInViewport(mx, my)) {
             String hint = P2SI18n.tr("screen.p2s.wb.world.hint").getString();
             String clippedHint = WbUi.clip(font, hint, vx2 - vx1 - 14);
             int hw = font.width(clippedHint) + 10;
@@ -265,10 +280,21 @@ public final class WbPreviewWindow {
         String remStr = "-" + remBlocks;
         gfx.drawString(font, remStr, cx + 10, y + 1, WbUi.c("text"), false);
 
-        String modeStr = P2SI18n.tr(OrbitCamera.active() ? "screen.p2s.wb.preview.orbit" : "screen.p2s.wb.preview.player").getString();
-        int modeW = font.width(modeStr);
+        String modeStr = P2SI18n.tr(OrbitCamera.active() ? "screen.p2s.wb.preview.region" : "screen.p2s.wb.preview.player").getString();
+        int modeW = Math.min(82, font.width(modeStr) + 10);
+        int mxRight = fx + fw - modeW;
         if (cx + 16 + font.width(remStr) + modeW < fx + fw) {
-            gfx.drawString(font, modeStr, fx + fw - modeW, y + 1, WbUi.c("muted"), false);
+            WbUi.button(gfx, regions, font, mx, my, mxRight, y - 1, modeW, 13,
+                    modeStr, null, OrbitCamera.active() ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.GHOST,
+                    true, OrbitCamera.active(), P2SI18n.tr("screen.p2s.wb.preview.mode_tip"), () -> {
+                        if (OrbitCamera.active()) {
+                            userPreferPlayerView = true;
+                            OrbitCamera.stop();
+                        } else {
+                            userPreferPlayerView = false;
+                            OrbitCamera.focusDefaultRegion();
+                        }
+                    });
         }
 
         int curY = y + 14;
@@ -298,6 +324,9 @@ public final class WbPreviewWindow {
                     if (ClientSessionState.setSelectedWorkspacePath(p)) {
                         ClientServerBridge.sendSessionAction("select_workspace_file", p);
                     }
+                    if (!userPreferPlayerView && fp.bounds() != null) {
+                        OrbitCamera.focusRegion(fp.bounds());
+                    }
                 });
                 px += chipW + 4;
             }
@@ -321,11 +350,15 @@ public final class WbPreviewWindow {
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
             dragging = false;
-            OrbitCamera.stop();
+            userPreferPlayerView = false;
+            if (!OrbitCamera.focusDefaultRegion()) {
+                OrbitCamera.stop();
+            }
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             dragging = true;
+            userPreferPlayerView = false;
             OrbitCamera.beginDrag();
             return true;
         }

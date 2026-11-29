@@ -106,6 +106,28 @@ public class P2SWorkbenchScreen extends Screen {
         if (stage == Stage.CHAT) {
             chatView.focusInput();
         }
+        ensureRegionPreviewActive();
+    }
+
+    private void ensureRegionPreviewActive() {
+        if (!stage.showsPreview || previewWindow.isCollapsed() || previewWindow.isUserPreferPlayerView()) {
+            return;
+        }
+        int railW = this.width < 680 ? 102 : 130;
+        int bodyY = TOP_BAR_H;
+        int bodyH = Math.max(120, this.height - TOP_BAR_H - BOT_BAR_H);
+        int prevColW = Math.max(194, Math.min(340, Math.round((this.width - railW) * 0.34f)));
+        previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
+        if (previewWindow.hasViewport()) {
+            double vpWFrac = (previewWindow.vx2() - previewWindow.vx1()) / Math.max(1.0, (double) this.width);
+            double vpHFrac = (previewWindow.vy2() - previewWindow.vy1()) / Math.max(1.0, (double) this.height);
+            double aspect = (double) this.width / Math.max(1.0, this.height);
+            double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
+            OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
+            if (!OrbitCamera.active() && OrbitCamera.hasRegionTarget()) {
+                OrbitCamera.focusDefaultRegion();
+            }
+        }
     }
 
     public void switchStage(Stage next) {
@@ -153,6 +175,16 @@ public class P2SWorkbenchScreen extends Screen {
 
         if (showPreviewCol) {
             previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
+            if (previewWindow.hasViewport()) {
+                double vpWFrac = (previewWindow.vx2() - previewWindow.vx1()) / Math.max(1.0, (double) this.width);
+                double vpHFrac = (previewWindow.vy2() - previewWindow.vy1()) / Math.max(1.0, (double) this.height);
+                double aspect = (double) this.width / Math.max(1.0, this.height);
+                double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
+                OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
+                if (!OrbitCamera.active() && !previewWindow.isUserPreferPlayerView() && OrbitCamera.hasRegionTarget()) {
+                    OrbitCamera.focusDefaultRegion();
+                }
+            }
         }
         // Mask full screen outside (vx1, vy1, vx2, vy2), or entire screen when preview collapsed/non-preview page.
         previewWindow.renderBackdropMask(gfx, this.width, this.height, showPreviewCol);
@@ -682,8 +714,8 @@ public class P2SWorkbenchScreen extends Screen {
     }
 
     /**
-     * Yaw offset in degrees so the player's gaze or OrbitCamera target projects into the center
-     * of the right-hand framed preview viewport rather than behind left UI panels.
+     * Yaw & pitch offsets in degrees so the target center projects squarely into the center of
+     * the right-hand framed preview viewport rather than behind left UI panels.
      */
     public float previewYawOffsetDegrees() {
         if (!stage.showsPreview || previewWindow.isCollapsed() || !previewWindow.hasViewport() || this.width <= 0 || this.height <= 0) {
@@ -697,6 +729,17 @@ public class P2SWorkbenchScreen extends Screen {
         return (float) Math.toDegrees(Math.atan(ndcX * halfTan));
     }
 
+    public float previewPitchOffsetDegrees() {
+        if (!stage.showsPreview || previewWindow.isCollapsed() || !previewWindow.hasViewport() || this.width <= 0 || this.height <= 0) {
+            return 0f;
+        }
+        double vpCenterY = (previewWindow.vy1() + previewWindow.vy2()) * 0.5;
+        double ndcY = (this.height * 0.5 - vpCenterY) / (this.height * 0.5);
+        double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
+        double halfTanV = Math.tan(Math.toRadians(fovY * 0.5));
+        return (float) Math.toDegrees(Math.atan(ndcY * halfTanV));
+    }
+
     public static float activePreviewYawOffset() {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         if (mc != null && mc.screen instanceof P2SWorkbenchScreen wb) {
@@ -705,9 +748,17 @@ public class P2SWorkbenchScreen extends Screen {
         return 0f;
     }
 
+    public static float activePreviewPitchOffset() {
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc != null && mc.screen instanceof P2SWorkbenchScreen wb) {
+            return wb.previewPitchOffsetDegrees();
+        }
+        return 0f;
+    }
+
     @Override
     public void onClose() {
-        OrbitCamera.endDrag();
+        OrbitCamera.stop();
         super.onClose();
     }
 
