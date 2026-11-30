@@ -41,12 +41,12 @@ final class ClientVirtualFs implements VirtualFs {
     ClientVirtualFs(BiFunction<String, JsonObject, JsonObject> server, Set<String> skillScope, Map<String, String> runRevisions) {
         this.server = server;
         this.runRevisions = runRevisions;
-        this.skillScope = skillScope == null ? Set.of() : skillScope;
+        this.skillScope = skillScope == null ? P2SBackport.setOf() : skillScope;
     }
 
     /** Server responses of the writes made through this instance, for tool results. */
     List<JsonObject> stageResults() {
-        return List.copyOf(stageResults);
+        return P2SBackport.listCopyOf(stageResults);
     }
 
     // ------------------------------------------------------------------ listing
@@ -55,14 +55,20 @@ final class ClientVirtualFs implements VirtualFs {
     public List<Entry> list(String dir) throws VfsException {
         String normalized = VfsPaths.normalize(dir, true);
         if (normalized.isEmpty()) {
-            return List.of(new Entry(VfsPaths.WORKSPACE, true), new Entry(VfsPaths.SKILLS, true),
-                    new Entry(VfsPaths.AGENTS, true));
+            return P2SBackport.listOf(new Entry(VfsPaths.WORKSPACE, true), new Entry(VfsPaths.SKILLS, true), new Entry(VfsPaths.AGENTS, true));
         }
-        List<String> files = switch (VfsPaths.root(normalized)) {
-            case VfsPaths.WORKSPACE -> new ArrayList<>(workspace().keySet());
-            case VfsPaths.SKILLS -> skillFiles();
-            default -> agentFiles();
-        };
+        List<String> files;
+        switch (VfsPaths.root(normalized)) {
+            case VfsPaths.WORKSPACE:
+                files = new ArrayList<>(workspace().keySet());
+                break;
+            case VfsPaths.SKILLS:
+                files = skillFiles();
+                break;
+            default:
+                files = agentFiles();
+                break;
+        }
         String prefix = normalized + "/";
         Map<String, Entry> entries = new LinkedHashMap<>();
         for (String file : files) {
@@ -113,11 +119,14 @@ final class ClientVirtualFs implements VirtualFs {
     }
 
     private List<String> files(String root) throws VfsException {
-        return switch (root) {
-            case VfsPaths.WORKSPACE -> new ArrayList<>(workspace().keySet());
-            case VfsPaths.SKILLS -> skillFiles();
-            default -> agentFiles();
-        };
+        switch (root) {
+            case VfsPaths.WORKSPACE:
+                return new ArrayList<>(workspace().keySet());
+            case VfsPaths.SKILLS:
+                return skillFiles();
+            default:
+                return agentFiles();
+        }
     }
 
     /** VFS path → server path of every workspace file in the current project. */
@@ -203,7 +212,8 @@ final class ClientVirtualFs implements VirtualFs {
     private String read(String path, boolean committed, boolean remember) throws VfsException {
         String normalized = VfsPaths.normalize(path, false);
         switch (VfsPaths.root(normalized)) {
-            case VfsPaths.WORKSPACE -> {
+            case VfsPaths.WORKSPACE:
+                {
                 if (!workspace().containsKey(normalized)) {
                     throw new VfsException(isDirectory(normalized) ? "Is a directory: " + normalized
                             : "No such file: " + normalized);
@@ -219,10 +229,12 @@ final class ClientVirtualFs implements VirtualFs {
                 }
                 return text.has("workspace_toml") ? text.get("workspace_toml").getAsString() : "";
             }
-            case VfsPaths.SKILLS -> {
+            case VfsPaths.SKILLS:
+                {
                 return readSkillFile(normalized);
             }
-            default -> {
+            default:
+                {
                 String id = normalized.substring((VfsPaths.AGENTS + "/").length());
                 if (!id.endsWith(".json") || id.contains("/")) {
                     throw new VfsException("No such file: " + normalized);
@@ -283,9 +295,9 @@ final class ClientVirtualFs implements VirtualFs {
         JsonObject args = new JsonObject();
         args.addProperty("path", toServer(normalized));
         args.addProperty("workspace_toml", toml);
-        String base = explicitBase == null || explicitBase.isBlank()
+        String base = explicitBase == null || P2SBackport.isBlank(explicitBase)
                 ? stagedRevisions.getOrDefault(normalized, runRevisions.get(normalized)) : explicitBase;
-        if (base != null && !base.isBlank()) {
+        if (base != null && !P2SBackport.isBlank(base)) {
             args.addProperty("base_revision", base);
         } else if (workspace().containsKey(normalized)) {
             throw new VfsException("Read the staged version of " + normalized

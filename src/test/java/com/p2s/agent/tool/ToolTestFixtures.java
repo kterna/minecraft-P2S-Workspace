@@ -14,9 +14,9 @@ final class ToolTestFixtures {
     }
 
     static JsonArray legacyDefinitions() throws Exception {
-        try (var input = ToolTestFixtures.class.getResourceAsStream("/p2s/tool-catalog/legacy-tools.json")) {
+        try (java.io.InputStream input = ToolTestFixtures.class.getResourceAsStream("/p2s/tool-catalog/legacy-tools.json")) {
             assertNotNull(input, "Missing baseline exported from the pre-refactor LLMService");
-            return JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonArray();
+            return com.p2s.P2SJson.parse(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonArray();
         }
     }
 

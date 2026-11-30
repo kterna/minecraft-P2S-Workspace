@@ -52,9 +52,15 @@ public final class Geo {
                     continue;
                 }
                 switch (axis) {
-                    case "x" -> v.add(c[0], c[1] + a, c[2] + b);
-                    case "z" -> v.add(c[0] + a, c[1] + b, c[2]);
-                    default -> v.add(c[0] + a, c[1], c[2] + b);
+                    case "x":
+                        v.add(c[0], c[1] + a, c[2] + b);
+                        break;
+                    case "z":
+                        v.add(c[0] + a, c[1] + b, c[2]);
+                        break;
+                    default:
+                        v.add(c[0] + a, c[1], c[2] + b);
+                        break;
                 }
             }
         }
@@ -107,9 +113,15 @@ public final class Geo {
                         continue;
                     }
                     switch (axis) {
-                        case "x" -> v.add(base[0] + h, base[1] + a, base[2] + b);
-                        case "z" -> v.add(base[0] + a, base[1] + b, base[2] + h);
-                        default -> v.add(base[0] + a, base[1] + h, base[2] + b);
+                        case "x":
+                            v.add(base[0] + h, base[1] + a, base[2] + b);
+                            break;
+                        case "z":
+                            v.add(base[0] + a, base[1] + b, base[2] + h);
+                            break;
+                        default:
+                            v.add(base[0] + a, base[1] + h, base[2] + b);
+                            break;
                     }
                 }
             }
@@ -268,11 +280,18 @@ public final class Geo {
 
     /** Mirror across the plane {@code axis = at} (x or z, or y). */
     public static JsonArray mirror(JsonArray actions, String axis, double at) {
-        int index = switch (axis == null ? "x" : axis) {
-            case "y" -> 1;
-            case "z" -> 2;
-            default -> 0;
-        };
+        int index;
+        switch (axis == null ? "x" : axis) {
+            case "y":
+                index = 1;
+                break;
+            case "z":
+                index = 2;
+                break;
+            default:
+                index = 0;
+                break;
+        }
         return mapCoords(actions, p -> {
             int[] q = p.clone();
             q[index] = (int) Math.round(2 * at - p[index]);
@@ -365,11 +384,14 @@ public final class Geo {
 
     static String mirrorFacing(String facing, int axisIndex) {
         String f = facing == null ? "" : facing.toLowerCase();
-        return switch (axisIndex) {
-            case 0 -> f.equals("east") ? "west" : f.equals("west") ? "east" : facing;
-            case 2 -> f.equals("north") ? "south" : f.equals("south") ? "north" : facing;
-            default -> f.equals("up") ? "down" : f.equals("down") ? "up" : facing;
-        };
+        switch (axisIndex) {
+            case 0:
+                return f.equals("east") ? "west" : f.equals("west") ? "east" : facing;
+            case 2:
+                return f.equals("north") ? "south" : f.equals("south") ? "north" : facing;
+            default:
+                return f.equals("up") ? "down" : f.equals("down") ? "up" : facing;
+        }
     }
 
     private static void copyFacing(JsonObject from, JsonObject to) {
@@ -392,7 +414,7 @@ public final class Geo {
             }
             work = next;
         }
-        return work.getFirst();
+        return work.get(0);
     }
 
     private static double dist(int[] a, int[] b) {
@@ -477,8 +499,8 @@ public final class Geo {
         }
 
         void add(int x, int y, int z, String block) {
-            String b = block == null || block.isBlank() ? defaultBlock : block;
-            if (b == null || b.isBlank()) {
+            String b = block == null || com.p2s.P2SBackport.isBlank(block) ? defaultBlock : block;
+            if (b == null || com.p2s.P2SBackport.isBlank(b)) {
                 throw new IllegalArgumentException("block is required");
             }
             if (byBlock.computeIfAbsent(b, k -> new java.util.HashSet<>()).add(pack(x, y, z))) {
@@ -503,7 +525,7 @@ public final class Geo {
                     int z = (int) (long) row.getKey().intValue();
                     List<Integer> xs = row.getValue();
                     xs.sort(Comparator.naturalOrder());
-                    int start = xs.getFirst();
+                    int start = xs.get(0);
                     int prev = start;
                     for (int i = 1; i <= xs.size(); i++) {
                         boolean end = i == xs.size() || xs.get(i) != prev + 1;

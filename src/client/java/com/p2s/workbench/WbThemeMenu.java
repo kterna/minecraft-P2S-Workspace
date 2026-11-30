@@ -1,18 +1,20 @@
 package com.p2s.workbench;
 
 import com.p2s.ClientThemes;
+import com.p2s.P2SBackport;
 import com.p2s.P2SI18n;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2STextLine;
 import com.p2s.theme.P2STheme;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
 /** A picker inside the workbench. Opening it keeps the underlying screen and edit box alive. */
 public final class WbThemeMenu {
     private static final int ROW = 14;
-    private static final List<String> SWATCHES = List.of("panel", "raised", "accent", "text");
+    private static final List<String> SWATCHES = P2SBackport.listOf("panel", "raised", "accent", "text");
     private final List<P2STheme> themes = P2STheme.available();
     private final Runnable close;
     private final Runnable back;
@@ -26,16 +28,15 @@ public final class WbThemeMenu {
         first = cursor;
     }
 
-    public void render(GuiGraphics gfx, Font font, int anchorRight, int anchorTop, int height, int mx, int my) {
+    public void render(P2SGfx gfx, Font font, int anchorRight, int anchorTop, int height, int mx, int my) {
         right = anchorRight;
         left = Math.max(2, right - 142);
         top = anchorTop;
-        rows = Math.clamp((height - top - ROW - 4) / ROW, 1, themes.size());
-        first = Math.clamp(first, 0, themes.size() - rows);
+        rows = P2SBackport.clamp((height - top - ROW - 4) / ROW, 1, themes.size());
+        first = P2SBackport.clamp(first, 0, themes.size() - rows);
         int bottom = top + (rows + 1) * ROW + 2;
         P2STheme current = P2STheme.current();
-        gfx.pose().pushPose();
-        gfx.pose().translate(0, 0, 400);
+        gfx.pushPopupLayer();
         gfx.fill(left, top, right, bottom, current.color("line"));
         gfx.fill(left + 1, top + 1, right - 1, bottom - 1, current.color("raised"));
         gfx.drawString(font, "‹ " + P2SI18n.tr("screen.p2s.wb.menu.appearance").getString(),
@@ -52,7 +53,7 @@ public final class WbThemeMenu {
             if (keyboard && cursor == index) gfx.fill(left + 1, y, left + 2, y + ROW, current.color("focus"));
             if (selected) gfx.drawString(font, "✓", left + 4, y + 3, current.color("accent"), false);
             int swatchX = right - 34;
-            String name = font.plainSubstrByWidth(theme.name(), Math.max(0, swatchX - left - 17));
+            String name = P2STextLine.plainSubstrByWidth(font, theme.name(), Math.max(0, swatchX - left - 17));
             gfx.drawString(font, name, left + 13, y + 3, current.color("text"), false);
             gfx.fill(swatchX - 1, y + 3, swatchX + 25, y + 11, current.color("line"));
             for (String field : SWATCHES) {
@@ -66,7 +67,7 @@ public final class WbThemeMenu {
             int y = top + ROW + 1 + (track - thumb) * first / (themes.size() - rows);
             gfx.fill(right - 3, y, right - 1, y + thumb, current.color("scrollbar"));
         }
-        gfx.pose().popPose();
+        gfx.popPopupLayer();
     }
 
     public void click(double x, double y) {
@@ -80,24 +81,27 @@ public final class WbThemeMenu {
     }
 
     public void scroll(double delta) {
-        first = Math.clamp(first - (int) Math.signum(delta), 0, themes.size() - rows);
-        cursor = Math.clamp(cursor, first, first + rows - 1);
+        first = P2SBackport.clamp(first - (int) Math.signum(delta), 0, themes.size() - rows);
+        cursor = P2SBackport.clamp(cursor, first, first + rows - 1);
         keyboard = false;
     }
 
     public void keyPressed(int key) {
-        switch (key) {
-            case GLFW.GLFW_KEY_ESCAPE, GLFW.GLFW_KEY_LEFT -> back.run();
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE -> choose(cursor);
-            case GLFW.GLFW_KEY_UP, GLFW.GLFW_KEY_DOWN, GLFW.GLFW_KEY_HOME, GLFW.GLFW_KEY_END -> {
-                cursor = switch (key) {
-                    case GLFW.GLFW_KEY_HOME -> 0;
-                    case GLFW.GLFW_KEY_END -> themes.size() - 1;
-                    default -> Math.clamp(cursor + (key == GLFW.GLFW_KEY_DOWN ? 1 : -1), 0, themes.size() - 1);
-                };
-                first = Math.clamp(first, cursor - Math.max(1, rows) + 1, cursor);
-                keyboard = true;
+        if (key == P2SInputCompat.KEY_ESCAPE || key == P2SInputCompat.KEY_LEFT) {
+            back.run();
+        } else if (key == P2SInputCompat.KEY_ENTER || key == P2SInputCompat.KEY_KP_ENTER || key == P2SInputCompat.KEY_SPACE) {
+            choose(cursor);
+        } else if (key == P2SInputCompat.KEY_UP || key == P2SInputCompat.KEY_DOWN
+                || key == P2SInputCompat.KEY_HOME || key == P2SInputCompat.KEY_END) {
+            if (key == P2SInputCompat.KEY_HOME) {
+                cursor = 0;
+            } else if (key == P2SInputCompat.KEY_END) {
+                cursor = themes.size() - 1;
+            } else {
+                cursor = P2SBackport.clamp(cursor + (key == P2SInputCompat.KEY_DOWN ? 1 : -1), 0, themes.size() - 1);
             }
+            first = P2SBackport.clamp(first, cursor - Math.max(1, rows) + 1, cursor);
+            keyboard = true;
         }
     }
 

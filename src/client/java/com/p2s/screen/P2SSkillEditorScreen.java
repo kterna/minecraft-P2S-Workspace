@@ -7,17 +7,19 @@ import com.p2s.screen.widget.ThemePaint;
 import static com.p2s.screen.widget.ThemePaint.color;
 
 import com.p2s.P2SI18n;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SMultiLineTextEditor;
 import com.p2s.store.SkillStore;
 
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.p2s.compat.P2SInputCompat;
 
-public class P2SSkillEditorScreen extends Screen {
+public class P2SSkillEditorScreen extends P2SScreenBase {
     public enum Mode {
         CREATE,
         EDIT,
@@ -33,18 +35,28 @@ public class P2SSkillEditorScreen extends Screen {
     private P2SMultiLineTextEditor bodyEditor;
 
     private String originalBody = "";
-    private Component statusText = Component.empty();
+    private Component statusText = P2SI18n.empty();
     private String statusColor = "muted";
 
     public P2SSkillEditorScreen(Screen parent, Mode mode, String skillId) {
-        super(switch (mode == null ? Mode.CREATE : mode) {
-            case CREATE -> P2SI18n.tr("screen.p2s.skill_editor.title.create");
-            case RENAME -> P2SI18n.tr("screen.p2s.skill_editor.title.rename");
-            case EDIT -> P2SI18n.tr("screen.p2s.skill_editor.title.edit");
-        });
+        super(titleForMode(mode));
         this.parent = parent;
         this.mode = mode == null ? Mode.CREATE : mode;
         this.skillId = skillId == null ? "" : skillId;
+    }
+
+    private static Component titleForMode(Mode mode) {
+        Mode resolved = mode == null ? Mode.CREATE : mode;
+        switch (resolved) {
+            case CREATE:
+                return P2SI18n.tr("screen.p2s.skill_editor.title.create");
+            case RENAME:
+                return P2SI18n.tr("screen.p2s.skill_editor.title.rename");
+            case EDIT:
+                return P2SI18n.tr("screen.p2s.skill_editor.title.edit");
+            default:
+                throw new AssertionError();
+        }
     }
 
     @Override
@@ -58,11 +70,11 @@ public class P2SSkillEditorScreen extends Screen {
 
         nameInput = new P2SThemedEditBox(this.font, left + 10, top + 26, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.name"));
         nameInput.setMaxLength(128);
-        addRenderableWidget(nameInput);
+        p2sAddRenderableWidget(nameInput);
 
         descInput = new P2SThemedEditBox(this.font, left + 10, top + 56, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.description"));
         descInput.setMaxLength(256);
-        addRenderableWidget(descInput);
+        p2sAddRenderableWidget(descInput);
 
         nameInput.setValue(extractName());
         descInput.setValue(extractDescription());
@@ -82,9 +94,9 @@ public class P2SSkillEditorScreen extends Screen {
             buttonY = top + 104;
         }
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSkill())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSkill())
                 .bounds(left + 10, buttonY, 80, 20).build());
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.cancel"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.cancel"), btn -> onClose())
                 .bounds(left + 98, buttonY, 90, 20).build());
     }
 
@@ -108,7 +120,7 @@ public class P2SSkillEditorScreen extends Screen {
     private String cachedDescription = "";
 
     private String extractName() {
-        if (cachedName == null || cachedName.isBlank()) {
+        if (cachedName == null || com.p2s.P2SBackport.isBlank(cachedName)) {
             if (mode == Mode.CREATE) {
                 return "";
             }
@@ -127,7 +139,7 @@ public class P2SSkillEditorScreen extends Screen {
         }
         String[] lines = bodyEditor.getText().replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         int end = lines.length;
-        while (end > 0 && (lines[end - 1] == null || lines[end - 1].isBlank())) {
+        while (end > 0 && (lines[end - 1] == null || com.p2s.P2SBackport.isBlank(lines[end - 1]))) {
             end -= 1;
         }
         if (end <= 0) {
@@ -139,7 +151,7 @@ public class P2SSkillEditorScreen extends Screen {
     private void saveSkill() {
         String name = nameInput == null ? "" : nameInput.getValue();
         String desc = descInput == null ? "" : descInput.getValue();
-        if (name == null || name.isBlank()) {
+        if (name == null || com.p2s.P2SBackport.isBlank(name)) {
             statusText = P2SI18n.tr("screen.p2s.skill_editor.status.name_required");
             statusColor = "danger";
             return;
@@ -166,11 +178,12 @@ public class P2SSkillEditorScreen extends Screen {
                 statusColor = "danger";
                 return;
             }
-            if (parent instanceof P2SConfigScreen cfg) {
+            if (parent instanceof P2SConfigScreen) {
+                P2SConfigScreen cfg = (P2SConfigScreen) parent;
                 cfg.onSkillSaved(saved.meta().id());
             }
             if (this.minecraft != null) {
-                this.minecraft.setScreen(parent);
+                com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, parent);
             }
         } catch (Exception e) {
             statusText = P2SI18n.tr("screen.p2s.skill_editor.status.save_failed_with_reason", e.getMessage());
@@ -179,82 +192,82 @@ public class P2SSkillEditorScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+    public boolean p2sKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == P2SInputCompat.KEY_ESCAPE) {
             onClose();
             return true;
         }
-        if (nameInput != null && nameInput.keyPressed(keyCode, scanCode, modifiers)) {
+        if (P2SWidgetCompat.keyPressed(nameInput, keyCode, scanCode, modifiers)) {
             return true;
         }
-        if (descInput != null && descInput.keyPressed(keyCode, scanCode, modifiers)) {
+        if (P2SWidgetCompat.keyPressed(descInput, keyCode, scanCode, modifiers)) {
             return true;
         }
         if (bodyEditor != null && bodyEditor.keyPressed(keyCode, modifiers)) {
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean charTyped(char codePoint, int modifiers) {
-        if (nameInput != null && nameInput.charTyped(codePoint, modifiers)) {
+    public boolean p2sCharTyped(char codePoint, int modifiers) {
+        if (P2SWidgetCompat.charTyped(nameInput, codePoint, modifiers)) {
             return true;
         }
-        if (descInput != null && descInput.charTyped(codePoint, modifiers)) {
+        if (P2SWidgetCompat.charTyped(descInput, codePoint, modifiers)) {
             return true;
         }
         if (bodyEditor != null && bodyEditor.charTyped(codePoint, modifiers)) {
             return true;
         }
-        return super.charTyped(codePoint, modifiers);
+        return p2sSuperCharTyped(codePoint, modifiers);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean p2sMouseClicked(double mouseX, double mouseY, int button) {
         if (bodyEditor != null && bodyEditor.mouseClicked(mouseX, mouseY, button)) {
-            if (nameInput != null) nameInput.setFocused(false);
-            if (descInput != null) descInput.setFocused(false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(nameInput, false);
+            com.p2s.compat.P2SWidgetCompat.setFocused(descInput, false);
             return true;
         }
         if (button == 0 && bodyEditor != null) {
             bodyEditor.setFocused(false);
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return p2sSuperMouseClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean p2sMouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (bodyEditor != null && bodyEditor.mouseDragged(mouseX, mouseY, button)) {
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return p2sSuperMouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean p2sMouseReleased(double mouseX, double mouseY, int button) {
         if (bodyEditor != null && bodyEditor.mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return p2sSuperMouseReleased(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+    public boolean p2sMouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (bodyEditor != null && bodyEditor.mouseScrolled(mouseX, mouseY, verticalAmount)) {
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        return p2sSuperMouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
-    public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float delta) {
+    public void p2sRenderBackground(P2SGfx gfx, int mouseX, int mouseY, float delta) {
         gfx.fill(0, 0, this.width, this.height, color("backdrop"));
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float delta) {
-        super.render(gfx, mouseX, mouseY, delta);
+    public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float delta) {
+        p2sSuperRender(gfx, mouseX, mouseY, delta);
 
         int panelWidth = Math.min(860, this.width - 24);
         int left = (this.width - panelWidth) / 2;
@@ -271,7 +284,7 @@ public class P2SSkillEditorScreen extends Screen {
         } else {
             ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.rename_only"), left + 10, top + 84, color("muted"), false);
         }
-        if (statusText != null && !statusText.getString().isBlank()) {
+        if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left + 10, top + this.height / 2, color(statusColor), false);
         }
     }
@@ -279,7 +292,7 @@ public class P2SSkillEditorScreen extends Screen {
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(parent);
+            com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, parent);
         }
     }
 

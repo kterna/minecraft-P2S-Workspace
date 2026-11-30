@@ -1,10 +1,9 @@
 package com.p2s.screen.widget;
 
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.Screen;
-import org.lwjgl.glfw.GLFW;
 
 import static com.p2s.screen.widget.ThemePaint.color;
 
@@ -106,7 +105,7 @@ public class P2SMultiLineTextEditor {
         return String.join("\n", lines);
     }
 
-    public void render(GuiGraphics gfx) {
+    public void render(P2SGfx gfx) {
         if (lines.isEmpty()) {
             lines.add("");
         }
@@ -188,13 +187,13 @@ public class P2SMultiLineTextEditor {
             return false;
         }
         setFocused(true);
-        if (Screen.hasShiftDown()) {
+        if (P2SInputCompat.hasShiftDown()) {
             ensureSelectionAnchor();
         } else {
             clearSelection();
         }
         placeCursorFromMouse(mouseX, mouseY);
-        if (!Screen.hasShiftDown()) {
+        if (!P2SInputCompat.hasShiftDown()) {
             selectionActive = true;
             selectionAnchorLine = cursorLine;
             selectionAnchorColumn = cursorColumn;
@@ -239,23 +238,23 @@ public class P2SMultiLineTextEditor {
         if (!focused) {
             return false;
         }
-        if (Screen.hasControlDown()) {
-            if (keyCode == GLFW.GLFW_KEY_A) {
+        if (P2SInputCompat.hasControlDown()) {
+            if (keyCode == P2SInputCompat.KEY_A) {
                 selectAllText();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_C) {
+            if (keyCode == P2SInputCompat.KEY_C) {
                 copySelectionToClipboard();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_X) {
+            if (keyCode == P2SInputCompat.KEY_X) {
                 copySelectionToClipboard();
                 deleteSelection();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_V) {
+            if (keyCode == P2SInputCompat.KEY_V) {
                 Minecraft minecraft = Minecraft.getInstance();
-                String clipboard = minecraft == null ? "" : minecraft.keyboardHandler.getClipboard();
+                String clipboard = P2SInputCompat.getClipboard(minecraft);
                 if (clipboard != null && !clipboard.isEmpty()) {
                     insertText(clipboard);
                 }
@@ -263,62 +262,88 @@ public class P2SMultiLineTextEditor {
             }
         }
 
-        boolean selecting = Screen.hasShiftDown();
-        return switch (keyCode) {
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+        boolean selecting = P2SInputCompat.hasShiftDown();
+        switch (keyCode) {
+            case P2SInputCompat.KEY_ENTER:
+            case P2SInputCompat.KEY_KP_ENTER:
+            {
+
                 insertText("\n");
-                yield true;
-            }
-            case GLFW.GLFW_KEY_BACKSPACE -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_BACKSPACE:
+            {
+
                 backspaceChar();
-                yield true;
-            }
-            case GLFW.GLFW_KEY_DELETE -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_DELETE:
+            {
+
                 deleteChar();
-                yield true;
-            }
-            case GLFW.GLFW_KEY_LEFT -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_LEFT:
+            {
+
                 moveCursorHorizontal(-1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_RIGHT -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_RIGHT:
+            {
+
                 moveCursorHorizontal(1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_UP -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_UP:
+            {
+
                 moveCursorVertical(-1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_DOWN -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_DOWN:
+            {
+
                 moveCursorVertical(1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_HOME -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_HOME:
+            {
+
                 moveCursorToLineStart(selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_END -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_END:
+            {
+
                 moveCursorToLineEnd(selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_PAGE_UP -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_PAGE_UP:
+            {
+
                 moveCursorVertical(-Math.max(1, visibleRows() - 1), selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_PAGE_DOWN -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_PAGE_DOWN:
+            {
+
                 moveCursorVertical(Math.max(1, visibleRows() - 1), selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_TAB -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_TAB:
+            {
+
                 insertText("    ");
-                yield true;
-            }
-            default -> false;
-        };
+                return true;
+                        }
+            default:
+                return false;
+        }
     }
 
     public boolean charTyped(char codePoint, int modifiers) {
-        if (!focused || Screen.hasControlDown() || Character.isISOControl(codePoint)) {
+        if (!focused || P2SInputCompat.hasControlDown() || Character.isISOControl(codePoint)) {
             return false;
         }
         insertText(Character.toString(codePoint));
@@ -525,7 +550,7 @@ public class P2SMultiLineTextEditor {
         }
         String text = getSelectionText();
         if (!text.isEmpty()) {
-            minecraft.keyboardHandler.setClipboard(text);
+            P2SInputCompat.setClipboard(minecraft, text);
         }
     }
 
@@ -723,6 +748,51 @@ public class P2SMultiLineTextEditor {
         return text.substring(0, end) + ellipsis;
     }
 
-    private record SelectionRange(int startLine, int startColumn, int endLine, int endColumn) {
+    private static final class SelectionRange {
+        private final int startLine;
+        private final int startColumn;
+        private final int endLine;
+        private final int endColumn;
+
+        private SelectionRange(int startLine, int startColumn, int endLine, int endColumn) {
+            this.startLine = startLine;
+            this.startColumn = startColumn;
+            this.endLine = endLine;
+            this.endColumn = endColumn;
+        }
+
+        public int startLine() {
+            return startLine;
+        }
+
+        public int startColumn() {
+            return startColumn;
+        }
+
+        public int endLine() {
+            return endLine;
+        }
+
+        public int endColumn() {
+            return endColumn;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SelectionRange)) return false;
+            SelectionRange other = (SelectionRange) o;
+            return this.startLine == other.startLine && this.startColumn == other.startColumn && this.endLine == other.endLine && this.endColumn == other.endColumn;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(startLine, startColumn, endLine, endColumn);
+        }
+
+        @Override
+        public String toString() {
+            return "SelectionRange[startLine=" + this.startLine + ", startColumn=" + this.startColumn + ", endLine=" + this.endLine + ", endColumn=" + this.endColumn + "]";
+        }
     }
 }

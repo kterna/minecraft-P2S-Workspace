@@ -1,14 +1,13 @@
 package com.p2s.workbench;
 
+import com.p2s.P2SBackport;
+import com.p2s.compat.P2SGameCompat;
+import com.p2s.compat.P2SGfx;
 import com.p2s.theme.P2STheme;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,13 +26,55 @@ public final class WbUi {
         ACCENT_OUTLINE
     }
 
-    private record ClickZone(int x1, int y1, int x2, int y2, int mouseButton, Runnable onClick) {
+    private static final class ClickZone {
+        private final int x1;
+        private final int y1;
+        private final int x2;
+        private final int y2;
+        private final int mouseButton;
+        private final Runnable onClick;
+
+        private ClickZone(int x1, int y1, int x2, int y2, int mouseButton, Runnable onClick) {
+            this.x1 = x1;
+            this.y1 = y1;
+            this.x2 = x2;
+            this.y2 = y2;
+            this.mouseButton = mouseButton;
+            this.onClick = onClick;
+        }
+
+        int mouseButton() {
+            return mouseButton;
+        }
+
+        Runnable onClick() {
+            return onClick;
+        }
+
         boolean contains(double mx, double my) {
             return mx >= x1 && mx < x2 && my >= y1 && my < y2;
         }
     }
 
-    private record TooltipZone(int x1, int y1, int x2, int y2, Component text) {
+    private static final class TooltipZone {
+        private final int x1;
+        private final int y1;
+        private final int x2;
+        private final int y2;
+        private final Component text;
+
+        private TooltipZone(int x1, int y1, int x2, int y2, Component text) {
+            this.x1 = x1;
+            this.y1 = y1;
+            this.x2 = x2;
+            this.y2 = y2;
+            this.text = text;
+        }
+
+        Component text() {
+            return text;
+        }
+
         boolean contains(double mx, double my) {
             return mx >= x1 && mx < x2 && my >= y1 && my < y2;
         }
@@ -120,13 +161,13 @@ public final class WbUi {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
-    public static void rect(GuiGraphics gfx, int x, int y, int w, int h, int color) {
+    public static void rect(P2SGfx gfx, int x, int y, int w, int h, int color) {
         if (w > 0 && h > 0) {
             gfx.fill(x, y, x + w, y + h, color);
         }
     }
 
-    public static void border(GuiGraphics gfx, int x, int y, int w, int h, int color) {
+    public static void border(P2SGfx gfx, int x, int y, int w, int h, int color) {
         if (w <= 1 || h <= 1) {
             rect(gfx, x, y, w, h, color);
             return;
@@ -137,23 +178,23 @@ public final class WbUi {
         gfx.fill(x + w - 1, y, x + w, y + h, color);
     }
 
-    public static void box(GuiGraphics gfx, int x, int y, int w, int h, int fill, int border) {
+    public static void box(P2SGfx gfx, int x, int y, int w, int h, int fill, int border) {
         rect(gfx, x, y, w, h, fill);
         border(gfx, x, y, w, h, border);
     }
 
-    public static void card(GuiGraphics gfx, int x, int y, int w, int h, String bgField, String borderField) {
+    public static void card(P2SGfx gfx, int x, int y, int w, int h, String bgField, String borderField) {
         box(gfx, x, y, w, h, c(bgField), c(borderField));
     }
 
-    public static void accentCard(GuiGraphics gfx, int x, int y, int w, int h, String bgField, String accentField) {
+    public static void accentCard(P2SGfx gfx, int x, int y, int w, int h, String bgField, String accentField) {
         card(gfx, x, y, w, h, bgField, "line");
         if (w > 2 && h > 2) {
             gfx.fill(x, y + 1, x + 2, y + h - 1, c(accentField));
         }
     }
 
-    public static int pill(GuiGraphics gfx, Font font, int x, int y, String text, int fg, int bg, int border) {
+    public static int pill(P2SGfx gfx, Font font, int x, int y, String text, int fg, int bg, int border) {
         if (text == null || text.isEmpty()) {
             return 0;
         }
@@ -166,7 +207,7 @@ public final class WbUi {
     }
 
     public static void button(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             Regions regions,
             Font font,
             double mx,
@@ -191,31 +232,31 @@ public final class WbUi {
         int bd;
         int fg;
         switch (style) {
-            case PRIMARY -> {
+            case PRIMARY:
                 bg = enabled ? (hover ? WbPalette.mix(c("accent"), c("text"), 0.14f) : c("accent")) : c("inset");
                 bd = enabled ? c("accent") : c("line");
                 fg = enabled ? c("on-accent") : c("faint");
-            }
-            case DANGER -> {
+                break;
+            case DANGER:
                 bg = enabled ? (hover ? WbPalette.mix(c("raised"), c("danger"), 0.25f) : c("raised")) : c("inset");
                 bd = enabled ? c("danger") : c("line");
                 fg = enabled ? c("danger") : c("faint");
-            }
-            case ACCENT_OUTLINE -> {
+                break;
+            case ACCENT_OUTLINE:
                 bg = selected ? WbPalette.mix(c("panel"), c("accent"), 0.18f) : (hover ? c("raised") : c("inset"));
                 bd = (selected || hover) ? c("accent") : c("line");
                 fg = !enabled ? c("faint") : (selected ? c("accent") : c("text"));
-            }
-            case GHOST -> {
+                break;
+            case GHOST:
                 bg = selected ? c("selected") : (hover ? c("hover") : 0);
                 bd = selected ? c("accent") : (hover ? c("line") : 0);
                 fg = !enabled ? c("faint") : (selected ? c("accent") : c("muted"));
-            }
-            default -> {
+                break;
+            default:
                 bg = selected ? c("selected") : (enabled ? (hover ? WbPalette.mix(c("raised"), c("hover"), 0.65f) : c("raised")) : c("inset"));
                 bd = selected ? c("accent") : c("line");
                 fg = !enabled ? c("faint") : (selected ? c("accent") : c("text"));
-            }
+                break;
         }
         if ((bg >>> 24) != 0) {
             rect(gfx, x, y, w, h, bg);
@@ -257,7 +298,7 @@ public final class WbUi {
     }
 
     public static void drawToggle(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             Regions regions,
             Font font,
             double mx,
@@ -294,7 +335,7 @@ public final class WbUi {
     }
 
     public static void drawSegmented(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             Regions regions,
             Font font,
             double mx,
@@ -336,7 +377,7 @@ public final class WbUi {
         }
     }
 
-    public static void drawScrollbar(GuiGraphics gfx, int x, int y, int h, int viewportH, int contentH, int scrollY) {
+    public static void drawScrollbar(P2SGfx gfx, int x, int y, int h, int viewportH, int contentH, int scrollY) {
         if (contentH <= viewportH || h <= 6 || viewportH <= 0) {
             return;
         }
@@ -349,7 +390,7 @@ public final class WbUi {
         rect(gfx, x, thumbY, 3, thumbH, c("scrollbar"));
     }
 
-    public static void drawProgressBar(GuiGraphics gfx, int x, int y, int w, int h, float ratio, int fillColor) {
+    public static void drawProgressBar(P2SGfx gfx, int x, int y, int w, int h, float ratio, int fillColor) {
         box(gfx, x, y, w, h, c("inset"), c("line"));
         int innerW = Math.max(0, w - 2);
         int filled = Math.max(0, Math.min(innerW, Math.round(innerW * ratio)));
@@ -415,7 +456,7 @@ public final class WbUi {
                             }
                         }
                         if (breakAt > candidate.length() / 2) {
-                            out.add(candidate.substring(0, breakAt).stripTrailing());
+                            out.add(P2SBackport.stripTrailing(candidate.substring(0, breakAt)));
                             String carry = candidate.substring(breakAt + 1) + ch;
                             line.setLength(0);
                             line.append(carry);
@@ -427,14 +468,14 @@ public final class WbUi {
                     }
                 }
             }
-            if (!line.isEmpty()) {
+            if (line.length() > 0) {
                 out.add(line.toString());
             }
         }
         return out;
     }
 
-    public static void drawLine(GuiGraphics gfx, int x1, int y1, int x2, int y2, int color) {
+    public static void drawLine(P2SGfx gfx, int x1, int y1, int x2, int y2, int color) {
         int dx = Math.abs(x2 - x1);
         int dy = Math.abs(y2 - y1);
         int sx = x1 < x2 ? 1 : -1;
@@ -460,7 +501,7 @@ public final class WbUi {
     }
 
     /** Draws a crisp isometric selection wireframe matching studio.html's project cube preview. */
-    public static void drawIsoCube(GuiGraphics gfx, int cx, int cy, int rx, int ry, int hz, boolean complete) {
+    public static void drawIsoCube(P2SGfx gfx, int cx, int cy, int rx, int ry, int hz, boolean complete) {
         int topN_x = cx;
         int topN_y = cy - hz / 2 - ry;
         int topE_x = cx + rx;
@@ -508,25 +549,40 @@ public final class WbUi {
 
     /** Infers a representative Minecraft ItemStack icon for a workspace file / material hint. */
     public static ItemStack hintBlockItem(String pathOrHint) {
-        if (pathOrHint == null || pathOrHint.isBlank()) {
-            return new ItemStack(Items.STONE_BRICKS);
+        if (pathOrHint == null || P2SBackport.isBlank(pathOrHint)) {
+            return stackOrFallback("minecraft:stone_bricks");
         }
         String s = pathOrHint.toLowerCase(Locale.ROOT);
-        Item candidate = BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(
-                s.contains(":") ? s : "minecraft:" + s.replaceAll("[^a-z0-9_]", ""))).orElse(null);
-        if (candidate != null && candidate != Items.AIR) {
-            return new ItemStack(candidate);
+        Item candidate = P2SGameCompat.findItem(s.contains(":") ? s : "minecraft:" + s.replaceAll("[^a-z0-9_]", ""));
+        if (candidate != null) {
+            ItemStack candidateStack = new ItemStack(candidate);
+            if (!candidateStack.isEmpty()) {
+                return candidateStack;
+            }
         }
-        if (s.contains("roof") || s.contains("dark_oak") || s.contains("eave")) return new ItemStack(Items.DARK_OAK_STAIRS);
-        if (s.contains("oak") || s.contains("timber") || s.contains("frame") || s.contains("wood")) return new ItemStack(Items.OAK_PLANKS);
-        if (s.contains("spruce")) return new ItemStack(Items.SPRUCE_PLANKS);
-        if (s.contains("glass") || s.contains("window")) return new ItemStack(Items.GLASS_PANE);
-        if (s.contains("lantern") || s.contains("light") || s.contains("lamp")) return new ItemStack(Items.LANTERN);
-        if (s.contains("door") || s.contains("gate")) return new ItemStack(Items.OAK_DOOR);
-        if (s.contains("garden") || s.contains("courtyard") || s.contains("leaf")) return new ItemStack(Items.AZALEA_LEAVES);
-        if (s.contains("wall") || s.contains("stone") || s.contains("foundation") || s.contains("plinth")) return new ItemStack(Items.STONE_BRICKS);
-        if (s.contains("copper")) return new ItemStack(Items.COPPER_BLOCK);
-        if (s.contains("red") || s.contains("brick") || s.contains("terr")) return new ItemStack(Items.BRICKS);
-        return new ItemStack(Items.CHISELED_STONE_BRICKS);
+        if (s.contains("roof") || s.contains("dark_oak") || s.contains("eave")) return stackOrFallback("minecraft:dark_oak_stairs");
+        if (s.contains("oak") || s.contains("timber") || s.contains("frame") || s.contains("wood")) return stackOrFallback("minecraft:oak_planks");
+        if (s.contains("spruce")) return stackOrFallback("minecraft:spruce_planks");
+        if (s.contains("glass") || s.contains("window")) return stackOrFallback("minecraft:glass_pane");
+        if (s.contains("lantern") || s.contains("light") || s.contains("lamp")) return stackOrFallback("minecraft:lantern", "minecraft:torch");
+        if (s.contains("door") || s.contains("gate")) return stackOrFallback("minecraft:oak_door");
+        if (s.contains("garden") || s.contains("courtyard") || s.contains("leaf")) return stackOrFallback("minecraft:azalea_leaves", "minecraft:oak_leaves");
+        if (s.contains("wall") || s.contains("stone") || s.contains("foundation") || s.contains("plinth")) return stackOrFallback("minecraft:stone_bricks");
+        if (s.contains("copper")) return stackOrFallback("minecraft:copper_block", "minecraft:iron_block");
+        if (s.contains("red") || s.contains("brick") || s.contains("terr")) return stackOrFallback("minecraft:bricks");
+        return stackOrFallback("minecraft:chiseled_stone_bricks", "minecraft:stone_bricks");
+    }
+
+    private static ItemStack stackOrFallback(String... ids) {
+        for (String id : ids) {
+            Item item = P2SGameCompat.findItem(id);
+            if (item != null) {
+                ItemStack stack = new ItemStack(item);
+                if (!stack.isEmpty()) {
+                    return stack;
+                }
+            }
+        }
+        return ItemStack.EMPTY;
     }
 }

@@ -4,12 +4,14 @@ import com.google.gson.JsonObject;
 import com.p2s.ClientAgentManager;
 import com.p2s.ClientServerBridge;
 import com.p2s.ClientSessionState;
+import com.p2s.P2SBackport;
 import com.p2s.P2SI18n;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.SessionPersistence;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import org.lwjgl.glfw.GLFW;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -43,18 +45,18 @@ public final class WbSessionsView {
         this.font = font;
         this.checkpointInput = new P2SThemedEditBox(font, 0, 0, 120, 18, P2SI18n.tr("screen.p2s.wb.checkpoints.name_hint"));
         this.checkpointInput.setMaxLength(96);
-        this.checkpointInput.setHint(P2SI18n.tr("screen.p2s.wb.checkpoints.name_hint"));
+        P2SWidgetCompat.setHint(this.checkpointInput, P2SI18n.tr("screen.p2s.wb.checkpoints.name_hint"));
 
         this.cpRenameBox = new P2SThemedEditBox(font, 0, 0, 120, 16, P2SI18n.tr("screen.p2s.wb.checkpoints.name_hint"));
         this.cpRenameBox.setMaxLength(96);
     }
 
     public List<P2SThemedEditBox> widgets() {
-        return List.of(checkpointInput, cpRenameBox);
+        return P2SBackport.listOf(checkpointInput, cpRenameBox);
     }
 
     public boolean hasFocusedInput() {
-        return checkpointInput.isFocused() || cpRenameBox.isFocused();
+        return P2SWidgetCompat.isFocused(checkpointInput) || P2SWidgetCompat.isFocused(cpRenameBox);
     }
 
     public void onActivated() {
@@ -64,11 +66,11 @@ public final class WbSessionsView {
     private void refreshSessions() {
         String pid = ClientSessionState.getProjectId();
         lastProjectId = pid == null ? "" : pid;
-        sessions = lastProjectId.isBlank() ? new ArrayList<>() : SessionPersistence.listSessions(lastProjectId);
+        sessions = P2SBackport.isBlank(lastProjectId) ? new ArrayList<>() : SessionPersistence.listSessions(lastProjectId);
     }
 
     public void render(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -82,8 +84,8 @@ public final class WbSessionsView {
         if (!pid.equals(lastProjectId)) {
             refreshSessions();
         }
-        checkpointInput.setVisible(true);
-        cpRenameBox.setVisible(false);
+        P2SWidgetCompat.setVisible(checkpointInput, true);
+        P2SWidgetCompat.setVisible(cpRenameBox, false);
 
         int pad = 10;
         int gap = 10;
@@ -103,7 +105,7 @@ public final class WbSessionsView {
     }
 
     private void renderSessionColumn(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -190,7 +192,7 @@ public final class WbSessionsView {
                             if (onSwitchToChat != null) onSwitchToChat.run();
                         });
 
-                String title = entry.title().isBlank() ? entry.id() : entry.title();
+                String title = P2SBackport.isBlank(entry.title()) ? entry.id() : entry.title();
                 gfx.drawString(font, WbUi.clip(font, title, rightBtnX - delW - openW - sessX - 18), sessX + 8, ry + 7,
                         current ? WbUi.c("accent") : WbUi.c("text"), false);
                 String meta = entry.messageCount() + " msgs · " + formatTime(entry.updatedAt());
@@ -203,7 +205,7 @@ public final class WbSessionsView {
     }
 
     private void renderCheckpointColumn(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -230,10 +232,10 @@ public final class WbSessionsView {
         // Create checkpoint row
         int formY = y + hdrH + 6;
         int createW = 68;
-        checkpointInput.setX(x + 8);
-        checkpointInput.setY(formY);
-        checkpointInput.setWidth(Math.max(40, w - 20 - createW));
-        checkpointInput.render(gfx, (int) mx, (int) my, 0f);
+        P2SWidgetCompat.setX(checkpointInput, x + 8);
+        P2SWidgetCompat.setY(checkpointInput, formY);
+        P2SWidgetCompat.setWidth(checkpointInput, Math.max(40, w - 20 - createW));
+        checkpointInput.renderBox(gfx, (int) mx, (int) my, 0f);
         WbUi.button(gfx, regions, font, mx, my, x + w - createW - 6, formY, createW, 18,
                 P2SI18n.tr("screen.p2s.wb.checkpoints.create").getString(),
                 WbIcons.Icon.CHECKPOINT, WbUi.ButtonStyle.PRIMARY, ClientSessionState.hasProject(), false, null, this::createCheckpoint);
@@ -278,11 +280,11 @@ public final class WbSessionsView {
 
                 int rightBtnX = cardX + cardW - 6;
                 if (editing) {
-                    cpRenameBox.setVisible(true);
-                    cpRenameBox.setX(cardX + 6);
-                    cpRenameBox.setY(ry + 5);
-                    cpRenameBox.setWidth(Math.max(40, cardW - 96));
-                    cpRenameBox.render(gfx, (int) mx, (int) my, 0f);
+                    P2SWidgetCompat.setVisible(cpRenameBox, true);
+                    P2SWidgetCompat.setX(cpRenameBox, cardX + 6);
+                    P2SWidgetCompat.setY(cpRenameBox, ry + 5);
+                    P2SWidgetCompat.setWidth(cpRenameBox, Math.max(40, cardW - 96));
+                    cpRenameBox.renderBox(gfx, (int) mx, (int) my, 0f);
                     WbUi.button(gfx, regions, font, mx, my, rightBtnX - 80, ry + 5, 38, 16,
                             P2SI18n.tr("screen.p2s.common.save").getString(),
                             null, WbUi.ButtonStyle.PRIMARY, !cpRenameBox.getValue().trim().isEmpty(), false, null,
@@ -301,7 +303,7 @@ public final class WbSessionsView {
                             null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
                                 renamingCheckpointId = cp.id();
                                 cpRenameBox.setValue(cp.label() == null ? "" : cp.label());
-                                cpRenameBox.setFocused(true);
+                                P2SWidgetCompat.setFocused(cpRenameBox, true);
                             });
 
                     String label = P2SI18n.checkpointLabelComponent(cp.label()).getString();
@@ -357,26 +359,26 @@ public final class WbSessionsView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (cpRenameBox.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (P2SWidgetCompat.isFocused(cpRenameBox)) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 renamingCheckpointId = "";
                 return true;
             }
-            return cpRenameBox.keyPressed(keyCode, scanCode, modifiers);
+            return P2SWidgetCompat.keyPressed(cpRenameBox, keyCode, scanCode, modifiers);
         }
-        if (checkpointInput.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (P2SWidgetCompat.isFocused(checkpointInput)) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 createCheckpoint();
                 return true;
             }
-            return checkpointInput.keyPressed(keyCode, scanCode, modifiers);
+            return P2SWidgetCompat.keyPressed(checkpointInput, keyCode, scanCode, modifiers);
         }
         return false;
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        if (cpRenameBox.isFocused()) return cpRenameBox.charTyped(ch, modifiers);
-        if (checkpointInput.isFocused()) return checkpointInput.charTyped(ch, modifiers);
+        if (P2SWidgetCompat.isFocused(cpRenameBox)) return P2SWidgetCompat.charTyped(cpRenameBox, ch, modifiers);
+        if (P2SWidgetCompat.isFocused(checkpointInput)) return P2SWidgetCompat.charTyped(checkpointInput, ch, modifiers);
         return false;
     }
 

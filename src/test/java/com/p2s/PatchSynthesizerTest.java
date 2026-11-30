@@ -30,14 +30,13 @@ class PatchSynthesizerTest {
         PatchSynthesizer.Synthesis synthesis = PatchSynthesizer.synthesize(committed, staged, "rev-1", "test");
 
         assertTrue(synthesis.changed());
-        assertEquals(Map.of("walls", "delete_part", "walls2", "insert_part", "roof", "replace_part",
-                "<palette>", "update_palette"), ops(synthesis));
+        assertEquals(P2SBackport.mapOf("walls", "delete_part", "walls2", "insert_part", "roof", "replace_part", "<palette>", "update_palette"), ops(synthesis));
         // replace/delete carry the exact committed actions, as the validator requires for old_actions.
-        PatchModels.PatchOperation roof = synthesis.patch().operations.stream()
-                .filter(op -> "roof".equals(op.part)).findFirst().orElseThrow();
+        PatchModels.PatchOperation roof = P2SBackport.orElseThrow(synthesis.patch().operations.stream()
+                .filter(op -> "roof".equals(op.part)).findFirst());
         assertEquals(1, roof.oldActions.size());
-        assertEquals("minecraft:oak_slab", roof.oldActions.getFirst().block);
-        assertEquals("minecraft:spruce_slab", roof.newActions.getFirst().block);
+        assertEquals("minecraft:oak_slab", roof.oldActions.get(0).block);
+        assertEquals("minecraft:spruce_slab", roof.newActions.get(0).block);
         assertEquals("rev-1", synthesis.patch().baseRevision);
         // PatchValidator and the block diff resolve block states, which needs a bootstrapped game;
         // they are covered by the in-game checks listed in the migration notes.
@@ -57,10 +56,10 @@ class PatchSynthesizerTest {
         PatchSynthesizer.Synthesis added = PatchSynthesizer.synthesize(script(MemoryFs.sampleToml()), script(withEmpty), "r", "");
         assertTrue(added.changed());
         assertTrue(added.patch().operations.isEmpty(), "an empty part has nothing for insert_part to carry");
-        List<String> filled = PatchSynthesizer.synthesize(script(withEmpty), script(withEmpty.replace(
+        List<String> filled = P2SBackport.toList(PatchSynthesizer.synthesize(script(withEmpty), script(withEmpty.replace(
                 "name = \"empty\"\npriority = 3\n", "name = \"empty\"\npriority = 3\n\n[[part.action]]\ntype = \"points\"\n"
                         + "block = \"minecraft:torch\"\nat = [[1, 1, 1]]\n")), "r", "").patch().operations.stream()
-                .map(op -> op.op).toList();
-        assertEquals(List.of("insert_actions"), filled);
+                .map(op -> op.op));
+        assertEquals(P2SBackport.listOf("insert_actions"), filled);
     }
 }

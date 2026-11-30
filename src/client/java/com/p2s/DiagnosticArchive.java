@@ -45,9 +45,9 @@ final class DiagnosticArchive {
 
     DiagnosticArchive(JsonObject config, String activeKey) {
         Set<String> values = new HashSet<>();
-        if (activeKey != null && !activeKey.isBlank()) values.add(activeKey);
+        if (activeKey != null && !P2SBackport.isBlank(activeKey)) values.add(activeKey);
         collect(config, false, values);
-        secrets = values.stream().sorted(Comparator.comparingInt(String::length).reversed()).toList();
+        secrets = P2SBackport.toList(values.stream().sorted(Comparator.comparingInt(String::length).reversed()));
     }
 
     private static void collect(JsonElement value, boolean sensitive, Set<String> values) {
@@ -58,16 +58,16 @@ final class DiagnosticArchive {
             value.getAsJsonArray().forEach(item -> collect(item, sensitive, values));
         } else if (sensitive && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
             String s = value.getAsString();
-            if (!s.isBlank()) values.add(s);
+            if (!P2SBackport.isBlank(s)) values.add(s);
             if (s.matches("(?i)(Bearer|Basic) +.+")) values.add(s.substring(s.indexOf(' ') + 1).trim());
         }
     }
 
     String clean(String text) {
-        String trimmed = text.strip();
+        String trimmed = P2SBackport.strip(text);
         if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
             try {
-                JsonElement parsed = JsonParser.parseString(trimmed);
+                JsonElement parsed = P2SJson.parse(trimmed);
                 if (parsed.isJsonObject() || parsed.isJsonArray()) {
                     JsonElement redacted = clean(parsed);
                     return redacted.equals(parsed) ? text : redacted.toString();
@@ -88,7 +88,7 @@ final class DiagnosticArchive {
 
     /** Log messages may prefix a JSON/header map with a timestamp or other ordinary text. */
     private static String maskHeaderBlocks(String text) {
-        var header = HEADERS.matcher(text);
+        java.util.regex.Matcher header = HEADERS.matcher(text);
         if (!header.find()) return text;
         StringBuilder out = new StringBuilder();
         int copied = 0;
@@ -148,7 +148,7 @@ final class DiagnosticArchive {
     private void writeEntry(ZipOutputStream zip, String file, String text) throws IOException {
         String name = clean(file).replace(MASK, "_redacted_");
         for (String part : name.split("/", -1)) {
-            if (part.isBlank() || part.equals(".") || part.equals("..") || part.indexOf('\\') >= 0
+            if (P2SBackport.isBlank(part) || part.equals(".") || part.equals("..") || part.indexOf('\\') >= 0
                     || part.indexOf(':') >= 0 || part.chars().anyMatch(Character::isISOControl)) {
                 throw new IOException("Invalid diagnostic entry path");
             }
@@ -169,7 +169,7 @@ final class DiagnosticArchive {
             out.append(field(msg, "content")).append('\n');
             if (msg.has("p2sRawAssistant") && msg.get("p2sRawAssistant").isJsonObject()) {
                 String error = field(msg.getAsJsonObject("p2sRawAssistant"), "errorMessage");
-                if (!error.isBlank()) out.append("Error: ").append(error).append('\n');
+                if (!P2SBackport.isBlank(error)) out.append("Error: ").append(error).append('\n');
             }
             if (msg.has("tool_calls")) {
                 for (JsonElement call : msg.getAsJsonArray("tool_calls")) {
@@ -203,7 +203,8 @@ final class DiagnosticArchive {
             channel.position(size - count);
             ByteBuffer bytes = ByteBuffer.allocate(count);
             while (bytes.hasRemaining() && channel.read(bytes) > 0) { }
-            String tail = StandardCharsets.UTF_8.decode(bytes.flip()).toString();
+            ((java.nio.Buffer) bytes).flip();
+            String tail = StandardCharsets.UTF_8.decode(bytes).toString();
             if (size > count) {
                 int firstLine = tail.indexOf('\n');
                 tail = firstLine < 0 ? "" : tail.substring(firstLine + 1);

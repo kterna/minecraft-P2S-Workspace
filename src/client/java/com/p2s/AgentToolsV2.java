@@ -69,16 +69,50 @@ final class AgentToolsV2 {
     }
 
     /** Registry plus the late-bound tool list that scripts call into. */
-    record Bundle(ToolRegistry registry, AtomicReference<List<AgentTool>> tools) {
+    static final class Bundle {
+        private final ToolRegistry registry;
+        private final AtomicReference<List<AgentTool>> tools;
+
+        public Bundle(ToolRegistry registry, AtomicReference<List<AgentTool>> tools) {
+            this.registry = registry;
+            this.tools = tools;
+        }
+
         List<AgentTool> agentTools(BooleanSupplier isActive, BiFunction<String, JsonObject, AgentToolResult.Control> control) {
             List<AgentTool> list = RegistryTools.from(registry, ToolCatalogV2.all(), isActive, control);
             tools.set(list);
             return list;
         }
+
+        public ToolRegistry registry() {
+            return registry;
+        }
+
+        public AtomicReference<List<AgentTool>> tools() {
+            return tools;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Bundle)) return false;
+            Bundle other = (Bundle) o;
+            return java.util.Objects.equals(this.registry, other.registry) && java.util.Objects.equals(this.tools, other.tools);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(registry, tools);
+        }
+
+        @Override
+        public String toString() {
+            return "Bundle[registry=" + this.registry + ", tools=" + this.tools + "]";
+        }
     }
 
     static Bundle create(Host host, Collection<String> allowOnly) {
-        AtomicReference<List<AgentTool>> tools = new AtomicReference<>(List.of());
+        AtomicReference<List<AgentTool>> tools = new AtomicReference<>(P2SBackport.listOf());
         ToolRegistry.Builder builder = ToolRegistry.builder(ToolCatalogV2::find);
         if (allowOnly != null) {
             builder.allowOnly(allowOnly);
@@ -134,8 +168,8 @@ final class AgentToolsV2 {
         String path = VfsPaths.normalize(str(args, "path"), false);
         boolean committed = bool(args, "committed");
         String text = committed ? fs.readCommitted(path) : fs.read(path);
-        List<String> lines = text.isEmpty() ? List.of() : List.of(TextEdits.normalizeNewlines(text).split("\n", -1));
-        if (!lines.isEmpty() && lines.getLast().isEmpty()) {
+        List<String> lines = text.isEmpty() ? P2SBackport.listOf() : P2SBackport.listOf(TextEdits.normalizeNewlines(text).split("\n", -1));
+        if (!lines.isEmpty() && lines.get(lines.size() - 1).isEmpty()) {
             lines = lines.subList(0, lines.size() - 1);
         }
         int offset = Math.max(1, integer(args, "offset", 1));
@@ -183,7 +217,7 @@ final class AgentToolsV2 {
             return error("grep", "invalid regular expression: " + ex.getDescription());
         }
         String root = args.has("path") ? str(args, "path") : VfsPaths.WORKSPACE;
-        List<String> files = fs.isDirectory(root) ? fs.walk(root) : List.of(VfsPaths.normalize(root, false));
+        List<String> files = fs.isDirectory(root) ? fs.walk(root) : P2SBackport.listOf(VfsPaths.normalize(root, false));
         int limit = Math.max(1, Math.min(1_000, integer(args, "limit", GREP_DEFAULT_LIMIT)));
         JsonArray matches = new JsonArray();
         boolean truncated = false;
@@ -222,7 +256,7 @@ final class AgentToolsV2 {
         if (args.has("path")) {
             files.addAll(fs.walk(str(args, "path")));
         } else {
-            for (String root : List.of(VfsPaths.WORKSPACE, VfsPaths.SKILLS, VfsPaths.AGENTS)) {
+            for (String root : P2SBackport.listOf(VfsPaths.WORKSPACE, VfsPaths.SKILLS, VfsPaths.AGENTS)) {
                 files.addAll(fs.walk(root));
             }
         }
@@ -281,8 +315,8 @@ final class AgentToolsV2 {
         payload.addProperty("path", path);
         List<JsonObject> results = fs.stageResults();
         if (!results.isEmpty()) {
-            JsonObject last = results.getLast();
-            for (String key : List.of("staged", "staged_revision", "changed_blocks", "risk", "summary", "message", "warnings")) {
+            JsonObject last = results.get(results.size() - 1);
+            for (String key : P2SBackport.listOf("staged", "staged_revision", "changed_blocks", "risk", "summary", "message", "warnings")) {
                 if (last.has(key)) {
                     payload.add(key, last.get(key));
                 }
@@ -308,7 +342,7 @@ final class AgentToolsV2 {
             return state;
         }
         JsonObject payload = ok("project_info");
-        for (String key : List.of("project", "summary")) {
+        for (String key : P2SBackport.listOf("project", "summary")) {
             if (state.has(key)) {
                 payload.add(key, state.get(key));
             }
@@ -341,7 +375,7 @@ final class AgentToolsV2 {
     // ------------------------------------------------------------------ subagents
 
     private static JsonObject task(Host host, JsonObject args) {
-        if (args.has("id") && !str(args, "id").isBlank()) {
+        if (args.has("id") && !P2SBackport.isBlank(str(args, "id"))) {
             JsonObject continued = new JsonObject();
             continued.addProperty("id", str(args, "id"));
             continued.addProperty("instruction", str(args, "instruction"));
@@ -353,10 +387,10 @@ final class AgentToolsV2 {
     private static JsonObject taskStatus(Host host, JsonObject args, AbortSignal signal) {
         String id = str(args, "id");
         if (bool(args, "wait")) {
-            if (id.isBlank() || host.isSubagent()) return error("task_status", "Waiting requires a task id and the parent agent");
+            if (P2SBackport.isBlank(id) || host.isSubagent()) return error("task_status", "Waiting requires a task id and the parent agent");
             return SubagentManager.waitForSubagent(host.sessionId(), id, integer(args, "timeout_ms", 15_000), signal);
         }
-        return id.isBlank()
+        return P2SBackport.isBlank(id)
                 ? SubagentManager.listSubagents(host.sessionId(), bool(args, "include_deleted"))
                 : SubagentManager.getSubagent(host.sessionId(), id);
     }
@@ -395,7 +429,7 @@ final class AgentToolsV2 {
             payload.addProperty("stderr", clip(result.stderr(), 8_000));
         }
         if (result.failed()) {
-            payload.addProperty("error", result.stderr().isBlank() ? "command failed" : result.stderr().strip());
+            payload.addProperty("error", P2SBackport.isBlank(result.stderr()) ? "command failed" : P2SBackport.strip(result.stderr()));
         }
         if (!result.commits().isEmpty()) {
             JsonArray files = new JsonArray();

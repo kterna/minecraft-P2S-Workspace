@@ -6,20 +6,25 @@ import com.p2s.ClientAgentManager;
 import com.p2s.ClientServerBridge;
 import com.p2s.ClientSessionState;
 import com.p2s.ClientToolBridge;
+import com.p2s.P2SBackport;
 import com.p2s.P2SI18n;
+import com.p2s.compat.P2SClientLifecycleCompat;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.preview.ClientPreviewStore;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /**
@@ -29,7 +34,40 @@ import java.util.function.Consumer;
  * sticky Apply / Discard-with-reason / Apply All controls.
  */
 public final class WbReviewView {
-    private record CachedDiff(String key, List<LineDiff.Row> rows, int added, int removed, String error) {
+    private static final class CachedDiff {
+        private final String key;
+        private final List<LineDiff.Row> rows;
+        private final int added;
+        private final int removed;
+        private final String error;
+
+        private CachedDiff(String key, List<LineDiff.Row> rows, int added, int removed, String error) {
+            this.key = key;
+            this.rows = rows;
+            this.added = added;
+            this.removed = removed;
+            this.error = error;
+        }
+
+        public String key() {
+            return key;
+        }
+
+        public List<LineDiff.Row> rows() {
+            return rows;
+        }
+
+        public int added() {
+            return added;
+        }
+
+        public int removed() {
+            return removed;
+        }
+
+        public String error() {
+            return error;
+        }
     }
 
     private final Font font;
@@ -48,19 +86,19 @@ public final class WbReviewView {
         this.font = font;
         this.discardReasonBox = new P2SThemedEditBox(font, 0, 0, 120, 18, P2SI18n.tr("screen.p2s.wb.discard_reason"));
         this.discardReasonBox.setMaxLength(256);
-        this.discardReasonBox.setHint(P2SI18n.tr("screen.p2s.wb.discard_reason"));
+        P2SWidgetCompat.setHint(this.discardReasonBox, P2SI18n.tr("screen.p2s.wb.discard_reason"));
     }
 
     public List<P2SThemedEditBox> widgets() {
-        return List.of(discardReasonBox);
+        return P2SBackport.listOf(discardReasonBox);
     }
 
     public boolean hasFocusedInput() {
-        return discardReasonBox.isFocused();
+        return P2SWidgetCompat.isFocused(discardReasonBox);
     }
 
     public void render(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -71,7 +109,7 @@ public final class WbReviewView {
             Runnable onBackToChat,
             Consumer<String> onOpenInFiles
     ) {
-        discardReasonBox.setVisible(false);
+        P2SWidgetCompat.setVisible(discardReasonBox, false);
 
         List<String> pendingPaths = ClientSessionState.getPendingWorkspacePaths();
         if (pendingPaths.isEmpty()) {
@@ -134,7 +172,7 @@ public final class WbReviewView {
     }
 
     private void renderEmptyState(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -158,7 +196,7 @@ public final class WbReviewView {
     }
 
     private int renderPendingFileTabs(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             List<String> paths,
             String selected,
@@ -200,7 +238,7 @@ public final class WbReviewView {
     }
 
     private void renderMetricsCard(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             int x,
             int y,
             int w,
@@ -216,11 +254,11 @@ public final class WbReviewView {
 
         // Col 1: File & Bounds / Summary
         String summaryTxt = ClientSessionState.getPendingSummary();
-        if (summaryTxt.isBlank() && wf != null) {
+        if (P2SBackport.isBlank(summaryTxt) && wf != null) {
             summaryTxt = wf.summary();
         }
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.col_summary").getString(), x + 8, y + 6, WbUi.c("faint"), false);
-        gfx.drawString(font, WbUi.clip(font, summaryTxt.isBlank() ? path : summaryTxt, colW - 16), x + 8, y + 20, WbUi.c("text"), false);
+        gfx.drawString(font, WbUi.clip(font, P2SBackport.isBlank(summaryTxt) ? path : summaryTxt, colW - 16), x + 8, y + 20, WbUi.c("text"), false);
 
         // Col 2: Changed Blocks
         int c2 = x + colW + 8;
@@ -231,18 +269,18 @@ public final class WbReviewView {
         // Col 3: Risk Pill
         int c3 = x + colW * 2 + 8;
         String risk = extractRisk(summaryObj);
-        if (risk.isBlank()) {
+        if (P2SBackport.isBlank(risk)) {
             risk = ClientSessionState.getPendingRisk();
         }
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.col_risk").getString(), c3, y + 6, WbUi.c("faint"), false);
-        String riskLabel = risk.isBlank() ? "low" : risk;
+        String riskLabel = P2SBackport.isBlank(risk) ? "low" : risk;
         int riskCol = riskLabel.toLowerCase().contains("high") ? WbUi.c("danger")
                 : (riskLabel.toLowerCase().contains("med") ? WbUi.c("warning") : WbUi.c("success"));
         WbUi.pill(gfx, font, c3, y + 19, riskLabel.toUpperCase(), riskCol, WbUi.c("panel"), riskCol);
     }
 
     private void renderDiffCard(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             String path,
             ClientSessionState.WorkspaceFileInfo wf,
@@ -316,11 +354,18 @@ public final class WbReviewView {
                         }
                     });
                 } else {
-                    int rowBg = switch (row.kind()) {
-                        case ADD -> WbUi.c("diff-add-bg");
-                        case REMOVE -> WbUi.c("diff-remove-bg");
-                        default -> 0;
-                    };
+                    int rowBg;
+                    switch (row.kind()) {
+                        case ADD:
+                            rowBg = WbUi.c("diff-add-bg");
+                            break;
+                        case REMOVE:
+                            rowBg = WbUi.c("diff-remove-bg");
+                            break;
+                        default:
+                            rowBg = 0;
+                            break;
+                    }
                     if ((rowBg >>> 24) != 0) {
                         WbUi.rect(gfx, diffX + 1, ry, diffW - 6, rowH, rowBg);
                     }
@@ -331,11 +376,18 @@ public final class WbReviewView {
                     gfx.fill(diffX + gutterW, ry, diffX + gutterW + 1, ry + rowH, WbUi.c("line"));
 
                     String sign = row.kind() == LineDiff.Kind.ADD ? "+" : (row.kind() == LineDiff.Kind.REMOVE ? "-" : " ");
-                    int txtCol = switch (row.kind()) {
-                        case ADD -> WbUi.c("diff-add-text");
-                        case REMOVE -> WbUi.c("diff-remove-text");
-                        default -> WbUi.c("text");
-                    };
+                    int txtCol;
+                    switch (row.kind()) {
+                        case ADD:
+                            txtCol = WbUi.c("diff-add-text");
+                            break;
+                        case REMOVE:
+                            txtCol = WbUi.c("diff-remove-text");
+                            break;
+                        default:
+                            txtCol = WbUi.c("text");
+                            break;
+                    }
                     gfx.drawString(font, sign, diffX + gutterW + 5, ry + 2, txtCol, false);
                     gfx.drawString(font, WbUi.clip(font, row.text(), diffW - gutterW - 22), diffX + gutterW + 14, ry + 2, txtCol, false);
                 }
@@ -347,7 +399,7 @@ public final class WbReviewView {
     }
 
     private void renderActionFooter(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -363,11 +415,11 @@ public final class WbReviewView {
         boolean busy = ClientAgentManager.isAgentRunning();
 
         if (discardReasonOpen) {
-            discardReasonBox.setVisible(true);
-            discardReasonBox.setX(x + 8);
-            discardReasonBox.setY(y + 5);
-            discardReasonBox.setWidth(Math.max(80, w - 16));
-            discardReasonBox.render(gfx, (int) mx, (int) my, 0f);
+            P2SWidgetCompat.setVisible(discardReasonBox, true);
+            P2SWidgetCompat.setX(discardReasonBox, x + 8);
+            P2SWidgetCompat.setY(discardReasonBox, y + 5);
+            P2SWidgetCompat.setWidth(discardReasonBox, Math.max(80, w - 16));
+            discardReasonBox.renderBox(gfx, (int) mx, (int) my, 0f);
 
             String shortFile = selectedPath.contains("/") ? selectedPath.substring(selectedPath.lastIndexOf('/') + 1) : selectedPath;
             int confW = Math.min(w / 2, 130);
@@ -395,7 +447,7 @@ public final class WbReviewView {
                 P2SI18n.tr("screen.p2s.wb.discard").getString(),
                 WbIcons.Icon.CROSS, WbUi.ButtonStyle.DANGER, !busy, false, null, () -> {
                     discardReasonOpen = true;
-                    discardReasonBox.setFocused(true);
+                    P2SWidgetCompat.setFocused(discardReasonBox, true);
                 });
 
         if (pendingCount > 1) {
@@ -418,8 +470,8 @@ public final class WbReviewView {
         sArgs.addProperty("path", path);
         sArgs.addProperty("committed", false);
 
-        var committedFut = ClientToolBridge.call("read_workspace_file", cArgs);
-        var stagedFut = ClientToolBridge.call("read_workspace_file", sArgs);
+        CompletableFuture<JsonObject> committedFut = ClientToolBridge.call("read_workspace_file", cArgs);
+        CompletableFuture<JsonObject> stagedFut = ClientToolBridge.call("read_workspace_file", sArgs);
         committedFut.thenCombine(stagedFut, (cRes, sRes) -> {
             String cToml = extractToml(cRes);
             String sToml = extractToml(sRes);
@@ -431,8 +483,8 @@ public final class WbReviewView {
                 else if (r.kind() == LineDiff.Kind.REMOVE) rem++;
             }
             return new CachedDiff(cacheKey, rows, add, rem, "");
-        }).exceptionally(ex -> new CachedDiff(cacheKey, List.of(), 0, 0, ex.getMessage()))
-                .thenAccept(diff -> Minecraft.getInstance().execute(() -> {
+        }).exceptionally(ex -> new CachedDiff(cacheKey, Collections.emptyList(), 0, 0, ex.getMessage()))
+                .thenAccept(diff -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
                     loadingKeys.remove(cacheKey);
                     diffCache.put(cacheKey, diff);
                 }));
@@ -472,7 +524,7 @@ public final class WbReviewView {
 
     private static List<String> extractWarnings(JsonObject summary) {
         if (summary == null || !summary.has("warnings") || !summary.get("warnings").isJsonArray()) {
-            return List.of();
+            return Collections.emptyList();
         }
         java.util.ArrayList<String> out = new java.util.ArrayList<>();
         for (JsonElement e : summary.getAsJsonArray("warnings")) {
@@ -484,18 +536,18 @@ public final class WbReviewView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (discardReasonOpen && discardReasonBox.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (discardReasonOpen && P2SWidgetCompat.isFocused(discardReasonBox)) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 discardReasonOpen = false;
                 return true;
             }
-            return discardReasonBox.keyPressed(keyCode, scanCode, modifiers);
+            return P2SWidgetCompat.keyPressed(discardReasonBox, keyCode, scanCode, modifiers);
         }
         return false;
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        return discardReasonOpen && discardReasonBox.isFocused() && discardReasonBox.charTyped(ch, modifiers);
+        return discardReasonOpen && P2SWidgetCompat.isFocused(discardReasonBox) && P2SWidgetCompat.charTyped(discardReasonBox, ch, modifiers);
     }
 
     public boolean mouseScrolled(double mx, double my, double deltaY) {

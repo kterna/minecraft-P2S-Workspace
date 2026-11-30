@@ -1,9 +1,9 @@
 {
 	"required": true,
 	"package": "com.p2s.mixin",
-	"compatibilityLevel": "JAVA_21",
+	"compatibilityLevel": "${mixinJavaLevel}",
 	"mixins": [
-		"P2SServerMixin"
+		"P2SServerMixin"${extraMainMixins}
 	],
 	"injectors": {
 		"defaultRequire": 1

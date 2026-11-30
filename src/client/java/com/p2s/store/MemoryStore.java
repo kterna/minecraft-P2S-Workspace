@@ -5,17 +5,20 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.p2s.P2SBackport;
+import com.p2s.P2SJson;
 import com.p2s.P2SMod;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 public final class MemoryStore {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -24,10 +27,59 @@ public final class MemoryStore {
     private MemoryStore() {
     }
 
-    public record MemoryEntry(String text, long createdAt, long updatedAt) {
+    public static final class MemoryEntry {
+        private final String text;
+        private final long createdAt;
+        private final long updatedAt;
+
+        public MemoryEntry(String text, long createdAt, long updatedAt) {
+            this.text = text;
+            this.createdAt = createdAt;
+            this.updatedAt = updatedAt;
+        }
+
+        public String text() { return text; }
+        public long createdAt() { return createdAt; }
+        public long updatedAt() { return updatedAt; }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof MemoryEntry)) return false;
+            MemoryEntry other = (MemoryEntry) o;
+            return createdAt == other.createdAt && updatedAt == other.updatedAt && Objects.equals(text, other.text);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(text, createdAt, updatedAt);
+        }
     }
 
-    public record MemorySnapshot(List<MemoryEntry> globalEntries, List<MemoryEntry> projectEntries) {
+    public static final class MemorySnapshot {
+        private final List<MemoryEntry> globalEntries;
+        private final List<MemoryEntry> projectEntries;
+
+        public MemorySnapshot(List<MemoryEntry> globalEntries, List<MemoryEntry> projectEntries) {
+            this.globalEntries = globalEntries;
+            this.projectEntries = projectEntries;
+        }
+
+        public List<MemoryEntry> globalEntries() { return globalEntries; }
+        public List<MemoryEntry> projectEntries() { return projectEntries; }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof MemorySnapshot)) return false;
+            MemorySnapshot other = (MemorySnapshot) o;
+            return Objects.equals(globalEntries, other.globalEntries) && Objects.equals(projectEntries, other.projectEntries);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(globalEntries, projectEntries);
+        }
     }
 
     private static Path defaultRoot() {
@@ -46,8 +98,8 @@ public final class MemoryStore {
         ensureDirectories(resolvedRoot);
         return new MemorySnapshot(
                 readBucket(resolvedRoot.resolve("global.json"), ""),
-                projectId == null || projectId.isBlank()
-                        ? List.of()
+                projectId == null || P2SBackport.isBlank(projectId)
+                        ? Collections.emptyList()
                         : readBucket(projectPath(resolvedRoot, projectId), projectId)
         );
     }
@@ -66,7 +118,7 @@ public final class MemoryStore {
     }
 
     public static synchronized boolean replaceProject(Path root, String projectId, List<String> entries) {
-        if (projectId == null || projectId.isBlank()) {
+        if (projectId == null || P2SBackport.isBlank(projectId)) {
             return false;
         }
         Path resolvedRoot = root == null ? defaultRoot() : root;
@@ -79,8 +131,8 @@ public final class MemoryStore {
             return entries;
         }
         try {
-            JsonObject root = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
-            if (expectedProjectId != null && !expectedProjectId.isBlank()) {
+            JsonObject root = P2SJson.parse(P2SBackport.readString(path)).getAsJsonObject();
+            if (expectedProjectId != null && !P2SBackport.isBlank(expectedProjectId)) {
                 String actualProjectId = getString(root, "projectId");
                 if (!expectedProjectId.equals(actualProjectId)) {
                     return entries;
@@ -95,7 +147,7 @@ public final class MemoryStore {
                 }
                 JsonObject obj = element.getAsJsonObject();
                 String text = normalizeText(getString(obj, "text"));
-                if (text.isBlank()) {
+                if (P2SBackport.isBlank(text)) {
                     continue;
                 }
                 entries.add(new MemoryEntry(
@@ -129,7 +181,7 @@ public final class MemoryStore {
         List<MemoryEntry> existing = readBucket(path, projectId);
         Map<String, MemoryEntry> existingByKey = new LinkedHashMap<>();
         for (MemoryEntry entry : existing) {
-            if (entry == null || entry.text() == null || entry.text().isBlank()) {
+            if (entry == null || P2SBackport.isBlank(entry.text())) {
                 continue;
             }
             existingByKey.put(canonicalKey(entry.text()), entry);
@@ -138,7 +190,7 @@ public final class MemoryStore {
         long now = System.currentTimeMillis();
         JsonObject root = new JsonObject();
         root.addProperty("updatedAt", now);
-        if (projectId != null && !projectId.isBlank()) {
+        if (projectId != null && !P2SBackport.isBlank(projectId)) {
             root.addProperty("projectId", projectId);
         }
 
@@ -158,7 +210,7 @@ public final class MemoryStore {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.writeString(path, GSON.toJson(root));
+            P2SBackport.writeString(path, GSON.toJson(root));
             return true;
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing memory store {}: {}", path, e.getMessage());
@@ -184,7 +236,7 @@ public final class MemoryStore {
         slug = slug.replaceAll("_{2,}", "_");
         slug = slug.replaceAll("^_+", "");
         slug = slug.replaceAll("_+$", "");
-        if (slug.isBlank()) {
+        if (P2SBackport.isBlank(slug)) {
             slug = "project";
         }
         if (slug.length() > 48) {
@@ -199,7 +251,7 @@ public final class MemoryStore {
         if (entries != null) {
             for (String entry : entries) {
                 String text = normalizeText(entry);
-                if (text.isBlank()) {
+                if (P2SBackport.isBlank(text)) {
                     continue;
                 }
                 String key = canonicalKey(text);

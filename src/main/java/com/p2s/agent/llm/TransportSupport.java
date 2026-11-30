@@ -18,7 +18,46 @@ final class TransportSupport {
     }
 
     /** Name, description and JSON schema of a tool, taken from its OpenAI-style declaration. */
-    record ToolSpec(String name, String description, JsonObject parameters) {
+    static final class ToolSpec {
+        private final String name;
+        private final String description;
+        private final JsonObject parameters;
+
+        public ToolSpec(String name, String description, JsonObject parameters) {
+            this.name = name;
+            this.description = description;
+            this.parameters = parameters;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public JsonObject parameters() {
+            return parameters;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ToolSpec)) return false;
+            ToolSpec other = (ToolSpec) o;
+            return java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.description, other.description) && java.util.Objects.equals(this.parameters, other.parameters);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(name, description, parameters);
+        }
+
+        @Override
+        public String toString() {
+            return "ToolSpec[name=" + this.name + ", description=" + this.description + ", parameters=" + this.parameters + "]";
+        }
     }
 
     static List<ToolSpec> toolSpecs(List<AgentTool> tools) {
@@ -30,7 +69,7 @@ final class TransportSupport {
                 function = declaration;
             }
             String name = Json.string(function, "name");
-            if (name.isBlank()) {
+            if (com.p2s.P2SBackport.isBlank(name)) {
                 name = tool.name();
             }
             JsonObject parameters = Json.object(function, "parameters");
@@ -54,7 +93,7 @@ final class TransportSupport {
             return "{}";
         }
         String raw = call.rawArguments();
-        return raw.isBlank() ? call.arguments().toString() : raw;
+        return com.p2s.P2SBackport.isBlank(raw) ? call.arguments().toString() : raw;
     }
 
     /** Provider replay data of {@code message} when it came from the model of {@code cfg}; otherwise null. */
@@ -125,7 +164,7 @@ final class TransportSupport {
             return schema.deepCopy();
         }
         JsonObject out = new JsonObject();
-        for (var entry : schema.getAsJsonObject().entrySet()) {
+        for (java.util.Map.Entry<String, com.google.gson.JsonElement> entry : schema.getAsJsonObject().entrySet()) {
             if (keys.contains(entry.getKey())) {
                 continue;
             }

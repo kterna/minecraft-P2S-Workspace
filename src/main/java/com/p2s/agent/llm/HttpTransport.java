@@ -47,9 +47,52 @@ public abstract class HttpTransport implements StreamFunction {
     }
 
     /** A prepared request. Header values may contain secrets and are never logged. */
-    public record HttpCall(String url, Map<String, String> headers, JsonObject body, boolean stream) {
-        public HttpCall {
-            headers = new LinkedHashMap<>(headers == null ? Map.of() : headers);
+    public static final class HttpCall {
+        private final String url;
+        private final Map<String, String> headers;
+        private final JsonObject body;
+        private final boolean stream;
+
+        public HttpCall(String url, Map<String, String> headers, JsonObject body, boolean stream) {
+            headers = new LinkedHashMap<>(headers == null ? com.p2s.P2SBackport.mapOf() : headers);
+            this.url = url;
+            this.headers = headers;
+            this.body = body;
+            this.stream = stream;
+        }
+
+        public String url() {
+            return url;
+        }
+
+        public Map<String, String> headers() {
+            return headers;
+        }
+
+        public JsonObject body() {
+            return body;
+        }
+
+        public boolean stream() {
+            return stream;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof HttpCall)) return false;
+            HttpCall other = (HttpCall) o;
+            return java.util.Objects.equals(this.url, other.url) && java.util.Objects.equals(this.headers, other.headers) && java.util.Objects.equals(this.body, other.body) && this.stream == other.stream;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(url, headers, body, stream);
+        }
+
+        @Override
+        public String toString() {
+            return "HttpCall[url=" + this.url + ", headers=" + this.headers + ", body=" + this.body + ", stream=" + this.stream + "]";
         }
     }
 
@@ -140,7 +183,7 @@ public abstract class HttpTransport implements StreamFunction {
                     result = parseResponse(text, sink, cfg);
                 }
                 if (signal.isAborted() && !result.failed()) {
-                    result = new AgentMessage.Assistant(result.text(), result.thinking(), java.util.List.of(),
+                    result = new AgentMessage.Assistant(result.text(), result.thinking(), com.p2s.P2SBackport.listOf(),
                             StopReason.ABORTED, "Operation aborted", result.timestamp());
                 }
                 logResult(result);
@@ -165,22 +208,22 @@ public abstract class HttpTransport implements StreamFunction {
                 result.stopReason(), result.toolCalls().size(), result.text().length(), result.thinking().length(),
                 usage.isEmpty() ? "" : ", usage(in=" + usage.input() + ", out=" + usage.output() + ", cacheRead="
                         + usage.cacheRead() + ", cacheWrite=" + usage.cacheWrite() + ", reasoning=" + usage.reasoning() + ")",
-                result.errorMessage().isBlank() ? "" : ", error=" + result.errorMessage());
+                com.p2s.P2SBackport.isBlank(result.errorMessage()) ? "" : ", error=" + result.errorMessage());
     }
 
     protected String describeHttpError(Response response, String body) {
         String detail = errorMessage(body);
-        return "HTTP " + response.code() + (detail.isBlank() ? "" : ": " + truncate(detail, 400));
+        return "HTTP " + response.code() + (com.p2s.P2SBackport.isBlank(detail) ? "" : ": " + truncate(detail, 400));
     }
 
     /** Best-effort error text from the common JSON error shapes; falls back to the raw body. */
     static String errorMessage(String body) {
-        if (body == null || body.isBlank()) {
+        if (body == null || com.p2s.P2SBackport.isBlank(body)) {
             return "";
         }
         try {
-            JsonElement parsed = JsonParser.parseString(body);
-            if (parsed.isJsonArray() && !parsed.getAsJsonArray().isEmpty()) {
+            JsonElement parsed = com.p2s.P2SJson.parse(body);
+            if (parsed.isJsonArray() && parsed.getAsJsonArray().size() > 0) {
                 parsed = parsed.getAsJsonArray().get(0);
             }
             if (parsed.isJsonObject()) {
@@ -190,9 +233,9 @@ public abstract class HttpTransport implements StreamFunction {
                     JsonObject object = error.getAsJsonObject();
                     for (String key : new String[]{"message", "Message", "detail"}) {
                         String text = Json.string(object, key);
-                        if (!text.isBlank()) {
+                        if (!com.p2s.P2SBackport.isBlank(text)) {
                             String type = Json.string(object, "type");
-                            return type.isBlank() || "error".equals(type) ? text : type + ": " + text;
+                            return com.p2s.P2SBackport.isBlank(type) || "error".equals(type) ? text : type + ": " + text;
                         }
                     }
                 } else if (error.isJsonPrimitive()) {

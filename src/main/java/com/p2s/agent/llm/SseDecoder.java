@@ -21,7 +21,7 @@ public final class SseDecoder {
     }
 
     public static void decode(Reader source, Handler handler) throws IOException {
-        BufferedReader reader = source instanceof BufferedReader buffered ? buffered : new BufferedReader(source);
+        BufferedReader reader = source instanceof BufferedReader ? (BufferedReader) source : new BufferedReader(source);
         StringBuilder data = new StringBuilder();
         String event = "";
         boolean hasData = false;
@@ -48,17 +48,23 @@ public final class SseDecoder {
                 value = value.substring(1);
             }
             switch (field) {
-                case "data" -> {
+                case "data":
+                    {
                     if (hasData) {
                         data.append('\n');
                     }
                     data.append(value);
                     hasData = true;
                 }
-                case "event" -> event = value;
-                default -> {
+                    break;
+                case "event":
+                    event = value;
+                    break;
+                default:
+                    {
                     // id / retry and unknown fields do not affect the payload.
                 }
+                    break;
             }
         }
         if (hasData) {

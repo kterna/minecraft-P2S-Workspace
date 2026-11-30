@@ -12,13 +12,19 @@ import com.google.gson.JsonObject;
  * <p>{@link Control#TERMINATE} keeps pi semantics: the run stops after the batch only when
  * every result in the batch asks for it.
  */
-public record AgentToolResult(JsonObject content, boolean isError, Control control) {
-    public AgentToolResult {
+public final class AgentToolResult {
+    private final JsonObject content;
+    private final boolean isError;
+    private final Control control;
+
+    public AgentToolResult(JsonObject content, boolean isError, Control control) {
         content = content == null ? new JsonObject() : content.deepCopy();
         control = control == null ? Control.NONE : control;
+        this.content = content;
+        this.isError = isError;
+        this.control = control;
     }
 
-    @Override
     public JsonObject content() {
         return content.deepCopy();
     }
@@ -32,7 +38,7 @@ public record AgentToolResult(JsonObject content, boolean isError, Control contr
         payload.addProperty("ok", false);
         payload.addProperty("tool", toolName == null ? "" : toolName);
         payload.addProperty("error", message == null ? "" : message);
-        if (code != null && !code.isBlank()) {
+        if (code != null && !com.p2s.P2SBackport.isBlank(code)) {
             payload.addProperty("error_code", code);
         }
         return new AgentToolResult(payload, true, Control.NONE);
@@ -42,7 +48,6 @@ public record AgentToolResult(JsonObject content, boolean isError, Control contr
         return new AgentToolResult(content, isError, next);
     }
 
-    /** Tools in this project report failures as {@code {"ok": false, ...}}. */
     public static boolean isErrorPayload(JsonObject payload) {
         if (payload == null) {
             return true;
@@ -58,5 +63,31 @@ public record AgentToolResult(JsonObject content, boolean isError, Control contr
         NONE,
         PAUSE,
         TERMINATE
+    }
+
+    public boolean isError() {
+        return isError;
+    }
+
+    public Control control() {
+        return control;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof AgentToolResult)) return false;
+        AgentToolResult other = (AgentToolResult) o;
+        return java.util.Objects.equals(this.content, other.content) && this.isError == other.isError && java.util.Objects.equals(this.control, other.control);
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(content, isError, control);
+    }
+
+    @Override
+    public String toString() {
+        return "AgentToolResult[content=" + this.content + ", isError=" + this.isError + ", control=" + this.control + "]";
     }
 }

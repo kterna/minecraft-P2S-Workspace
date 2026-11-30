@@ -7,13 +7,16 @@ import com.p2s.ClientAgentManager;
 import com.p2s.ClientSelectionManager;
 import com.p2s.ClientSessionState;
 import com.p2s.ClientToolBridge;
+import com.p2s.P2SBackport;
 import com.p2s.P2SI18n;
+import com.p2s.compat.P2SClientLifecycleCompat;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
-import org.lwjgl.glfw.GLFW;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -27,19 +30,56 @@ import java.util.Locale;
  * selection wireframe preview card on the right.
  */
 public final class WbProjectsView {
-    private record ProjectEntry(
-            String id,
-            String name,
-            String description,
-            long updatedAt,
-            int workspaceCount,
-            int ox,
-            int oy,
-            int oz,
-            int sx,
-            int sy,
-            int sz
-    ) {
+    private static final class ProjectEntry {
+        private final String id;
+        private final String name;
+        private final String description;
+        private final long updatedAt;
+        private final int workspaceCount;
+        private final int ox;
+        private final int oy;
+        private final int oz;
+        private final int sx;
+        private final int sy;
+        private final int sz;
+
+        private ProjectEntry(
+                String id,
+                String name,
+                String description,
+                long updatedAt,
+                int workspaceCount,
+                int ox,
+                int oy,
+                int oz,
+                int sx,
+                int sy,
+                int sz
+        ) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.updatedAt = updatedAt;
+            this.workspaceCount = workspaceCount;
+            this.ox = ox;
+            this.oy = oy;
+            this.oz = oz;
+            this.sx = sx;
+            this.sy = sy;
+            this.sz = sz;
+        }
+
+        public String id() { return id; }
+        public String name() { return name; }
+        public String description() { return description; }
+        public long updatedAt() { return updatedAt; }
+        public int workspaceCount() { return workspaceCount; }
+        public int ox() { return ox; }
+        public int oy() { return oy; }
+        public int oz() { return oz; }
+        public int sx() { return sx; }
+        public int sy() { return sy; }
+        public int sz() { return sz; }
     }
 
     private final Font font;
@@ -65,30 +105,33 @@ public final class WbProjectsView {
         this.font = font;
         this.searchBox = new P2SThemedEditBox(font, 0, 0, 120, 18, P2SI18n.tr("screen.p2s.wb.projects.search_hint"));
         this.searchBox.setMaxLength(120);
-        this.searchBox.setHint(P2SI18n.tr("screen.p2s.wb.projects.search_hint"));
+        P2SWidgetCompat.setHint(this.searchBox, P2SI18n.tr("screen.p2s.wb.projects.search_hint"));
 
         this.createNameBox = new P2SThemedEditBox(font, 0, 0, 120, 18, P2SI18n.tr("screen.p2s.projects.name_hint"));
         this.createNameBox.setMaxLength(80);
-        this.createNameBox.setHint(P2SI18n.tr("screen.p2s.projects.name_hint"));
+        P2SWidgetCompat.setHint(this.createNameBox, P2SI18n.tr("screen.p2s.projects.name_hint"));
 
         this.createDescBox = new P2SThemedEditBox(font, 0, 0, 120, 18, P2SI18n.tr("screen.p2s.projects.remark_hint"));
         this.createDescBox.setMaxLength(200);
-        this.createDescBox.setHint(P2SI18n.tr("screen.p2s.projects.remark_hint"));
+        P2SWidgetCompat.setHint(this.createDescBox, P2SI18n.tr("screen.p2s.projects.remark_hint"));
 
         this.renameBox = new P2SThemedEditBox(font, 0, 0, 120, 16, P2SI18n.tr("screen.p2s.projects.name_hint"));
         this.renameBox.setMaxLength(80);
     }
 
     public List<P2SThemedEditBox> widgets() {
-        return List.of(searchBox, createNameBox, createDescBox, renameBox);
+        return P2SBackport.listOf(searchBox, createNameBox, createDescBox, renameBox);
     }
 
     public boolean hasFocusedInput() {
-        return searchBox.isFocused() || createNameBox.isFocused() || createDescBox.isFocused() || renameBox.isFocused();
+        return P2SWidgetCompat.isFocused(searchBox)
+                || P2SWidgetCompat.isFocused(createNameBox)
+                || P2SWidgetCompat.isFocused(createDescBox)
+                || P2SWidgetCompat.isFocused(renameBox);
     }
 
     public void onActivated() {
-        if (!ClientSessionState.getProjectId().isBlank()) {
+        if (!P2SBackport.isBlank(ClientSessionState.getProjectId())) {
             selectedProjectId = ClientSessionState.getProjectId();
         }
         refreshProjects();
@@ -100,7 +143,7 @@ public final class WbProjectsView {
         }
         loading = true;
         fetchedOnce = true;
-        ClientToolBridge.call("list_projects", new JsonObject()).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+        ClientToolBridge.call("list_projects", new JsonObject()).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             loading = false;
             projects.clear();
             if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
@@ -129,14 +172,14 @@ public final class WbProjectsView {
                     ));
                 }
             }
-            if ((selectedProjectId == null || selectedProjectId.isBlank()
+            if ((selectedProjectId == null || P2SBackport.isBlank(selectedProjectId)
                     || projects.stream().noneMatch(p -> p.id().equals(selectedProjectId))) && !projects.isEmpty()) {
                 String activeId = ClientSessionState.getProjectId();
-                boolean hasActive = !activeId.isBlank() && projects.stream().anyMatch(p -> p.id().equals(activeId));
+                boolean hasActive = !P2SBackport.isBlank(activeId) && projects.stream().anyMatch(p -> p.id().equals(activeId));
                 selectedProjectId = hasActive ? activeId : projects.get(0).id();
             }
         })).exceptionally(ex -> {
-            Minecraft.getInstance().execute(() -> {
+            P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
                 loading = false;
                 statusMsg = ex.getMessage() == null ? "Failed" : ex.getMessage();
                 statusField = "danger";
@@ -146,7 +189,7 @@ public final class WbProjectsView {
     }
 
     public void render(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -159,10 +202,10 @@ public final class WbProjectsView {
         if (!fetchedOnce) {
             refreshProjects();
         }
-        searchBox.setVisible(true);
-        createNameBox.setVisible(false);
-        createDescBox.setVisible(false);
-        renameBox.setVisible(false);
+        P2SWidgetCompat.setVisible(searchBox, true);
+        P2SWidgetCompat.setVisible(createNameBox, false);
+        P2SWidgetCompat.setVisible(createDescBox, false);
+        P2SWidgetCompat.setVisible(renameBox, false);
 
         int pad = 10;
         int colGap = 10;
@@ -175,7 +218,7 @@ public final class WbProjectsView {
     }
 
     private void renderListColumn(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -199,10 +242,10 @@ public final class WbProjectsView {
         // Search input row
         int sy = y + hdrH + 6;
         WbIcons.draw(gfx, WbIcons.Icon.SEARCH, x + 10, sy + 5, WbUi.c("muted"));
-        searchBox.setX(x + 24);
-        searchBox.setY(sy);
-        searchBox.setWidth(Math.max(40, w - 32));
-        searchBox.render(gfx, (int) mx, (int) my, 0f);
+        P2SWidgetCompat.setX(searchBox, x + 24);
+        P2SWidgetCompat.setY(searchBox, sy);
+        P2SWidgetCompat.setWidth(searchBox, Math.max(40, w - 32));
+        searchBox.renderBox(gfx, (int) mx, (int) my, 0f);
 
         int footH = statusMsg.isEmpty() ? 0 : 18;
         listX = x + 6;
@@ -258,11 +301,11 @@ public final class WbProjectsView {
 
                     int rowRight = listX + listW - 12;
                     if (editingName) {
-                        renameBox.setVisible(true);
-                        renameBox.setX(listX + 8);
-                        renameBox.setY(cy + 6);
-                        renameBox.setWidth(Math.max(50, listW - 116));
-                        renameBox.render(gfx, (int) mx, (int) my, 0f);
+                        P2SWidgetCompat.setVisible(renameBox, true);
+                        P2SWidgetCompat.setX(renameBox, listX + 8);
+                        P2SWidgetCompat.setY(renameBox, cy + 6);
+                        P2SWidgetCompat.setWidth(renameBox, Math.max(50, listW - 116));
+                        renameBox.renderBox(gfx, (int) mx, (int) my, 0f);
                         WbUi.button(gfx, regions, font, mx, my, rowRight - 88, cy + 6, 42, 16,
                                 P2SI18n.tr("screen.p2s.common.save").getString(),
                                 null, WbUi.ButtonStyle.PRIMARY, !renameBox.getValue().trim().isEmpty(), false, null,
@@ -282,7 +325,7 @@ public final class WbProjectsView {
                                 null, WbUi.ButtonStyle.GHOST, !loading, false, null, () -> {
                                     renamingId = entry.id();
                                     renameBox.setValue(entry.name());
-                                    renameBox.setFocused(true);
+                                    P2SWidgetCompat.setFocused(renameBox, true);
                                 });
 
                         int nameMax = Math.max(30, (rowRight - btnOpenW - btnRenW - 14) - (listX + 8));
@@ -295,7 +338,7 @@ public final class WbProjectsView {
                             + " · " + entry.workspaceCount() + " files";
                     gfx.drawString(font, WbUi.clip(font, bbox, listW - 22), listX + 8, cy + 25, WbUi.c("muted"), false);
 
-                    String desc = entry.description().isBlank() ? formatTime(entry.updatedAt()) : entry.description();
+                    String desc = P2SBackport.isBlank(entry.description()) ? formatTime(entry.updatedAt()) : entry.description();
                     gfx.drawString(font, WbUi.clip(font, desc, listW - 22), listX + 8, cy + 37, WbUi.c("faint"), false);
                 }
                 cy += cardH + gap;
@@ -330,7 +373,7 @@ public final class WbProjectsView {
     }
 
     private void renderRightColumn(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -347,13 +390,13 @@ public final class WbProjectsView {
 
         ProjectEntry inspected = findInspectedProject();
         boolean showCreate = rightCreateMode || inspected == null;
-        List<String> modes = List.of(
+        List<String> modes = P2SBackport.listOf(
                 P2SI18n.tr("screen.p2s.wb.projects.detail_tab").getString(),
                 P2SI18n.tr("screen.p2s.wb.projects.create_tab").getString()
         );
         WbUi.drawSegmented(gfx, regions, font, mx, my, x + 6, y + 4, w - 12, 18, modes, showCreate ? 1 : 0, idx -> {
             rightCreateMode = (idx == 1);
-            if (!rightCreateMode && selectedProjectId.isBlank() && inspected != null) {
+            if (!rightCreateMode && P2SBackport.isBlank(selectedProjectId) && inspected != null) {
                 selectedProjectId = inspected.id();
             }
         });
@@ -366,7 +409,7 @@ public final class WbProjectsView {
     }
 
     private void renderDetailContent(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -425,14 +468,14 @@ public final class WbProjectsView {
         int footBtnH = 26;
         int descH = Math.max(28, (y + h - footBtnH - 6) - curY);
         WbUi.card(gfx, x + 8, curY, w - 16, descH, "inset", "line");
-        String descText = entry.description().isBlank()
+        String descText = P2SBackport.isBlank(entry.description())
                 ? P2SI18n.tr("screen.p2s.wb.projects.detail_no_desc").getString()
                 : entry.description();
         List<String> wrapped = WbUi.wrapLines(font, descText, Math.max(40, w - 26));
         int ty = curY + 5;
         for (String line : wrapped) {
             if (ty + font.lineHeight > curY + descH - 4) break;
-            gfx.drawString(font, line, x + 13, ty, entry.description().isBlank() ? WbUi.c("faint") : WbUi.c("text"), false);
+            gfx.drawString(font, line, x + 13, ty, P2SBackport.isBlank(entry.description()) ? WbUi.c("faint") : WbUi.c("text"), false);
             ty += font.lineHeight + 2;
         }
 
@@ -449,12 +492,12 @@ public final class WbProjectsView {
                 null, WbUi.ButtonStyle.SECONDARY, !loading, false, null, () -> {
                     renamingId = entry.id();
                     renameBox.setValue(entry.name());
-                    renameBox.setFocused(true);
+                    P2SWidgetCompat.setFocused(renameBox, true);
                 });
     }
 
     private void renderCreateContent(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -464,8 +507,8 @@ public final class WbProjectsView {
             double my,
             Runnable onOpenedToChat
     ) {
-        createNameBox.setVisible(true);
-        createDescBox.setVisible(true);
+        P2SWidgetCompat.setVisible(createNameBox, true);
+        P2SWidgetCompat.setVisible(createDescBox, true);
 
         BlockPos p1 = ClientSelectionManager.getPos1();
         BlockPos p2 = ClientSelectionManager.getPos2();
@@ -502,18 +545,18 @@ public final class WbProjectsView {
         // Name & Description form
         gfx.drawString(font, P2SI18n.tr("screen.p2s.projects.name").getString(), x + 8, curY, WbUi.c("faint"), false);
         curY += font.lineHeight + 3;
-        createNameBox.setX(x + 8);
-        createNameBox.setY(curY);
-        createNameBox.setWidth(Math.max(40, w - 16));
-        createNameBox.render(gfx, (int) mx, (int) my, 0f);
+        P2SWidgetCompat.setX(createNameBox, x + 8);
+        P2SWidgetCompat.setY(createNameBox, curY);
+        P2SWidgetCompat.setWidth(createNameBox, Math.max(40, w - 16));
+        createNameBox.renderBox(gfx, (int) mx, (int) my, 0f);
         curY += 24;
 
         gfx.drawString(font, P2SI18n.tr("screen.p2s.projects.remark").getString(), x + 8, curY, WbUi.c("faint"), false);
         curY += font.lineHeight + 3;
-        createDescBox.setX(x + 8);
-        createDescBox.setY(curY);
-        createDescBox.setWidth(Math.max(40, w - 16));
-        createDescBox.render(gfx, (int) mx, (int) my, 0f);
+        P2SWidgetCompat.setX(createDescBox, x + 8);
+        P2SWidgetCompat.setY(createDescBox, curY);
+        P2SWidgetCompat.setWidth(createDescBox, Math.max(40, w - 16));
+        createDescBox.renderBox(gfx, (int) mx, (int) my, 0f);
         curY += 26;
 
         int clearW = 68;
@@ -537,10 +580,10 @@ public final class WbProjectsView {
         JsonObject args = new JsonObject();
         String name = createNameBox.getValue().trim();
         String desc = createDescBox.getValue().trim();
-        if (!name.isBlank()) args.addProperty("name", name);
-        if (!desc.isBlank()) args.addProperty("description", desc);
+        if (!P2SBackport.isBlank(name)) args.addProperty("name", name);
+        if (!P2SBackport.isBlank(desc)) args.addProperty("description", desc);
         loading = true;
-        ClientToolBridge.call("create_project", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+        ClientToolBridge.call("create_project", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             loading = false;
             if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
                 statusMsg = res != null && res.has("error") ? res.get("error").getAsString() : "Create failed";
@@ -559,7 +602,7 @@ public final class WbProjectsView {
         JsonObject args = new JsonObject();
         args.addProperty("id", entry.id());
         loading = true;
-        ClientToolBridge.call("open_project", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+        ClientToolBridge.call("open_project", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             loading = false;
             if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
                 statusMsg = res != null && res.has("error") ? res.get("error").getAsString() : "Open failed";
@@ -582,7 +625,7 @@ public final class WbProjectsView {
         args.addProperty("name", nextName);
         args.addProperty("description", entry.description());
         loading = true;
-        ClientToolBridge.call("rename_project", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+        ClientToolBridge.call("rename_project", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             loading = false;
             if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
                 statusMsg = res != null && res.has("error") ? res.get("error").getAsString() : "Rename failed";
@@ -596,24 +639,24 @@ public final class WbProjectsView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (renameBox.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (P2SWidgetCompat.isFocused(renameBox)) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 renamingId = "";
                 return true;
             }
-            return renameBox.keyPressed(keyCode, scanCode, modifiers);
+            return P2SWidgetCompat.keyPressed(renameBox, keyCode, scanCode, modifiers);
         }
-        if (searchBox.isFocused()) return searchBox.keyPressed(keyCode, scanCode, modifiers);
-        if (createNameBox.isFocused()) return createNameBox.keyPressed(keyCode, scanCode, modifiers);
-        if (createDescBox.isFocused()) return createDescBox.keyPressed(keyCode, scanCode, modifiers);
+        if (P2SWidgetCompat.isFocused(searchBox)) return P2SWidgetCompat.keyPressed(searchBox, keyCode, scanCode, modifiers);
+        if (P2SWidgetCompat.isFocused(createNameBox)) return P2SWidgetCompat.keyPressed(createNameBox, keyCode, scanCode, modifiers);
+        if (P2SWidgetCompat.isFocused(createDescBox)) return P2SWidgetCompat.keyPressed(createDescBox, keyCode, scanCode, modifiers);
         return false;
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        if (renameBox.isFocused()) return renameBox.charTyped(ch, modifiers);
-        if (searchBox.isFocused()) return searchBox.charTyped(ch, modifiers);
-        if (createNameBox.isFocused()) return createNameBox.charTyped(ch, modifiers);
-        if (createDescBox.isFocused()) return createDescBox.charTyped(ch, modifiers);
+        if (P2SWidgetCompat.isFocused(renameBox)) return P2SWidgetCompat.charTyped(renameBox, ch, modifiers);
+        if (P2SWidgetCompat.isFocused(searchBox)) return P2SWidgetCompat.charTyped(searchBox, ch, modifiers);
+        if (P2SWidgetCompat.isFocused(createNameBox)) return P2SWidgetCompat.charTyped(createNameBox, ch, modifiers);
+        if (P2SWidgetCompat.isFocused(createDescBox)) return P2SWidgetCompat.charTyped(createDescBox, ch, modifiers);
         return false;
     }
 

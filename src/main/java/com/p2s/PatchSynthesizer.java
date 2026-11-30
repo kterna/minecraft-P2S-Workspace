@@ -22,7 +22,46 @@ public final class PatchSynthesizer {
     private PatchSynthesizer() {
     }
 
-    public record Synthesis(PatchModels.StructurePatch patch, List<String> warnings, boolean changed) {
+    public static final class Synthesis {
+        private final PatchModels.StructurePatch patch;
+        private final List<String> warnings;
+        private final boolean changed;
+
+        public Synthesis(PatchModels.StructurePatch patch, List<String> warnings, boolean changed) {
+            this.patch = patch;
+            this.warnings = warnings;
+            this.changed = changed;
+        }
+
+        public PatchModels.StructurePatch patch() {
+            return patch;
+        }
+
+        public List<String> warnings() {
+            return warnings;
+        }
+
+        public boolean changed() {
+            return changed;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Synthesis)) return false;
+            Synthesis other = (Synthesis) o;
+            return java.util.Objects.equals(this.patch, other.patch) && java.util.Objects.equals(this.warnings, other.warnings) && this.changed == other.changed;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(patch, warnings, changed);
+        }
+
+        @Override
+        public String toString() {
+            return "Synthesis[patch=" + this.patch + ", warnings=" + this.warnings + ", changed=" + this.changed + "]";
+        }
     }
 
     public static Synthesis synthesize(StructureBuilder.VbsScriptV2 committed, StructureBuilder.VbsScriptV2 next,
@@ -73,8 +112,8 @@ public final class PatchSynthesizer {
             }
         }
 
-        Map<String, String> oldPalette = committed == null || committed.palette == null ? Map.of() : committed.palette;
-        Map<String, String> newPalette = next == null || next.palette == null ? Map.of() : next.palette;
+        Map<String, String> oldPalette = committed == null || committed.palette == null ? P2SBackport.mapOf() : committed.palette;
+        Map<String, String> newPalette = next == null || next.palette == null ? P2SBackport.mapOf() : next.palette;
         List<PatchModels.PaletteEntry> entries = new ArrayList<>();
         Set<String> keys = new LinkedHashSet<>(oldPalette.keySet());
         keys.addAll(newPalette.keySet());
@@ -134,7 +173,7 @@ public final class PatchSynthesizer {
     }
 
     private static List<StructureBuilder.VbsAction> actions(StructureBuilder.StructurePart part) {
-        return part == null || part.actions == null ? List.of() : part.actions;
+        return part == null || part.actions == null ? P2SBackport.listOf() : part.actions;
     }
 
     private static PatchModels.PatchOperation op(String name, String part, Integer priority,

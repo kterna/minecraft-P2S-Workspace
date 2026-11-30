@@ -44,20 +44,21 @@ public final class ContextBuilder {
                 i++; // Orphan: not directly after an assistant with a matching call.
                 continue;
             }
-            if (!(message instanceof AgentMessage.Assistant assistant)) {
+            if (!(message instanceof AgentMessage.Assistant)) {
                 out.add(message);
                 i++;
                 continue;
             }
+            AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
             int next = i + 1;
             List<AgentMessage.ToolResult> following = new ArrayList<>();
-            while (next < transcript.size() && transcript.get(next) instanceof AgentMessage.ToolResult result) {
-                following.add(result);
+            while (next < transcript.size() && transcript.get(next) instanceof AgentMessage.ToolResult) {
+                following.add((AgentMessage.ToolResult) transcript.get(next));
                 next++;
             }
             if (assistant.failed()) {
-                if (!assistant.text().isBlank()) {
-                    out.add(new AgentMessage.Assistant(assistant.text(), assistant.thinking(), List.of(),
+                if (!com.p2s.P2SBackport.isBlank(assistant.text())) {
+                    out.add(new AgentMessage.Assistant(assistant.text(), assistant.thinking(), com.p2s.P2SBackport.listOf(),
                             AgentMessage.StopReason.STOP, "", assistant.timestamp()));
                 }
                 i = next;
@@ -65,7 +66,7 @@ public final class ContextBuilder {
             }
             if (!assistant.hasToolCalls()) {
                 // An assistant message with neither content nor tool calls is rejected by providers.
-                if (!assistant.text().isBlank()) {
+                if (!com.p2s.P2SBackport.isBlank(assistant.text())) {
                     out.add(assistant);
                 }
                 i = next;
@@ -97,7 +98,7 @@ public final class ContextBuilder {
     public static List<AgentMessage> limit(List<AgentMessage> messages, int maxMessages,
                                            Predicate<AgentMessage> pinned) {
         if (maxMessages <= 0 || messages.size() <= maxMessages) {
-            return List.copyOf(messages);
+            return com.p2s.P2SBackport.listCopyOf(messages);
         }
         List<List<AgentMessage>> groups = new ArrayList<>();
         List<AgentMessage> current = null;
@@ -127,7 +128,7 @@ public final class ContextBuilder {
         for (int g = drop; g < groups.size(); g++) {
             out.addAll(groups.get(g));
         }
-        return List.copyOf(out);
+        return com.p2s.P2SBackport.listCopyOf(out);
     }
 
     private static AgentMessage.ToolResult missingResult(AgentMessage.ToolCall call) {

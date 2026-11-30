@@ -38,7 +38,7 @@ class ClientPersistentMemoryManagerTest {
 
     @Test
     void extractsNormalizesCapsAndPersistsAcrossSessions(@TempDir Path memoryRoot) throws Exception {
-        var input = new ClientPersistentMemoryManager.UpdateInput(
+        ClientPersistentMemoryManager.UpdateInput input = new ClientPersistentMemoryManager.UpdateInput(
                 "proj-alpha",
                 "Watchtower",
                 "Stone keep",
@@ -47,25 +47,24 @@ class ClientPersistentMemoryManagerTest {
                 "Understood, using spruce slabs and deepslate brick accents for the keep."
         );
         AtomicReference<LlmRequestConfig> seenConfig = new AtomicReference<>();
-        String modelResponse = """
-                ```json
-                {
-                  "global_memories": [
-                    "- Prefer spruce and deepslate palette",
-                    "*  prefer   spruce AND deepslate palette ",
-                    "Keep builds symmetric",
-                    "Extra capped entry"
-                  ],
-                  "project_memories": [
-                    "1. Keep north gate 5 blocks wide",
-                    "Keep center axis at x=0"
-                  ],
-                  "summary": "Saved palette and gate constraints."
-                }
-                ```
-                """;
+        String modelResponse =
+                "```json\n"
+                + "{\n"
+                + "  \"global_memories\": [\n"
+                + "    \"- Prefer spruce and deepslate palette\",\n"
+                + "    \"*  prefer   spruce AND deepslate palette \",\n"
+                + "    \"Keep builds symmetric\",\n"
+                + "    \"Extra capped entry\"\n"
+                + "  ],\n"
+                + "  \"project_memories\": [\n"
+                + "    \"1. Keep north gate 5 blocks wide\",\n"
+                + "    \"Keep center axis at x=0\"\n"
+                + "  ],\n"
+                + "  \"summary\": \"Saved palette and gate constraints.\"\n"
+                + "}\n"
+                + "```\n";
 
-        var first = ClientPersistentMemoryManager.updateFromTurn(
+        ClientPersistentMemoryManager.UpdateResult first = ClientPersistentMemoryManager.updateFromTurn(
                 input,
                 sampleConfig(),
                 90L,
@@ -84,11 +83,11 @@ class ClientPersistentMemoryManagerTest {
         assertTrue(first.changed());
         assertEquals(90, seenConfig.get().timeoutSeconds());
         assertEquals(
-                List.of("Prefer spruce and deepslate palette", "Keep builds symmetric"),
+                P2SBackport.listOf("Prefer spruce and deepslate palette", "Keep builds symmetric"),
                 first.promptSnapshot().globalMemories()
         );
         assertEquals(
-                List.of("Keep north gate 5 blocks wide", "Keep center axis at x=0"),
+                P2SBackport.listOf("Keep north gate 5 blocks wide", "Keep center axis at x=0"),
                 first.promptSnapshot().projectMemories()
         );
         assertTrue(first.promptSnapshot().systemMessage().startsWith(ClientPersistentMemoryManager.MEMORY_SYSTEM_MARKER + "\n"));
@@ -96,7 +95,7 @@ class ClientPersistentMemoryManagerTest {
         assertTrue(first.promptSnapshot().systemMessage().contains("Project durable memories:"));
 
         // Case-insensitive semantic match should report unchanged on a repeated response.
-        var unchanged = ClientPersistentMemoryManager.updateFromTurn(
+        ClientPersistentMemoryManager.UpdateResult unchanged = ClientPersistentMemoryManager.updateFromTurn(
                 input,
                 sampleConfig(),
                 45L,
@@ -108,23 +107,23 @@ class ClientPersistentMemoryManagerTest {
         assertFalse(unchanged.changed());
 
         // Reloading directly from MemoryStore preserves project separation.
-        var loadedAlpha = ClientPersistentMemoryManager.loadPromptSnapshot(memoryRoot, "proj-alpha", 2, 4);
+        ClientPersistentMemoryManager.PromptSnapshot loadedAlpha = ClientPersistentMemoryManager.loadPromptSnapshot(memoryRoot, "proj-alpha", 2, 4);
         assertEquals(2, loadedAlpha.globalMemories().size());
         assertEquals(2, loadedAlpha.projectMemories().size());
 
-        var loadedBeta = ClientPersistentMemoryManager.loadPromptSnapshot(memoryRoot, "proj-beta", 2, 4);
+        ClientPersistentMemoryManager.PromptSnapshot loadedBeta = ClientPersistentMemoryManager.loadPromptSnapshot(memoryRoot, "proj-beta", 2, 4);
         assertEquals(2, loadedBeta.globalMemories().size());
         assertTrue(loadedBeta.projectMemories().isEmpty());
-        assertFalse(MemoryStore.replaceProject(memoryRoot, "", List.of("ignored")));
+        assertFalse(MemoryStore.replaceProject(memoryRoot, "", P2SBackport.listOf("ignored")));
     }
 
     @Test
     void skipsExtractionWhenConfigOrTurnInputMissing(@TempDir Path memoryRoot) throws Exception {
         AtomicInteger calls = new AtomicInteger();
-        var input = new ClientPersistentMemoryManager.UpdateInput("p1", "P1", "", "", "hello", "hi");
-        var incompleteConfig = sampleConfig().toBuilder().apiUrl("").build();
+        ClientPersistentMemoryManager.UpdateInput input = new ClientPersistentMemoryManager.UpdateInput("p1", "P1", "", "", "hello", "hi");
+        LlmRequestConfig incompleteConfig = sampleConfig().toBuilder().apiUrl("").build();
 
-        var result = ClientPersistentMemoryManager.updateFromTurn(
+        ClientPersistentMemoryManager.UpdateResult result = ClientPersistentMemoryManager.updateFromTurn(
                 input,
                 incompleteConfig,
                 30L,

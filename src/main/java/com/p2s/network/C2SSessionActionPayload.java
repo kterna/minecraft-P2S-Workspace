@@ -1,22 +1,47 @@
 package com.p2s.network;
 
-import com.p2s.P2SNetworkConstants;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+public final class C2SSessionActionPayload implements P2SPacket {
+    private final String action;
+    private final String payload;
 
-public record C2SSessionActionPayload(String action, String payload) implements CustomPacketPayload {
-    public static final Type<C2SSessionActionPayload> TYPE = new Type<>(P2SNetworkConstants.C2S_SESSION_ACTION_ID);
-    public static final StreamCodec<FriendlyByteBuf, C2SSessionActionPayload> CODEC = StreamCodec.of(
-            (buf, data) -> {
-                buf.writeUtf(data.action, 32);
-                buf.writeUtf(data.payload == null ? "" : data.payload, 65536);
-            },
-            buf -> new C2SSessionActionPayload(buf.readUtf(32), buf.readUtf(65536))
-    );
+    public C2SSessionActionPayload(String action, String payload) {
+        this.action = action;
+        this.payload = payload;
+    }
 
     @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
+    public void write(P2SPacketBuf buf) {
+        buf.writeUtf(action == null ? "" : action, 32);
+        buf.writeUtf(payload == null ? "" : payload, 65536);
+    }
+
+    public static C2SSessionActionPayload read(P2SPacketBuf buf) {
+        return new C2SSessionActionPayload(buf.readUtf(32), buf.readUtf(65536));
+    }
+
+    public String action() {
+        return action;
+    }
+
+    public String payload() {
+        return payload;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof C2SSessionActionPayload)) return false;
+        C2SSessionActionPayload other = (C2SSessionActionPayload) o;
+        return java.util.Objects.equals(this.action, other.action) && java.util.Objects.equals(this.payload, other.payload);
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(action, payload);
+    }
+
+    @Override
+    public String toString() {
+        return "C2SSessionActionPayload[action=" + this.action + ", payload=" + this.payload + "]";
     }
 }

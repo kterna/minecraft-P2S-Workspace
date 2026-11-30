@@ -1,8 +1,20 @@
-apply plugin: 'fabric-loom'
+def isUnobfuscated = (findProperty('unobfuscated') ?: 'false').toString().toBoolean()
+apply plugin: isUnobfuscated ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
 apply plugin: 'maven-publish'
 
 version = project.mod_version
 group = project.maven_group
+
+def targetJava = ((findProperty('java_version') ?: '21').toString()).toInteger()
+def mcDepends = (findProperty('mc_depends') ?: "~${project.minecraft_version}").toString()
+def mixinJavaLevel = (findProperty('mixin_java_level') ?: "JAVA_${targetJava >= 21 ? 21 : targetJava}").toString()
+def rhinoVersion = (findProperty('rhino_version') ?: '1.9.2').toString()
+def splitEnv = (findProperty('split_env_source_sets') ?: 'true').toString().toBoolean()
+def fabricApiModId = (findProperty('fabric_api_dep_id') ?: 'fabric-api').toString()
+def includeFabricApi = (findProperty('include_fabric_api') ?: 'true').toString().toBoolean()
+def intermediaryUrlProp = (findProperty('intermediary_url') ?: '').toString().trim()
+def mappingsDepProp = (findProperty('mappings_dep') ?: '').toString().trim()
+def mappingsOverlayProp = (findProperty('mappings_overlay') ?: '').toString().trim()
 
 base {
 	archivesName = "${project.archives_base_name}-mc${project.minecraft_version}"
@@ -25,66 +37,128 @@ repositories {
 		name = 'Fabric'
 		url = 'https://maven.fabricmc.net/'
 	}
+	maven {
+		name = 'LegacyFabric'
+		url = 'https://maven.legacyfabric.net/'
+	}
 	mavenCentral()
 }
 
 loom {
-	splitEnvironmentSourceSets()
+	if (intermediaryUrlProp) {
+		intermediaryUrl = intermediaryUrlProp
+	}
+	if (splitEnv) {
+		splitEnvironmentSourceSets()
 
-	mods {
-		"${project.mod_id}" {
-			sourceSet sourceSets.main
-			sourceSet sourceSets.client
+		mods {
+			"${project.mod_id}" {
+				sourceSet sourceSets.main
+				sourceSet sourceSets.client
+			}
 		}
 	}
 }
 
 def sharedSrcRoot = rootProject.file('src')
+def compatSpecs = [
+	[facet: 'game', tier: (findProperty('compat_game') ?: 'v1_21').toString()],
+	[facet: 'hooks', tier: (findProperty('compat_hooks') ?: 'v1_21').toString()],
+	[facet: 'networking', tier: (findProperty('compat_networking') ?: 'modern').toString()],
+	[facet: 'render', tier: (findProperty('compat_render') ?: 'v1_21').toString()],
+	[facet: 'hud', tier: (findProperty('compat_hud') ?: 'v1_21').toString()],
+	[facet: 'gfx', tier: (findProperty('compat_gfx') ?: 'v1_21').toString()],
+	[facet: 'gui', tier: (findProperty('compat_gui') ?: 'v1_21').toString()],
+	[facet: 'mixins', tier: (findProperty('compat_mixins') ?: 'v1_21').toString()],
+	[facet: 'logger', tier: (findProperty('compat_logger') ?: 'slf4j').toString()],
+	[facet: 'rhino', tier: (findProperty('compat_rhino') ?: 'modern').toString()],
+	[facet: 'text', tier: (findProperty('compat_text') ?: 'modern').toString()]
+]
+def compatCoreTier = (findProperty('compat_core') ?: '').toString().trim()
+if (compatCoreTier) {
+	compatSpecs.add([facet: 'core', tier: compatCoreTier])
+}
+
+def mainJavaDirs = [
+	new File(sharedSrcRoot, 'main/java'),
+	new File(project.projectDir, 'src/main/java')
+]
+def mainResDirs = [
+	new File(sharedSrcRoot, 'main/resources'),
+	new File(project.projectDir, 'src/main/resources')
+]
+def clientJavaDirs = [
+	new File(sharedSrcRoot, 'client/java'),
+	new File(project.projectDir, 'src/client/java')
+]
+def clientResDirs = [
+	new File(sharedSrcRoot, 'client/resources'),
+	new File(project.projectDir, 'src/client/resources')
+]
+
+compatSpecs.each { spec ->
+	def tierDir = rootProject.file("compat/${spec.facet}/${spec.tier}")
+	def mj = new File(tierDir, 'src/main/java')
+	if (mj.exists()) mainJavaDirs << mj
+	def mr = new File(tierDir, 'src/main/resources')
+	if (mr.exists()) mainResDirs << mr
+	def cj = new File(tierDir, 'src/client/java')
+	if (cj.exists()) clientJavaDirs << cj
+	def cr = new File(tierDir, 'src/client/resources')
+	if (cr.exists()) clientResDirs << cr
+}
 
 sourceSets {
 	main {
-		java.srcDirs = [
-			new File(sharedSrcRoot, 'main/java'),
-			new File(project.projectDir, 'src/main/java')
-		]
-		resources.srcDirs = [
-			new File(sharedSrcRoot, 'main/resources'),
-			new File(project.projectDir, 'src/main/resources')
-		]
+		java.srcDirs = splitEnv ? mainJavaDirs : (mainJavaDirs + clientJavaDirs)
+		resources.srcDirs = splitEnv ? mainResDirs : (mainResDirs + clientResDirs)
 	}
-	client {
-		java.srcDirs = [
-			new File(sharedSrcRoot, 'client/java'),
-			new File(project.projectDir, 'src/client/java')
-		]
-		resources.srcDirs = [
-			new File(sharedSrcRoot, 'client/resources'),
-			new File(project.projectDir, 'src/client/resources')
-		]
+	if (splitEnv) {
+		client {
+			java.srcDirs = clientJavaDirs
+			resources.srcDirs = clientResDirs
+		}
 	}
 	test {
 		java.srcDirs = [new File(sharedSrcRoot, 'test/java')]
 		resources.srcDirs = [new File(sharedSrcRoot, 'test/resources')]
-		compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
-		runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+		if (splitEnv) {
+			compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+			runtimeClasspath += sourceSets.client.output + sourceSets.client.runtimeClasspath
+		}
 	}
 }
 
+def modDepConfig = isUnobfuscated ? 'implementation' : 'modImplementation'
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings loom.officialMojangMappings()
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	if (!isUnobfuscated) {
+		if (mappingsDepProp && mappingsOverlayProp) {
+			mappings loom.layered() {
+				mappings mappingsDepProp
+				mappings rootProject.file(mappingsOverlayProp)
+			}
+		} else if (mappingsDepProp) {
+			mappings mappingsDepProp
+		} else {
+			mappings loom.officialMojangMappings()
+		}
+	}
+	"${modDepConfig}" "net.fabricmc:fabric-loader:${project.loader_version}"
+	if (includeFabricApi) {
+		"${modDepConfig}" "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	}
 
-	modImplementation include("com.squareup.okhttp3:okhttp:4.12.0")
-	modImplementation include("com.google.code.gson:gson:2.11.0")
-	modImplementation include("com.squareup.okio:okio:3.9.1")
+	"${modDepConfig}" include("com.squareup.okhttp3:okhttp:4.12.0")
+	"${modDepConfig}" include("com.google.code.gson:gson:2.11.0")
+	"${modDepConfig}" include("com.squareup.okio:okio:3.9.1")
 	// OkHttp 4 and Okio 3 are written in Kotlin. include() nests only the listed artifact, so the
 	// standard library must be listed too, or the release JAR fails with NoClassDefFoundError
 	// kotlin/jvm/internal/Intrinsics on the first request (the dev classpath hides this).
-	modImplementation include("org.jetbrains.kotlin:kotlin-stdlib:1.9.25")
+	"${modDepConfig}" include("org.jetbrains.kotlin:kotlin-stdlib:1.9.25")
 	// JavaScript engine for the v2 `script` tool (sandboxed, interpreted mode, no Java access).
-	modImplementation include("org.mozilla:rhino:1.9.2")
+	"${modDepConfig}" include("org.mozilla:rhino:${rhinoVersion}")
 
 	testImplementation platform('org.junit:junit-bom:5.11.4')
 	testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -95,25 +169,66 @@ tasks.withType(Test).configureEach {
 	useJUnitPlatform()
 }
 
-processResources {
+def resourceExpandInputs = { Task task ->
 	def revision = providers.gradleProperty('p2sCommit').orElse(providers.environmentVariable('GITHUB_SHA')).getOrElse('')
-	inputs.property 'p2sCommit', revision ==~ /[a-fA-F0-9]{7,64}/ ? revision : 'unknown'
-	inputs.property "version", project.version
+	task.inputs.property 'p2sCommit', revision ==~ /[a-fA-F0-9]{7,64}/ ? revision : 'unknown'
+	task.inputs.property 'version', project.version
+	task.inputs.property 'mcDepends', mcDepends
+	task.inputs.property 'javaVersion', targetJava.toString()
+	task.inputs.property 'mixinJavaLevel', mixinJavaLevel
+	task.inputs.property 'fabricApiModId', fabricApiModId
+	task.inputs.property 'includeFabricApi', includeFabricApi
+	task.inputs.property 'extraMainMixins', (findProperty('extra_main_mixins') ?: '').toString()
+	task.inputs.property 'extraClientMixins', (findProperty('extra_client_mixins') ?: '').toString()
 
-	filesMatching("fabric.mod.json") {
-		expand "version": inputs.properties.version, "p2sCommit": inputs.properties.p2sCommit
+	task.filesMatching(['fabric.mod.json']) {
+		if (!includeFabricApi) {
+			filter { line -> line.contains('${fabricApiModId}') ? null : line }
+		}
+	}
+
+	task.filesMatching(['fabric.mod.json', 'p2s.mixins.json', 'p2s.client.mixins.json']) {
+		expand(
+			'version': task.inputs.properties.version,
+			'p2sCommit': task.inputs.properties.p2sCommit,
+			'mcDepends': task.inputs.properties.mcDepends,
+			'javaVersion': task.inputs.properties.javaVersion,
+			'mixinJavaLevel': task.inputs.properties.mixinJavaLevel,
+			'fabricApiModId': task.inputs.properties.fabricApiModId,
+			'extraMainMixins': task.inputs.properties.extraMainMixins,
+			'extraClientMixins': task.inputs.properties.extraClientMixins
+		)
+	}
+}
+
+processResources {
+	resourceExpandInputs(delegate)
+}
+
+if (splitEnv) {
+	processClientResources {
+		resourceExpandInputs(delegate)
 	}
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
+	if (targetJava >= 9) {
+		it.options.release = targetJava
+	}
 }
 
 java {
 	withSourcesJar()
 
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+	if (targetJava == 8 || targetJava > 21) {
+		toolchain {
+			languageVersion = JavaLanguageVersion.of(targetJava)
+		}
+	} else {
+		def javaVer = JavaVersion.toVersion(targetJava)
+		sourceCompatibility = javaVer
+		targetCompatibility = javaVer
+	}
 }
 
 jar {

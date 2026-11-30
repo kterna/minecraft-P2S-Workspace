@@ -26,18 +26,18 @@ public final class BedrockConverse extends HttpTransport {
     @Override
     protected HttpCall prepare(Context context, LlmRequestConfig cfg) {
         String region = cfg.option("region");
-        if (region.isBlank()) throw new IllegalArgumentException("Bedrock requires providerOptions.region");
-        String address = cfg.apiUrl().isBlank() ? "https://bedrock-runtime." + region + ".amazonaws.com" : cfg.apiUrl();
+        if (com.p2s.P2SBackport.isBlank(region)) throw new IllegalArgumentException("Bedrock requires providerOptions.region");
+        String address = com.p2s.P2SBackport.isBlank(cfg.apiUrl()) ? "https://bedrock-runtime." + region + ".amazonaws.com" : cfg.apiUrl();
         HttpUrl base = HttpUrl.get(address);
         HttpUrl.Builder url = base.newBuilder();
         String path = base.encodedPath().replaceFirst("/+$", "");
         if (path.endsWith("/converse") || path.endsWith("/converse-stream")) {
             url.encodedPath(path.replaceFirst("/converse(-stream)?$", ""));
         } else {
-            url.encodedPath(path.isBlank() ? "/" : path).addPathSegment("model").addPathSegment(cfg.model());
+            url.encodedPath(com.p2s.P2SBackport.isBlank(path) ? "/" : path).addPathSegment("model").addPathSegment(cfg.model());
         }
         url.addPathSegment(cfg.streaming() ? "converse-stream" : "converse");
-        return new HttpCall(url.build().toString(), Map.of("Accept", cfg.streaming()
+        return new HttpCall(url.build().toString(), com.p2s.P2SBackport.mapOf("Accept", cfg.streaming()
                 ? "application/vnd.amazon.eventstream" : "application/json"), requestBodyFor(context, cfg), cfg.streaming());
     }
 
@@ -49,7 +49,7 @@ public final class BedrockConverse extends HttpTransport {
             if (key.isEmpty() || secret.isEmpty()) throw new IllegalArgumentException("Incomplete Bedrock signing credentials");
             BedrockSigner.sign(request, url, body, cfg.option("region"), key, secret, cfg.option("sessionToken"), Instant.now());
         } else {
-            if (cfg.apiKey().isBlank()) throw new IllegalArgumentException("Bedrock requires a bearer token or SigV4 credentials");
+            if (com.p2s.P2SBackport.isBlank(cfg.apiKey())) throw new IllegalArgumentException("Bedrock requires a bearer token or SigV4 credentials");
             request.header("Authorization", "Bearer " + cfg.apiKey());
         }
     }
@@ -76,8 +76,8 @@ public final class BedrockConverse extends HttpTransport {
     }
 
     private static void append(JsonArray messages, String role, JsonArray blocks) {
-        if (blocks.isEmpty()) return;
-        if (!messages.isEmpty()) {
+        if (blocks.size() == 0) return;
+        if (messages.size() > 0) {
             JsonObject last = messages.get(messages.size() - 1).getAsJsonObject();
             if (role.equals(Json.string(last, "role"))) {
                 last.getAsJsonArray("content").addAll(blocks);
@@ -91,15 +91,17 @@ public final class BedrockConverse extends HttpTransport {
 
     private JsonObject requestBodyFor(Context context, LlmRequestConfig cfg) {
         JsonObject body = new JsonObject();
-        if (!context.systemPrompt().isBlank()) body.add("system", array(text(context.systemPrompt())));
+        if (!com.p2s.P2SBackport.isBlank(context.systemPrompt())) body.add("system", array(text(context.systemPrompt())));
         JsonArray messages = new JsonArray();
         for (AgentMessage message : context.messages()) {
-            if (message instanceof AgentMessage.User user) {
+            if (message instanceof AgentMessage.User) {
+                AgentMessage.User user = (AgentMessage.User) message;
                 append(messages, "user", array(text(user.content())));
-            } else if (message instanceof AgentMessage.Assistant assistant) {
+            } else if (message instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 JsonArray blocks = Json.array(TransportSupport.replay(assistant, cfg), "content");
-                if (blocks.isEmpty()) {
-                    if (!assistant.text().isBlank()) blocks.add(text(assistant.text()));
+                if (blocks.size() == 0) {
+                    if (!com.p2s.P2SBackport.isBlank(assistant.text())) blocks.add(text(assistant.text()));
                     for (AgentMessage.ToolCall call : assistant.toolCalls()) {
                         JsonObject use = field("input", TransportSupport.arguments(call));
                         use.addProperty("name", call.name());
@@ -108,7 +110,8 @@ public final class BedrockConverse extends HttpTransport {
                     }
                 }
                 append(messages, "assistant", blocks);
-            } else if (message instanceof AgentMessage.ToolResult result) {
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
                 JsonObject block = field("content", array(field("json", result.content())));
                 block.addProperty("toolUseId", TransportSupport.safeToolId(result.toolCallId()));
                 if (result.isError() && cfg.model().contains("anthropic.")) block.addProperty("status", "error");
@@ -121,7 +124,7 @@ public final class BedrockConverse extends HttpTransport {
             for (TransportSupport.ToolSpec spec : TransportSupport.toolSpecs(context.tools())) {
                 JsonObject tool = field("inputSchema", field("json", spec.parameters()));
                 tool.addProperty("name", spec.name());
-                if (!spec.description().isBlank()) tool.addProperty("description", spec.description());
+                if (!com.p2s.P2SBackport.isBlank(spec.description())) tool.addProperty("description", spec.description());
                 tools.add(field("toolSpec", tool));
             }
             body.add("toolConfig", field("tools", tools));
@@ -154,7 +157,7 @@ public final class BedrockConverse extends HttpTransport {
             extra.add("thinking", options);
             body.add("additionalModelRequestFields", extra);
         }
-        if (!inference.isEmpty()) body.add("inferenceConfig", inference);
+        if (inference.size() > 0) body.add("inferenceConfig", inference);
         return body;
     }
 
@@ -180,22 +183,33 @@ public final class BedrockConverse extends HttpTransport {
                 String id = Json.string(use, "toolUseId");
                 String name = Json.string(use, "name");
                 JsonObject args = Json.object(use, "input");
-                if (id.isBlank() || name.isBlank() || args == null) return failure("Incomplete Bedrock tool call");
+                if (com.p2s.P2SBackport.isBlank(id) || com.p2s.P2SBackport.isBlank(name) || args == null) return failure("Incomplete Bedrock tool call");
                 int index = reply.calls.size();
                 sink.accept(new AssistantMessageEvent.ToolCallStart(index, id, name));
                 sink.accept(new AssistantMessageEvent.ToolCallDelta(index, args.toString()));
                 reply.calls.add(AgentMessage.ToolCall.valid(id, name, args.toString(), args));
             }
         }
-        AgentMessage.StopReason stop = switch (reason) {
-            case "end_turn", "stop_sequence" -> AgentMessage.StopReason.STOP;
-            case "tool_use" -> AgentMessage.StopReason.TOOL_USE;
-            case "max_tokens", "model_context_window_exceeded" -> AgentMessage.StopReason.LENGTH;
-            default -> AgentMessage.StopReason.ERROR;
-        };
+        AgentMessage.StopReason stop;
+        switch (reason) {
+            case "end_turn":
+            case "stop_sequence":
+                stop = AgentMessage.StopReason.STOP;
+                break;
+            case "tool_use":
+                stop = AgentMessage.StopReason.TOOL_USE;
+                break;
+            case "max_tokens":
+            case "model_context_window_exceeded":
+                stop = AgentMessage.StopReason.LENGTH;
+                break;
+            default:
+                stop = AgentMessage.StopReason.ERROR;
+                break;
+        }
         if (stop == AgentMessage.StopReason.ERROR || (stop == AgentMessage.StopReason.TOOL_USE) != !reply.calls.isEmpty())
             return failure("Unexpected Bedrock stop reason: " + reason);
-        if (reply.calls.isEmpty() && reply.text.isEmpty()) return failure("Bedrock returned no answer or tool call");
+        if (reply.calls.isEmpty() && reply.text.length() == 0) return failure("Bedrock returned no answer or tool call");
         return new AgentMessage.Assistant(reply.text.toString(), reply.thinking.toString(), reply.calls, stop, "",
                 System.currentTimeMillis(), TransportSupport.origin(cfg, field("content", blocks)),
                 new AgentMessage.Usage(Json.number(usage, "inputTokens"), Json.number(usage, "outputTokens"),
@@ -218,14 +232,17 @@ public final class BedrockConverse extends HttpTransport {
             if (event.error()) return failure(event.type() + ": " + Json.string(data, "message"));
             int index = (int) Json.number(data, "contentBlockIndex");
             switch (event.type()) {
-                case "contentBlockStart" -> {
+                case "contentBlockStart":
+                    {
                     Block block = new Block();
                     if (blocks.putIfAbsent(index, block) != null) return failure("Duplicate Bedrock block start");
                     block.tool = Json.object(Json.object(data, "start"), "toolUse");
                     if (block.tool != null) sink.accept(new AssistantMessageEvent.ToolCallStart(index,
                             Json.string(block.tool, "toolUseId"), Json.string(block.tool, "name")));
                 }
-                case "contentBlockDelta" -> {
+                    break;
+                case "contentBlockDelta":
+                    {
                     Block block = blocks.computeIfAbsent(index, key -> new Block());
                     if (block.done) return failure("Bedrock delta after block stop");
                     JsonObject delta = Json.object(data, "delta");
@@ -246,18 +263,30 @@ public final class BedrockConverse extends HttpTransport {
                         block.thinking.append(thought);
                         block.signature.append(Json.string(reasoning, "signature"));
                         String redacted = Json.string(reasoning, "redactedContent");
-                        if (!redacted.isEmpty()) block.redacted.writeBytes(Base64.getDecoder().decode(redacted));
+                        if (!redacted.isEmpty()) {
+                            byte[] decoded = Base64.getDecoder().decode(redacted);
+                            block.redacted.write(decoded, 0, decoded.length);
+                        }
                         if (!thought.isEmpty()) sink.accept(new AssistantMessageEvent.ThinkingDelta(thought));
                     }
                 }
-                case "contentBlockStop" -> {
+                    break;
+                case "contentBlockStop":
+                    {
                     Block block = blocks.get(index);
                     if (block == null || block.done) return failure("Unexpected Bedrock block stop");
                     block.done = true;
                 }
-                case "messageStop" -> reason = Json.string(data, "stopReason");
-                case "metadata" -> usage = Json.object(data, "usage");
-                default -> { /* messageStart and future informational events */ }
+                    break;
+                case "messageStop":
+                    reason = Json.string(data, "stopReason");
+                    break;
+                case "metadata":
+                    usage = Json.object(data, "usage");
+                    break;
+                default:
+                    { /* messageStart and future informational events */ }
+                    break;
             }
         }
         if (signal.isAborted()) return AgentMessage.Assistant.failure(AgentMessage.StopReason.ABORTED, "Operation aborted");
@@ -278,17 +307,17 @@ public final class BedrockConverse extends HttpTransport {
 
         JsonObject materialize() {
             if (tool != null) {
-                tool.add("input", Json.parseObject(args.isEmpty() ? "{}" : args.toString()));
+                tool.add("input", Json.parseObject(args.length() == 0 ? "{}" : args.toString()));
                 return field("toolUse", tool);
             }
             JsonObject reasoning = new JsonObject();
             if (redacted.size() > 0) reasoning.addProperty("redactedContent", Base64.getEncoder().encodeToString(redacted.toByteArray()));
-            else if (!thinking.isEmpty() || !signature.isEmpty()) {
+            else if (thinking.length() > 0 || signature.length() > 0) {
                 JsonObject signedText = text(thinking.toString());
-                if (!signature.isEmpty()) signedText.addProperty("signature", signature.toString());
+                if (signature.length() > 0) signedText.addProperty("signature", signature.toString());
                 reasoning.add("reasoningText", signedText);
             }
-            return reasoning.isEmpty() ? text(text.toString()) : field("reasoningContent", reasoning);
+            return reasoning.size() == 0 ? text(text.toString()) : field("reasoningContent", reasoning);
         }
     }
 }

@@ -36,7 +36,7 @@ public final class Agent {
                  QueueMode steeringMode, QueueMode followUpMode) {
         this.baseConfig = config;
         this.systemPrompt = systemPrompt == null ? "" : systemPrompt;
-        this.tools = tools == null ? List.of() : List.copyOf(tools);
+        this.tools = tools == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(tools);
         this.messages = messages == null ? new ArrayList<>() : new ArrayList<>(messages);
         this.steeringQueue = new PendingMessageQueue(steeringMode);
         this.followUpQueue = new PendingMessageQueue(followUpMode);
@@ -50,7 +50,7 @@ public final class Agent {
 
     public List<AgentMessage> messages() {
         synchronized (lock) {
-            return List.copyOf(messages);
+            return com.p2s.P2SBackport.listCopyOf(messages);
         }
     }
 
@@ -84,7 +84,7 @@ public final class Agent {
 
     public void setTools(List<AgentTool> value) {
         synchronized (lock) {
-            tools = value == null ? List.of() : List.copyOf(value);
+            tools = value == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(value);
         }
     }
 
@@ -154,7 +154,7 @@ public final class Agent {
 
     /** Run the loop with new prompt messages. Blocks until the run ends. */
     public AgentLoop.Outcome prompt(List<AgentMessage> prompts) {
-        List<AgentMessage> input = List.copyOf(prompts);
+        List<AgentMessage> input = com.p2s.P2SBackport.listCopyOf(prompts);
         return runWithLifecycle(signal -> AgentLoop.run(input, snapshot(), loopConfig(), this::processEvent, signal));
     }
 
@@ -165,7 +165,7 @@ public final class Agent {
     public AgentLoop.Outcome continueRun() {
         AgentMessage last;
         synchronized (lock) {
-            last = messages.isEmpty() ? null : messages.getLast();
+            last = messages.isEmpty() ? null : messages.get(messages.size() - 1);
         }
         if (last == null) {
             throw new IllegalStateException("No messages to continue from");
@@ -233,23 +233,25 @@ public final class Agent {
         AgentMessage.Assistant failure = AgentMessage.Assistant.failure(
                 aborted ? AgentMessage.StopReason.ABORTED : AgentMessage.StopReason.ERROR, AgentLoop.describe(error));
         AgentEvent.EndReason reason = aborted ? AgentEvent.EndReason.ABORTED : AgentEvent.EndReason.ERROR;
-        for (AgentEvent event : List.of(new AgentEvent.MessageStart(failure), new AgentEvent.MessageEnd(failure),
-                new AgentEvent.TurnEnd(failure, List.of()), new AgentEvent.AgentEnd(List.of(failure), reason))) {
+        for (AgentEvent event : com.p2s.P2SBackport.listOf(new AgentEvent.MessageStart(failure), new AgentEvent.MessageEnd(failure), new AgentEvent.TurnEnd(failure, com.p2s.P2SBackport.listOf()), new AgentEvent.AgentEnd(com.p2s.P2SBackport.listOf(failure), reason))) {
             try {
                 processEvent(event);
             } catch (RuntimeException ignored) {
                 // The failure path must always reach AgentEnd for the remaining listeners.
             }
         }
-        return new AgentLoop.Outcome(List.of(failure), reason);
+        return new AgentLoop.Outcome(com.p2s.P2SBackport.listOf(failure), reason);
     }
 
     private void processEvent(AgentEvent event) {
         synchronized (lock) {
-            if (event instanceof AgentEvent.MessageEnd end) {
-                messages.add(end.message());
-            } else if (event instanceof AgentEvent.TurnEnd turnEnd && turnEnd.message().failed()) {
-                errorMessage = turnEnd.message().errorMessage();
+            if (event instanceof AgentEvent.MessageEnd) {
+                messages.add(((AgentEvent.MessageEnd) event).message());
+            } else if (event instanceof AgentEvent.TurnEnd) {
+                AgentEvent.TurnEnd turnEnd = (AgentEvent.TurnEnd) event;
+                if (turnEnd.message().failed()) {
+                    errorMessage = turnEnd.message().errorMessage();
+                }
             }
         }
         for (Consumer<AgentEvent> listener : listeners) {
@@ -282,18 +284,18 @@ public final class Agent {
 
         synchronized List<AgentMessage> drain() {
             if (items.isEmpty()) {
-                return List.of();
+                return com.p2s.P2SBackport.listOf();
             }
             if (mode == QueueMode.ALL) {
-                List<AgentMessage> drained = List.copyOf(items);
+                List<AgentMessage> drained = com.p2s.P2SBackport.listCopyOf(items);
                 items.clear();
                 return drained;
             }
-            return List.of(items.removeFirst());
+            return com.p2s.P2SBackport.listOf(items.remove(0));
         }
 
         synchronized List<AgentMessage> snapshot() {
-            return List.copyOf(items);
+            return com.p2s.P2SBackport.listCopyOf(items);
         }
 
         synchronized boolean remove(AgentMessage target) {
@@ -310,7 +312,7 @@ public final class Agent {
         }
 
         synchronized List<AgentMessage> clear() {
-            List<AgentMessage> dropped = List.copyOf(items);
+            List<AgentMessage> dropped = com.p2s.P2SBackport.listCopyOf(items);
             items.clear();
             return dropped;
         }

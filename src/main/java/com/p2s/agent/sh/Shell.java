@@ -29,8 +29,7 @@ import java.util.regex.Pattern;
 public final class Shell {
     public static final long TIMEOUT_MS = 10_000;
     public static final int MAX_STREAM_CHARS = 4_000_000;
-    public static final List<String> COMMANDS = List.of("ls", "cat", "head", "tail", "wc", "grep", "find", "sed", "sort",
-            "uniq", "cut", "tr", "cp", "mv", "rm", "tee", "echo", "printf", "diff", "tomlfmt", "true", "false");
+    public static final List<String> COMMANDS = com.p2s.P2SBackport.listOf("ls", "cat", "head", "tail", "wc", "grep", "find", "sed", "sort", "uniq", "cut", "tr", "cp", "mv", "rm", "tee", "echo", "printf", "diff", "tomlfmt", "true", "false");
 
     private final OverlayFs fs;
     private final AbortSignal signal;
@@ -44,8 +43,58 @@ public final class Shell {
         this.deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TIMEOUT_MS);
     }
 
-    public record Result(int exitCode, String stdout, String stderr, boolean failed,
-                         List<OverlayFs.CommitResult> commits) {
+    public static final class Result {
+        private final int exitCode;
+        private final String stdout;
+        private final String stderr;
+        private final boolean failed;
+        private final List<OverlayFs.CommitResult> commits;
+
+        public Result(int exitCode, String stdout, String stderr, boolean failed, List<OverlayFs.CommitResult> commits) {
+            this.exitCode = exitCode;
+            this.stdout = stdout;
+            this.stderr = stderr;
+            this.failed = failed;
+            this.commits = commits;
+        }
+
+        public int exitCode() {
+            return exitCode;
+        }
+
+        public String stdout() {
+            return stdout;
+        }
+
+        public String stderr() {
+            return stderr;
+        }
+
+        public boolean failed() {
+            return failed;
+        }
+
+        public List<OverlayFs.CommitResult> commits() {
+            return commits;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Result)) return false;
+            Result other = (Result) o;
+            return this.exitCode == other.exitCode && java.util.Objects.equals(this.stdout, other.stdout) && java.util.Objects.equals(this.stderr, other.stderr) && this.failed == other.failed && java.util.Objects.equals(this.commits, other.commits);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(exitCode, stdout, stderr, failed, commits);
+        }
+
+        @Override
+        public String toString() {
+            return "Result[exitCode=" + this.exitCode + ", stdout=" + this.stdout + ", stderr=" + this.stderr + ", failed=" + this.failed + ", commits=" + this.commits + "]";
+        }
     }
 
     public static Result run(String commandLine, VirtualFs base, AbortSignal signal) {
@@ -60,7 +109,7 @@ public final class Shell {
             shell.failed = true;
             status = 2;
         }
-        List<OverlayFs.CommitResult> commits = List.of();
+        List<OverlayFs.CommitResult> commits = com.p2s.P2SBackport.listOf();
         if (!shell.failed && shell.fs.hasChanges()) {
             commits = shell.fs.commit();
             for (OverlayFs.CommitResult commit : commits) {
@@ -77,7 +126,46 @@ public final class Shell {
 
     // ------------------------------------------------------------------ lexing and parsing
 
-    record Token(String text, boolean op, boolean glob) {
+    static final class Token {
+        private final String text;
+        private final boolean op;
+        private final boolean glob;
+
+        public Token(String text, boolean op, boolean glob) {
+            this.text = text;
+            this.op = op;
+            this.glob = glob;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        public boolean op() {
+            return op;
+        }
+
+        public boolean glob() {
+            return glob;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Token)) return false;
+            Token other = (Token) o;
+            return java.util.Objects.equals(this.text, other.text) && this.op == other.op && this.glob == other.glob;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(text, op, glob);
+        }
+
+        @Override
+        public String toString() {
+            return "Token[text=" + this.text + ", op=" + this.op + ", glob=" + this.glob + "]";
+        }
     }
 
     static List<Token> tokenize(String line) {
@@ -211,11 +299,100 @@ public final class Shell {
     }
 
     /** A pipeline and the connector that precedes it (";", "&&" or "||"). */
-    record Step(String connector, List<Command> pipeline) {
+    static final class Step {
+        private final String connector;
+        private final List<Command> pipeline;
+
+        public Step(String connector, List<Command> pipeline) {
+            this.connector = connector;
+            this.pipeline = pipeline;
+        }
+
+        public String connector() {
+            return connector;
+        }
+
+        public List<Command> pipeline() {
+            return pipeline;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Step)) return false;
+            Step other = (Step) o;
+            return java.util.Objects.equals(this.connector, other.connector) && java.util.Objects.equals(this.pipeline, other.pipeline);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(connector, pipeline);
+        }
+
+        @Override
+        public String toString() {
+            return "Step[connector=" + this.connector + ", pipeline=" + this.pipeline + "]";
+        }
     }
 
-    record Command(List<Token> words, String stdinFile, String stdoutFile, boolean append, boolean dropStderr,
-                   boolean mergeStderr) {
+    static final class Command {
+        private final List<Token> words;
+        private final String stdinFile;
+        private final String stdoutFile;
+        private final boolean append;
+        private final boolean dropStderr;
+        private final boolean mergeStderr;
+
+        public Command(List<Token> words, String stdinFile, String stdoutFile, boolean append, boolean dropStderr, boolean mergeStderr) {
+            this.words = words;
+            this.stdinFile = stdinFile;
+            this.stdoutFile = stdoutFile;
+            this.append = append;
+            this.dropStderr = dropStderr;
+            this.mergeStderr = mergeStderr;
+        }
+
+        public List<Token> words() {
+            return words;
+        }
+
+        public String stdinFile() {
+            return stdinFile;
+        }
+
+        public String stdoutFile() {
+            return stdoutFile;
+        }
+
+        public boolean append() {
+            return append;
+        }
+
+        public boolean dropStderr() {
+            return dropStderr;
+        }
+
+        public boolean mergeStderr() {
+            return mergeStderr;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Command)) return false;
+            Command other = (Command) o;
+            return java.util.Objects.equals(this.words, other.words) && java.util.Objects.equals(this.stdinFile, other.stdinFile) && java.util.Objects.equals(this.stdoutFile, other.stdoutFile) && this.append == other.append && this.dropStderr == other.dropStderr && this.mergeStderr == other.mergeStderr;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(words, stdinFile, stdoutFile, append, dropStderr, mergeStderr);
+        }
+
+        @Override
+        public String toString() {
+            return "Command[words=" + this.words + ", stdinFile=" + this.stdinFile + ", stdoutFile=" + this.stdoutFile + ", append=" + this.append + ", dropStderr=" + this.dropStderr + ", mergeStderr=" + this.mergeStderr + "]";
+        }
     }
 
     static List<Step> parse(List<Token> tokens) {
@@ -235,34 +412,51 @@ public final class Shell {
                 continue;
             }
             switch (token.text()) {
-                case ">", ">>", "<", "2>" -> {
+                case ">":
+                case ">>":
+                case "<":
+                case "2>":
+                    {
                     if (i + 1 >= tokens.size() || tokens.get(i + 1).op()) {
                         throw new ShellError("missing file name after " + token.text());
                     }
                     String target = tokens.get(++i).text();
                     switch (token.text()) {
-                        case "<" -> in = target;
-                        case "2>" -> {
+                        case "<":
+                            in = target;
+                            break;
+                        case "2>":
+                            {
                             if (!target.equals("/dev/null")) {
                                 throw new ShellError("only 2>/dev/null and 2>&1 are supported");
                             }
                             drop = true;
                         }
-                        default -> {
+                            break;
+                        default:
+                            {
                             out = target;
                             append = token.text().equals(">>");
                         }
+                            break;
                     }
                 }
-                case "2>&1" -> merge = true;
-                case "|", ";", "&&", "||" -> {
+                    break;
+                case "2>&1":
+                    merge = true;
+                    break;
+                case "|":
+                case ";":
+                case "&&":
+                case "||":
+                    {
                     if (words.isEmpty()) {
                         if (token.text().equals(";") && pipeline.isEmpty()) {
                             continue;
                         }
                         throw new ShellError("syntax error near '" + token.text() + "'");
                     }
-                    pipeline.add(new Command(List.copyOf(words), in, out, append, drop, merge));
+                    pipeline.add(new Command(com.p2s.P2SBackport.listCopyOf(words), in, out, append, drop, merge));
                     words.clear();
                     in = null;
                     out = null;
@@ -270,12 +464,14 @@ public final class Shell {
                     drop = false;
                     merge = false;
                     if (!token.text().equals("|")) {
-                        steps.add(new Step(connector, List.copyOf(pipeline)));
+                        steps.add(new Step(connector, com.p2s.P2SBackport.listCopyOf(pipeline)));
                         pipeline.clear();
                         connector = token.text();
                     }
                 }
-                default -> throw new ShellError("unsupported operator " + token.text());
+                    break;
+                default:
+                    throw new ShellError("unsupported operator " + token.text());
             }
         }
         if (!pipeline.isEmpty()) {
@@ -309,7 +505,7 @@ public final class Shell {
                 input = readFile(command.stdinFile());
             }
             List<String> args = expand(command.words());
-            String name = args.removeFirst();
+            String name = args.remove(0);
             Out out;
             try {
                 out = dispatch(name, args, input);
@@ -391,7 +587,7 @@ public final class Shell {
         try {
             collect(dir, candidates, 0);
         } catch (VfsException | ShellError ex) {
-            return List.of();
+            return com.p2s.P2SBackport.listOf();
         }
         List<String> matches = new ArrayList<>();
         for (String candidate : candidates) {
@@ -419,41 +615,116 @@ public final class Shell {
         }
     }
 
-    record Out(String text, int status, String err) {
+    static final class Out {
+        private final String text;
+        private final int status;
+        private final String err;
+
+        public Out(String text, int status, String err) {
+            this.text = text;
+            this.status = status;
+            this.err = err;
+        }
+
         Out(String text, int status) {
             this(text, status, "");
+        }
+
+        public String text() {
+            return text;
+        }
+
+        public int status() {
+            return status;
+        }
+
+        public String err() {
+            return err;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Out)) return false;
+            Out other = (Out) o;
+            return java.util.Objects.equals(this.text, other.text) && this.status == other.status && java.util.Objects.equals(this.err, other.err);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(text, status, err);
+        }
+
+        @Override
+        public String toString() {
+            return "Out[text=" + this.text + ", status=" + this.status + ", err=" + this.err + "]";
         }
     }
 
     private Out dispatch(String name, List<String> args, String stdin) {
-        return switch (name) {
-            case "echo" -> echo(args);
-            case "printf" -> printf(args);
-            case "ls" -> ls(args);
-            case "cat" -> new Out(String.join("", inputs(files(args), stdin)), 0);
-            case "head" -> headTail(args, stdin, true);
-            case "tail" -> headTail(args, stdin, false);
-            case "wc" -> wc(args, stdin);
-            case "grep" -> grep(args, stdin);
-            case "find" -> find(args);
-            case "sed" -> sed(args, stdin);
-            case "sort" -> sort(args, stdin);
-            case "uniq" -> uniq(args, stdin);
-            case "cut" -> cut(args, stdin);
-            case "tr" -> tr(args, stdin);
-            case "cp" -> cp(args);
-            case "mv" -> mv(args);
-            case "rm" -> rm(args);
-            case "tee" -> tee(args, stdin);
-            case "diff" -> diff(args);
-            case "tomlfmt" -> tomlfmt(args);
-            case "true" -> new Out("", 0);
-            case "false" -> new Out("", 1);
-            case "cd", "pwd", "export", "source", "bash", "sh", "python", "python3", "node", "awk", "xargs", "curl", "wget" ->
-                    throw new ShellError("not available here. Supported commands: " + String.join(" ", COMMANDS)
+        switch (name) {
+            case "echo":
+                return echo(args);
+            case "printf":
+                return printf(args);
+            case "ls":
+                return ls(args);
+            case "cat":
+                return new Out(String.join("", inputs(files(args), stdin)), 0);
+            case "head":
+                return headTail(args, stdin, true);
+            case "tail":
+                return headTail(args, stdin, false);
+            case "wc":
+                return wc(args, stdin);
+            case "grep":
+                return grep(args, stdin);
+            case "find":
+                return find(args);
+            case "sed":
+                return sed(args, stdin);
+            case "sort":
+                return sort(args, stdin);
+            case "uniq":
+                return uniq(args, stdin);
+            case "cut":
+                return cut(args, stdin);
+            case "tr":
+                return tr(args, stdin);
+            case "cp":
+                return cp(args);
+            case "mv":
+                return mv(args);
+            case "rm":
+                return rm(args);
+            case "tee":
+                return tee(args, stdin);
+            case "diff":
+                return diff(args);
+            case "tomlfmt":
+                return tomlfmt(args);
+            case "true":
+                return new Out("", 0);
+            case "false":
+                return new Out("", 1);
+            case "cd":
+            case "pwd":
+            case "export":
+            case "source":
+            case "bash":
+            case "sh":
+            case "python":
+            case "python3":
+            case "node":
+            case "awk":
+            case "xargs":
+            case "curl":
+            case "wget":
+                throw new ShellError("not available here. Supported commands: " + String.join(" ", COMMANDS)
                             + ". For logic or loops use the script tool");
-            default -> throw new ShellError("command not found. Supported commands: " + String.join(" ", COMMANDS));
-        };
+            default:
+                throw new ShellError("command not found. Supported commands: " + String.join(" ", COMMANDS));
+        }
     }
 
     // ------------------------------------------------------------------ file helpers
@@ -493,7 +764,7 @@ public final class Shell {
 
     private List<String> inputs(List<String> files, String stdin) {
         if (files.isEmpty()) {
-            return List.of(stdin == null ? "" : stdin);
+            return com.p2s.P2SBackport.listOf(stdin == null ? "" : stdin);
         }
         List<String> out = new ArrayList<>();
         for (String file : files) {
@@ -598,7 +869,7 @@ public final class Shell {
         if (args.isEmpty()) {
             throw new ShellError("usage: printf FORMAT [ARG...]");
         }
-        String format = unescape(args.getFirst());
+        String format = unescape(args.get(0));
         List<String> values = args.subList(1, args.size());
         StringBuilder out = new StringBuilder();
         int used = 0;
@@ -618,15 +889,21 @@ public final class Shell {
                 String value = used + consumed < values.size() ? values.get(used + consumed) : "";
                 consumed++;
                 switch (spec) {
-                    case 's' -> out.append(value);
-                    case 'd', 'i' -> {
+                    case 's':
+                        out.append(value);
+                        break;
+                    case 'd':
+                    case 'i':
+                        {
                         try {
                             out.append(value.isEmpty() ? 0 : Long.parseLong(value.trim()));
                         } catch (NumberFormatException ex) {
                             throw new ShellError("invalid number '" + value + "'");
                         }
                     }
-                    default -> throw new ShellError("unsupported format %" + spec + " (use %s, %d, %%)");
+                        break;
+                    default:
+                        throw new ShellError("unsupported format %" + spec + " (use %s, %d, %%)");
                 }
             }
             used += consumed;
@@ -644,10 +921,18 @@ public final class Shell {
             if (c == '\\' && i + 1 < text.length()) {
                 char n = text.charAt(++i);
                 switch (n) {
-                    case 'n' -> out.append('\n');
-                    case 't' -> out.append('\t');
-                    case '\\' -> out.append('\\');
-                    default -> out.append('\\').append(n);
+                    case 'n':
+                        out.append('\n');
+                        break;
+                    case 't':
+                        out.append('\t');
+                        break;
+                    case '\\':
+                        out.append('\\');
+                        break;
+                    default:
+                        out.append('\\').append(n);
+                        break;
                 }
             } else {
                 out.append(c);
@@ -658,7 +943,7 @@ public final class Shell {
 
     private Out ls(List<String> args) {
         Opts opts = new Opts(args, "", "laR1", '\0');
-        List<String> targets = opts.operands.isEmpty() ? List.of("") : opts.operands;
+        List<String> targets = opts.operands.isEmpty() ? com.p2s.P2SBackport.listOf("") : opts.operands;
         StringBuilder out = new StringBuilder();
         for (String target : targets) {
             try {
@@ -723,7 +1008,7 @@ public final class Shell {
                 parts.add(String.valueOf(text.chars().filter(ch -> ch == '\n').count()));
             }
             if (all || opts.has('w')) {
-                parts.add(String.valueOf(text.isBlank() ? 0 : text.trim().split("\\s+").length));
+                parts.add(String.valueOf(com.p2s.P2SBackport.isBlank(text) ? 0 : text.trim().split("\\s+").length));
             }
             if (all || opts.has('c')) {
                 parts.add(String.valueOf(text.length()));
@@ -745,7 +1030,7 @@ public final class Shell {
             if (operands.isEmpty()) {
                 throw new ShellError("usage: grep [OPTIONS] PATTERN [FILE...]");
             }
-            patterns.add(operands.removeFirst());
+            patterns.add(operands.remove(0));
         }
         boolean recursive = opts.has('r') || opts.has('R');
         List<Pattern> compiled = new ArrayList<>();
@@ -833,24 +1118,31 @@ public final class Shell {
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i);
             switch (arg) {
-                case "-name", "-iname" -> {
+                case "-name":
+                case "-iname":
+                    {
                     if (i + 1 >= args.size()) {
                         throw new ShellError("missing argument to " + arg);
                     }
                     name = args.get(++i);
                 }
-                case "-type" -> {
+                    break;
+                case "-type":
+                    {
                     if (i + 1 >= args.size()) {
                         throw new ShellError("missing argument to -type");
                     }
                     type = args.get(++i);
                 }
-                default -> {
+                    break;
+                default:
+                    {
                     if (arg.startsWith("-")) {
                         throw new ShellError("unsupported predicate " + arg + " (use -name, -type)");
                     }
                     root = arg.equals(".") ? "" : arg;
                 }
+                    break;
             }
         }
         Set<String> all = new TreeSet<>();
@@ -899,7 +1191,7 @@ public final class Shell {
 
     private Out uniq(List<String> args, String stdin) {
         Opts opts = new Opts(args, "", "cdu", '\0');
-        List<String> lines = lines(inputs(opts.operands, stdin).getFirst());
+        List<String> lines = lines(inputs(opts.operands, stdin).get(0));
         StringBuilder out = new StringBuilder();
         int i = 0;
         while (i < lines.size()) {
@@ -929,7 +1221,7 @@ public final class Shell {
         }
         List<int[]> ranges = parseRanges(list);
         StringBuilder out = new StringBuilder();
-        for (String line : lines(inputs(opts.operands, stdin).getFirst())) {
+        for (String line : lines(inputs(opts.operands, stdin).get(0))) {
             if (byChars) {
                 StringBuilder picked = new StringBuilder();
                 for (int i = 0; i < line.length(); i++) {
@@ -1077,7 +1369,7 @@ public final class Shell {
         List<String> operands = files(args);
         try {
             if (operands.size() == 1) {
-                String path = VfsPaths.normalize(operands.getFirst(), false);
+                String path = VfsPaths.normalize(operands.get(0), false);
                 String committed;
                 try {
                     committed = fs.readCommitted(path);
@@ -1104,7 +1396,7 @@ public final class Shell {
         if (opts.operands.size() != 1) {
             throw new ShellError("usage: tomlfmt [-i] WORKSPACE_FILE");
         }
-        String path = opts.operands.getFirst();
+        String path = opts.operands.get(0);
         try {
             String formatted = WorkspaceDocs.print(WorkspaceDocs.parse(readFile(path)));
             if (opts.has('i')) {
@@ -1135,10 +1427,18 @@ public final class Shell {
             } else if (arg.startsWith("-") && arg.length() > 1 && !arg.equals("-")) {
                 for (char f : arg.substring(1).toCharArray()) {
                     switch (f) {
-                        case 'n' -> quiet = true;
-                        case 'i' -> inPlace = true;
-                        case 'E', 'r' -> extended = true;
-                        default -> throw new ShellError("unsupported option -" + f);
+                        case 'n':
+                            quiet = true;
+                            break;
+                        case 'i':
+                            inPlace = true;
+                            break;
+                        case 'E':
+                        case 'r':
+                            extended = true;
+                            break;
+                        default:
+                            throw new ShellError("unsupported option -" + f);
                     }
                 }
             } else if (scripts.isEmpty()) {
@@ -1171,7 +1471,17 @@ public final class Shell {
         return new Out(out.toString(), 0);
     }
 
-    private record Address(int line, boolean last, Pattern pattern) {
+    private static final class Address {
+        private final int line;
+        private final boolean last;
+        private final Pattern pattern;
+
+        private Address(int line, boolean last, Pattern pattern) {
+            this.line = line;
+            this.last = last;
+            this.pattern = pattern;
+        }
+
         boolean matches(int number, boolean isLast, String text) {
             if (last) {
                 return isLast;
@@ -1180,6 +1490,36 @@ public final class Shell {
                 return pattern.matcher(text).find();
             }
             return number == line;
+        }
+
+        public int line() {
+            return line;
+        }
+
+        public boolean last() {
+            return last;
+        }
+
+        public Pattern pattern() {
+            return pattern;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Address)) return false;
+            Address other = (Address) o;
+            return this.line == other.line && this.last == other.last && java.util.Objects.equals(this.pattern, other.pattern);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(line, last, pattern);
+        }
+
+        @Override
+        public String toString() {
+            return "Address[line=" + this.line + ", last=" + this.last + ", pattern=" + this.pattern + "]";
         }
     }
 
@@ -1226,7 +1566,8 @@ public final class Shell {
             }
             command.name = s.charAt(pos[0]++);
             switch (command.name) {
-                case 's' -> {
+                case 's':
+                    {
                     if (pos[0] >= s.length()) {
                         throw new ShellError("sed: unterminated s command");
                     }
@@ -1249,9 +1590,16 @@ public final class Shell {
                     command.regex = PosixRegex.compile(pattern, extended, false, ignoreCase, false);
                     command.replacement = PosixRegex.replacement(replacement);
                 }
-                case 'p', 'd', 'q', '=' -> {
+                    break;
+                case 'p':
+                case 'd':
+                case 'q':
+                case '=':
+                    {
                 }
-                default -> throw new ShellError("sed: unsupported command '" + command.name + "' (supported: s p d q =)");
+                    break;
+                default:
+                    throw new ShellError("sed: unsupported command '" + command.name + "' (supported: s p d q =)");
             }
             commands.add(command);
         }
@@ -1332,7 +1680,8 @@ public final class Shell {
                     continue;
                 }
                 switch (command.name) {
-                    case 's' -> {
+                    case 's':
+                        {
                         String replaced = substitute(command, line);
                         if (!replaced.equals(line) || command.regex.matcher(line).find()) {
                             line = replaced;
@@ -1341,19 +1690,29 @@ public final class Shell {
                             }
                         }
                     }
-                    case 'p' -> out.add(line);
-                    case '=' -> out.add(String.valueOf(n + 1));
-                    case 'd' -> {
+                        break;
+                    case 'p':
+                        out.add(line);
+                        break;
+                    case '=':
+                        out.add(String.valueOf(n + 1));
+                        break;
+                    case 'd':
+                        {
                         deleted = true;
                     }
-                    case 'q' -> {
+                        break;
+                    case 'q':
+                        {
                         if (!quiet) {
                             out.add(line);
                         }
                         break outer;
                     }
-                    default -> {
+                    default:
+                        {
                     }
+                        break;
                 }
                 if (deleted) {
                     break;

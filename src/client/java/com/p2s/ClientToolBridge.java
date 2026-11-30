@@ -3,7 +3,8 @@ package com.p2s;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import com.p2s.compat.P2SClientNetworkCompat;
+import com.p2s.network.C2SToolBridgePayload;
 import net.minecraft.client.Minecraft;
 
 import java.util.Map;
@@ -41,7 +42,7 @@ public final class ClientToolBridge {
         PendingRequest pending = new PendingRequest(future,
                 () -> epoch == CONNECTION_EPOCH.get() && isActive.getAsBoolean());
         PENDING.put(requestId, pending);
-        future.orTimeout(20, TimeUnit.SECONDS).whenComplete((ignored, ex) -> PENDING.remove(requestId, pending));
+        P2SBackport.orTimeout(future, 20, TimeUnit.SECONDS).whenComplete((ignored, ex) -> PENDING.remove(requestId, pending));
 
         JsonObject payload = args == null ? new JsonObject() : args.deepCopy();
         if ("propose_patch".equals(toolName) || "stage_workspace_file".equals(toolName)) {
@@ -78,7 +79,7 @@ public final class ClientToolBridge {
             future.completeExceptionally(new IllegalStateException("Minecraft client is unavailable"));
             return future;
         }
-        mc.execute(() -> {
+        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
             try {
                 if (future.isDone()) {
                     return;
@@ -95,10 +96,10 @@ public final class ClientToolBridge {
                 }
                 // Packets on one connection arrive in order, so chunks precede the call.
                 for (String chunk : chunks) {
-                    ClientPlayNetworking.send(new com.p2s.network.C2SToolBridgePayload(
+                    P2SClientNetworkCompat.send(new C2SToolBridgePayload(
                             requestId + "-chunk", "__p2s_upload_chunk", chunk));
                 }
-                ClientPlayNetworking.send(new com.p2s.network.C2SToolBridgePayload(
+                P2SClientNetworkCompat.send(new C2SToolBridgePayload(
                         requestId, toolName == null ? "" : toolName, finalArgumentsJson));
             } catch (Exception ex) {
                 future.completeExceptionally(ex);
@@ -114,7 +115,7 @@ public final class ClientToolBridge {
     }
 
     public static void onToolResponse(String requestId, boolean ok, String responseJson, String error) {
-        if (requestId == null || requestId.isBlank()) {
+        if (requestId == null || P2SBackport.isBlank(requestId)) {
             return;
         }
         PendingRequest pending = PENDING.remove(requestId);
@@ -129,13 +130,46 @@ public final class ClientToolBridge {
             if (!ok) {
                 throw new IllegalStateException(error == null ? "Tool bridge failed" : error);
             }
-            JsonObject payload = JsonParser.parseString(responseJson == null || responseJson.isBlank() ? "{}" : responseJson).getAsJsonObject();
+            JsonObject payload = P2SJson.parse(responseJson == null || P2SBackport.isBlank(responseJson) ? "{}" : responseJson).getAsJsonObject();
             future.complete(payload);
         } catch (Exception ex) {
             future.completeExceptionally(ex);
         }
     }
 
-    private record PendingRequest(CompletableFuture<JsonObject> future, BooleanSupplier isActive) {
+    private static final class PendingRequest {
+        private final CompletableFuture<JsonObject> future;
+        private final BooleanSupplier isActive;
+
+        private PendingRequest(CompletableFuture<JsonObject> future, BooleanSupplier isActive) {
+            this.future = future;
+            this.isActive = isActive;
+        }
+
+        public CompletableFuture<JsonObject> future() {
+            return future;
+        }
+
+        public BooleanSupplier isActive() {
+            return isActive;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PendingRequest)) return false;
+            PendingRequest other = (PendingRequest) o;
+            return java.util.Objects.equals(this.future, other.future) && java.util.Objects.equals(this.isActive, other.isActive);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(future, isActive);
+        }
+
+        @Override
+        public String toString() {
+            return "PendingRequest[future=" + this.future + ", isActive=" + this.isActive + "]";
+        }
     }
 }

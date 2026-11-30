@@ -56,7 +56,46 @@ public final class ToolExtensions {
         AbortSignal signal();
     }
 
-    record Registered(ToolDefinition definition, Handler handler, String owner) {
+    static final class Registered {
+        private final ToolDefinition definition;
+        private final Handler handler;
+        private final String owner;
+
+        public Registered(ToolDefinition definition, Handler handler, String owner) {
+            this.definition = definition;
+            this.handler = handler;
+            this.owner = owner;
+        }
+
+        public ToolDefinition definition() {
+            return definition;
+        }
+
+        public Handler handler() {
+            return handler;
+        }
+
+        public String owner() {
+            return owner;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Registered)) return false;
+            Registered other = (Registered) o;
+            return java.util.Objects.equals(this.definition, other.definition) && java.util.Objects.equals(this.handler, other.handler) && java.util.Objects.equals(this.owner, other.owner);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(definition, handler, owner);
+        }
+
+        @Override
+        public String toString() {
+            return "Registered[definition=" + this.definition + ", handler=" + this.handler + ", owner=" + this.owner + "]";
+        }
     }
 
     /** Registers one tool; used by {@link #load} and tests. */
@@ -77,7 +116,7 @@ public final class ToolExtensions {
         if (TOOLS.containsKey(name)) {
             throw new IllegalArgumentException("Tool '" + name + "' is already registered by " + TOOLS.get(name).owner());
         }
-        TOOLS.put(name, new Registered(new ToolDefinition(name, true, effects == null ? java.util.Set.of() : effects,
+        TOOLS.put(name, new Registered(new ToolDefinition(name, true, effects == null ? com.p2s.P2SBackport.setOf() : effects,
                 declaration), handler, owner == null ? "unknown" : owner));
         ORDER.add(name);
     }
@@ -85,8 +124,8 @@ public final class ToolExtensions {
     /** Loads every {@code p2s-tools} entrypoint; failures are logged and skip that provider only. */
     public static void load() {
         try {
-            var container = net.fabricmc.loader.api.FabricLoader.getInstance();
-            for (var entry : container.getEntrypointContainers(ENTRYPOINT, Provider.class)) {
+            net.fabricmc.loader.api.FabricLoader container = net.fabricmc.loader.api.FabricLoader.getInstance();
+            for (net.fabricmc.loader.api.entrypoint.EntrypointContainer<ToolExtensions.Provider> entry : container.getEntrypointContainers(ENTRYPOINT, Provider.class)) {
                 String owner = entry.getProvider().getMetadata().getId();
                 try {
                     entry.getEntrypoint().register((declaration, effects, handler) -> register(owner, declaration, effects, handler));

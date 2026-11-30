@@ -24,19 +24,19 @@ import static org.junit.jupiter.api.Assertions.*;
 class ToolWiringTest {
     @Test
     void transportAdvertisesLegacyDeclarationsInCatalogOrderAndKeepsNoToolMode() throws Exception {
-        Set<String> allowed = Set.of("read_workspace_file", "propose_patch");
+        Set<String> allowed = com.p2s.P2SBackport.setOf("read_workspace_file", "propose_patch");
         // Registered in reverse on purpose: advertised order must follow the catalog.
-        var registry = ToolRegistry.builder()
+        ToolRegistry registry = ToolRegistry.builder()
                 .register("propose_patch", invocation -> ok())
                 .register("read_workspace_file", invocation -> ok())
                 .build();
         JsonArray expected = new JsonArray();
-        for (var definition : legacyDefinitions()) {
+        for (com.google.gson.JsonElement definition : legacyDefinitions()) {
             if (allowed.contains(definition.getAsJsonObject().getAsJsonObject("function").get("name").getAsString())) {
                 expected.add(definition);
             }
         }
-        var context = new StreamFunction.Context("system", List.of(), RegistryTools.from(registry, () -> true, null));
+        com.p2s.agent.core.StreamFunction.Context context = new StreamFunction.Context("system", com.p2s.P2SBackport.listOf(), RegistryTools.from(registry, () -> true, null));
 
         JsonObject body = OpenAiChatCompletions.buildRequestBody(context, "test-model", true, false);
         assertEquals(expected, body.getAsJsonArray("tools"));
@@ -56,7 +56,7 @@ class ToolWiringTest {
         Set<String> advertised = ToolCatalog.all().stream().map(ToolDefinition::name).collect(Collectors.toSet());
         assertEquals(advertised, registry.toolNames());
 
-        var context = new StreamFunction.Context("", List.of(), RegistryTools.from(registry, () -> true, null));
+        com.p2s.agent.core.StreamFunction.Context context = new StreamFunction.Context("", com.p2s.P2SBackport.listOf(), RegistryTools.from(registry, () -> true, null));
         JsonObject body = OpenAiChatCompletions.buildRequestBody(context, "m", true, true);
         assertEquals(legacyDefinitions(), body.getAsJsonArray("tools"));
     }
@@ -72,26 +72,26 @@ class ToolWiringTest {
 
     @Test
     void profileAllowListLimitsAdvertisedTools() {
-        var registry = ToolRegistry.builder()
-                .allowOnly(List.of("read_skill"))
+        ToolRegistry registry = ToolRegistry.builder()
+                .allowOnly(com.p2s.P2SBackport.listOf("read_skill"))
                 .register("read_skill", invocation -> ok())
                 .register("propose_patch", invocation -> ok())
                 .build();
-        var tools = RegistryTools.from(registry, () -> true, null);
-        assertEquals(List.of("read_skill"), tools.stream().map(AgentTool::name).toList());
+        java.util.List<com.p2s.agent.core.AgentTool> tools = RegistryTools.from(registry, () -> true, null);
+        assertEquals(com.p2s.P2SBackport.listOf("read_skill"), com.p2s.P2SBackport.toList(tools.stream().map(AgentTool::name)));
     }
 
     @Test
     void defaultProfilesOnlyAdvertiseRegisteredLegacyToolsInLegacyMode() throws Exception {
-        var method = SubagentManager.class.getDeclaredMethod("createToolRegistry",
+        java.lang.reflect.Method method = SubagentManager.class.getDeclaredMethod("createToolRegistry",
                 Class.forName("com.p2s.SubagentManager$SubagentTask"), Set.class);
         method.setAccessible(true);
-        var registry = (ToolRegistry) method.invoke(null, new Object[]{null, Set.of()});
-        for (String profile : List.of("general-planner", "block-id-searcher", "patch-planner")) {
-            try (var input = getClass().getResourceAsStream("/p2s_default_profiles/" + profile + ".json")) {
+        ToolRegistry registry = (ToolRegistry) method.invoke(null, new Object[]{null, com.p2s.P2SBackport.setOf()});
+        for (String profile : com.p2s.P2SBackport.listOf("general-planner", "block-id-searcher", "patch-planner")) {
+            try (java.io.InputStream input = getClass().getResourceAsStream("/p2s_default_profiles/" + profile + ".json")) {
                 assertNotNull(input, "Missing profile: " + profile);
-                JsonObject definition = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
-                for (var tool : definition.getAsJsonArray("allowed_tools")) {
+                JsonObject definition = com.p2s.P2SJson.parse(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
+                for (com.google.gson.JsonElement tool : definition.getAsJsonArray("allowed_tools")) {
                     String name = tool.getAsString();
                     if (ToolCatalog.find(name) != null) {
                         assertTrue(registry.toolNames().contains(name), profile + " advertises unimplemented legacy tool " + name);
@@ -105,7 +105,7 @@ class ToolWiringTest {
     }
 
     private static ToolRegistry mainRegistry() throws Exception {
-        var method = ClientAgentManager.class.getDeclaredMethod("createToolRegistry",
+        java.lang.reflect.Method method = ClientAgentManager.class.getDeclaredMethod("createToolRegistry",
                 Class.forName("com.p2s.ClientAgentManager$LocalSession"), AgentRunGuard.RunIdentity.class);
         method.setAccessible(true);
         return (ToolRegistry) method.invoke(null, new Object[]{null, null});

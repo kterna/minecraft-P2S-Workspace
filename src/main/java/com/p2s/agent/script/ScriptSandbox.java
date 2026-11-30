@@ -12,17 +12,16 @@ import com.p2s.agent.vfs.OverlayFs;
 import com.p2s.agent.vfs.VfsException;
 import com.p2s.agent.vfs.VirtualFs;
 import com.p2s.agent.vfs.WorkspaceDocs;
+import org.mozilla.javascript.BaseFunction;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.ContextFactory;
 import org.mozilla.javascript.EcmaError;
 import org.mozilla.javascript.EvaluatorException;
 import org.mozilla.javascript.Function;
 import org.mozilla.javascript.JavaScriptException;
-import org.mozilla.javascript.LambdaFunction;
 import org.mozilla.javascript.RhinoException;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.ScriptableObject;
-import org.mozilla.javascript.SerializableCallable;
 import org.mozilla.javascript.Undefined;
 
 import java.util.ArrayList;
@@ -64,19 +63,115 @@ public final class ScriptSandbox {
     }
 
     /** Limits of one run; the script's {@code // @options:} line may change them within bounds. */
-    public record Options(long timeoutMs, int maxOutputChars) {
+    public static final class Options {
+        private final long timeoutMs;
+        private final int maxOutputChars;
+
+        public Options(long timeoutMs, int maxOutputChars) {
+            this.timeoutMs = timeoutMs;
+            this.maxOutputChars = maxOutputChars;
+        }
+
         public static Options defaults() {
             return new Options(30_000, 40_000);
         }
+
+        public long timeoutMs() {
+            return timeoutMs;
+        }
+
+        public int maxOutputChars() {
+            return maxOutputChars;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Options)) return false;
+            Options other = (Options) o;
+            return this.timeoutMs == other.timeoutMs && this.maxOutputChars == other.maxOutputChars;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(timeoutMs, maxOutputChars);
+        }
+
+        @Override
+        public String toString() {
+            return "Options[timeoutMs=" + this.timeoutMs + ", maxOutputChars=" + this.maxOutputChars + "]";
+        }
     }
 
-    public record NestedCall(String tool, boolean ok, String error, long millis) {
+    public static final class NestedCall {
+        private final String tool;
+        private final boolean ok;
+        private final String error;
+        private final long millis;
+
+        public NestedCall(String tool, boolean ok, String error, long millis) {
+            this.tool = tool;
+            this.ok = ok;
+            this.error = error;
+            this.millis = millis;
+        }
+
+        public String tool() {
+            return tool;
+        }
+
+        public boolean ok() {
+            return ok;
+        }
+
+        public String error() {
+            return error;
+        }
+
+        public long millis() {
+            return millis;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof NestedCall)) return false;
+            NestedCall other = (NestedCall) o;
+            return java.util.Objects.equals(this.tool, other.tool) && this.ok == other.ok && java.util.Objects.equals(this.error, other.error) && this.millis == other.millis;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(tool, ok, error, millis);
+        }
+
+        @Override
+        public String toString() {
+            return "NestedCall[tool=" + this.tool + ", ok=" + this.ok + ", error=" + this.error + ", millis=" + this.millis + "]";
+        }
     }
 
-    public record Result(boolean ok, String output, String console, String error, long wallMillis,
-                         List<NestedCall> calls, List<OverlayFs.CommitResult> commits,
-                         Map<String, JsonElement> storeUpdates) {
-        /** Tool payload returned to the model. */
+    public static final class Result {
+        private final boolean ok;
+        private final String output;
+        private final String console;
+        private final String error;
+        private final long wallMillis;
+        private final List<NestedCall> calls;
+        private final List<OverlayFs.CommitResult> commits;
+        private final Map<String, JsonElement> storeUpdates;
+
+        public Result(boolean ok, String output, String console, String error, long wallMillis, List<NestedCall> calls, List<OverlayFs.CommitResult> commits, Map<String, JsonElement> storeUpdates) {
+            this.ok = ok;
+            this.output = output;
+            this.console = console;
+            this.error = error;
+            this.wallMillis = wallMillis;
+            this.calls = calls;
+            this.commits = commits;
+            this.storeUpdates = storeUpdates;
+        }
+
         public JsonObject toPayload(int maxCallsListed) {
             JsonObject payload = new JsonObject();
             payload.addProperty("ok", ok);
@@ -122,6 +217,56 @@ public final class ScriptSandbox {
             }
             return payload;
         }
+
+        public boolean ok() {
+            return ok;
+        }
+
+        public String output() {
+            return output;
+        }
+
+        public String console() {
+            return console;
+        }
+
+        public String error() {
+            return error;
+        }
+
+        public long wallMillis() {
+            return wallMillis;
+        }
+
+        public List<NestedCall> calls() {
+            return calls;
+        }
+
+        public List<OverlayFs.CommitResult> commits() {
+            return commits;
+        }
+
+        public Map<String, JsonElement> storeUpdates() {
+            return storeUpdates;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Result)) return false;
+            Result other = (Result) o;
+            return this.ok == other.ok && java.util.Objects.equals(this.output, other.output) && java.util.Objects.equals(this.console, other.console) && java.util.Objects.equals(this.error, other.error) && this.wallMillis == other.wallMillis && java.util.Objects.equals(this.calls, other.calls) && java.util.Objects.equals(this.commits, other.commits) && java.util.Objects.equals(this.storeUpdates, other.storeUpdates);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(ok, output, console, error, wallMillis, calls, commits, storeUpdates);
+        }
+
+        @Override
+        public String toString() {
+            return "Result[ok=" + this.ok + ", output=" + this.output + ", console=" + this.console + ", error=" + this.error + ", wallMillis=" + this.wallMillis + ", calls=" + this.calls + ", commits=" + this.commits + ", storeUpdates=" + this.storeUpdates + "]";
+        }
     }
 
     /**
@@ -148,11 +293,11 @@ public final class ScriptSandbox {
         // Tools see a signal that also fires at the deadline, so a slow call cannot outlive the script.
         AbortSignal scriptSignal = AbortSignal.create();
         AbortSignal.Registration parent = signal.onAbort(() -> scriptSignal.abort(signal.reason()));
-        var timer = TIMERS.schedule(() -> scriptSignal.abort("Script timed out"), options.timeoutMs(), TimeUnit.MILLISECONDS);
+        java.util.concurrent.ScheduledFuture<Boolean> timer = TIMERS.schedule(() -> scriptSignal.abort("Script timed out"), options.timeoutMs(), TimeUnit.MILLISECONDS);
         state.toolSignal = scriptSignal;
         try (Context cx = FACTORY.enterContext()) {
             cx.setLanguageVersion(Context.VERSION_ES6);
-            cx.setInterpretedMode(true);
+            cx.setOptimizationLevel(-1);
             cx.setInstructionObserverThreshold(10_000);
             cx.setMaximumInterpreterStackDepth(1_000);
             cx.setClassShutter(className -> false);
@@ -191,12 +336,12 @@ public final class ScriptSandbox {
     /** {@code // @options: {"timeout_ms": 60000, "max_output_chars": 20000}} on the first line. */
     static Options parseOptions(String source, Options defaults) {
         Options base = options(defaults);
-        String first = source == null ? "" : source.lines().findFirst().orElse("").trim();
+        String first = source == null ? "" : com.p2s.P2SBackport.lines(source).findFirst().orElse("").trim();
         if (!first.startsWith("// @options:")) {
             return base;
         }
         try {
-            JsonObject json = JsonParser.parseString(first.substring("// @options:".length())).getAsJsonObject();
+            JsonObject json = com.p2s.P2SJson.parse(first.substring("// @options:".length())).getAsJsonObject();
             long timeout = json.has("timeout_ms") ? json.get("timeout_ms").getAsLong() : base.timeoutMs();
             int output = json.has("max_output_chars") ? json.get("max_output_chars").getAsInt() : base.maxOutputChars();
             return new Options(Math.max(1_000, Math.min(120_000, timeout)), Math.max(1_000, Math.min(100_000, output)));
@@ -207,7 +352,7 @@ public final class ScriptSandbox {
 
     private static String stripOptionsLine(String source) {
         String text = source == null ? "" : source;
-        if (text.stripLeading().startsWith("// @options:")) {
+        if (com.p2s.P2SBackport.stripLeading(text).startsWith("// @options:")) {
             int newline = text.indexOf('\n');
             // Keep the line break so line numbers in errors stay the same.
             return newline < 0 ? "" : text.substring(newline);
@@ -218,7 +363,8 @@ public final class ScriptSandbox {
     private static String describeJsError(JavaScriptException ex) {
         Object value = ex.getValue();
         String message = null;
-        if (value instanceof Scriptable error) {
+        if (value instanceof Scriptable) {
+            Scriptable error = (Scriptable) value;
             Object m = ScriptableObject.getProperty(error, "message");
             if (m != Scriptable.NOT_FOUND && m != null && !(m instanceof Scriptable)) {
                 message = String.valueOf(m);
@@ -248,21 +394,19 @@ public final class ScriptSandbox {
                 + text.substring(text.length() - tail);
     }
 
-    private static final String PRELUDE = """
-            var console = { log: function () { __console(Array.prototype.slice.call(arguments)); } };
-            console.info = console.warn = console.error = console.debug = console.log;
-            Promise.all = function (xs) { return Array.prototype.slice.call(xs); };
-            Promise.allSettled = function (xs) {
-              return Array.prototype.slice.call(xs).map(function (v) { return { status: 'fulfilled', value: v }; });
-            };
-            (function () {
-              var repeat = String.prototype.repeat;
-              String.prototype.repeat = function (n) {
-                if (this.length * n > 4000000) { throw new RangeError('repeat result too large'); }
-                return repeat.call(this, n);
-              };
-            })();
-            """;
+    private static final String PRELUDE = "var console = { log: function () { __console(Array.prototype.slice.call(arguments)); } };\n"
+            + "console.info = console.warn = console.error = console.debug = console.log;\n"
+            + "Promise.all = function (xs) { return Array.prototype.slice.call(xs); };\n"
+            + "Promise.allSettled = function (xs) {\n"
+            + "  return Array.prototype.slice.call(xs).map(function (v) { return { status: 'fulfilled', value: v }; });\n"
+            + "};\n"
+            + "(function () {\n"
+            + "  var repeat = String.prototype.repeat;\n"
+            + "  String.prototype.repeat = function (n) {\n"
+            + "    if (this.length * n > 4000000) { throw new RangeError('repeat result too large'); }\n"
+            + "    return repeat.call(this, n);\n"
+            + "  };\n"
+            + "})();\n";
 
     /** Ends the script successfully ({@code exit()}). */
     private static final class ExitSignal extends Error {
@@ -282,11 +426,15 @@ public final class ScriptSandbox {
         @Override
         protected void observeInstructionCount(Context cx, int instructionCount) {
             Object deadline = cx.getThreadLocal(DEADLINE_KEY);
-            if (deadline instanceof Long until && System.nanoTime() > until) {
+            if (deadline instanceof Long && System.nanoTime() > (Long) deadline) {
                 throw new StopSignal("Script timed out");
             }
-            if (cx.getThreadLocal(SIGNAL_KEY) instanceof AbortSignal signal && signal.isAborted()) {
-                throw new StopSignal(signal.reason().isBlank() ? "Script stopped" : signal.reason());
+            Object signalObj = cx.getThreadLocal(SIGNAL_KEY);
+            if (signalObj instanceof AbortSignal) {
+                AbortSignal signal = (AbortSignal) signalObj;
+                if (signal.isAborted()) {
+                    throw new StopSignal(com.p2s.P2SBackport.isBlank(signal.reason()) ? "Script stopped" : signal.reason());
+                }
             }
             Runtime runtime = Runtime.getRuntime();
             long used = runtime.totalMemory() - runtime.freeMemory();
@@ -319,7 +467,7 @@ public final class ScriptSandbox {
                 this.tools.put(tool.name(), tool);
             }
             this.fs = fs;
-            this.store = store == null ? Map.of() : store;
+            this.store = store == null ? com.p2s.P2SBackport.mapOf() : store;
             this.signal = signal;
             this.executor = executor;
             this.toolSignal = signal;
@@ -453,22 +601,31 @@ public final class ScriptSandbox {
 
         private void installGeo(Context cx, ScriptableObject scope) {
             Scriptable geo = cx.newObject(scope);
-            for (String shape : List.of("circle", "disk", "sphere", "dome", "cylinder", "cone", "torus", "spiral",
-                    "bezier", "arch")) {
+            for (String shape : com.p2s.P2SBackport.listOf("circle", "disk", "sphere", "dome", "cylinder", "cone", "torus", "spiral", "bezier", "arch")) {
                 define(geo, scope, shape, 1, (c, s, t, args) -> geoOp(c, s, () -> {
                     JsonObject o = toJsonObject(c, s, arg(args, 0));
-                    return switch (shape) {
-                        case "circle" -> Geo.circle(o);
-                        case "disk" -> Geo.disk(o);
-                        case "sphere" -> Geo.sphere(o);
-                        case "dome" -> Geo.dome(o);
-                        case "cylinder" -> Geo.cylinder(o);
-                        case "cone" -> Geo.cone(o);
-                        case "torus" -> Geo.torus(o);
-                        case "spiral" -> Geo.spiral(o);
-                        case "bezier" -> Geo.bezier(o);
-                        default -> Geo.arch(o);
-                    };
+                    switch (shape) {
+                        case "circle":
+                            return Geo.circle(o);
+                        case "disk":
+                            return Geo.disk(o);
+                        case "sphere":
+                            return Geo.sphere(o);
+                        case "dome":
+                            return Geo.dome(o);
+                        case "cylinder":
+                            return Geo.cylinder(o);
+                        case "cone":
+                            return Geo.cone(o);
+                        case "torus":
+                            return Geo.torus(o);
+                        case "spiral":
+                            return Geo.spiral(o);
+                        case "bezier":
+                            return Geo.bezier(o);
+                        default:
+                            return Geo.arch(o);
+                    }
                 }));
             }
             define(geo, scope, "translate", 2, (c, s, t, args) -> geoOp(c, s,
@@ -554,8 +711,8 @@ public final class ScriptSandbox {
                     try {
                         results[index + i] = running.get(i).join();
                     } catch (java.util.concurrent.CompletionException ex) {
-                        if (ex.getCause() instanceof StopSignal stop) {
-                            throw stop;
+                        if (ex.getCause() instanceof StopSignal) {
+                            throw (StopSignal) ex.getCause();
                         }
                         results[index + i] = batchError(String.valueOf(ex.getCause()));
                     }
@@ -614,7 +771,7 @@ public final class ScriptSandbox {
             if (++outputItems > 100_000) {
                 throw new StopSignal("Too many text() calls");
             }
-            if (!output.isEmpty()) {
+            if (output.length() > 0) {
                 output.append('\n');
             }
             output.append(text);
@@ -624,18 +781,18 @@ public final class ScriptSandbox {
         }
 
         Result commitAndFinish(long started) {
-            List<OverlayFs.CommitResult> commits = fs.hasChanges() ? fs.commit() : List.of();
+            List<OverlayFs.CommitResult> commits = fs.hasChanges() ? fs.commit() : com.p2s.P2SBackport.listOf();
             boolean ok = commits.stream().allMatch(OverlayFs.CommitResult::ok);
             String error = ok ? "" : "Some files could not be staged; see files[]";
             return new Result(ok, clip(output.toString(), maxOutput), String.join("\n", console), error,
-                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), List.copyOf(calls), commits,
-                    ok ? Map.copyOf(nonNullUpdates()) : Map.of());
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), com.p2s.P2SBackport.listCopyOf(calls), commits,
+                    ok ? com.p2s.P2SBackport.mapCopyOf(nonNullUpdates()) : com.p2s.P2SBackport.mapOf());
         }
 
         Result result(boolean ok, String error, long started, Options options) {
             return new Result(ok, clip(output.toString(), options.maxOutputChars()), String.join("\n", console),
                     error == null ? "" : error, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
-                    List.copyOf(calls), List.of(), Map.of());
+                    com.p2s.P2SBackport.listCopyOf(calls), com.p2s.P2SBackport.listOf(), com.p2s.P2SBackport.mapOf());
         }
 
         private Map<String, JsonElement> nonNullUpdates() {
@@ -704,7 +861,7 @@ public final class ScriptSandbox {
             if (Undefined.isUndefined(json)) {
                 return com.google.gson.JsonNull.INSTANCE;
             }
-            return JsonParser.parseString(Context.toString(json));
+            return com.p2s.P2SJson.parse(Context.toString(json));
         }
 
         private JsonObject toJsonObject(Context cx, Scriptable scope, Object value) {
@@ -743,8 +900,29 @@ public final class ScriptSandbox {
             return new JavaScriptException(error, "script", 0);
         }
 
-        private static void define(Scriptable target, Scriptable scope, String name, int arity, SerializableCallable body) {
-            ScriptableObject.putProperty(target, name, new LambdaFunction(scope, name, arity, body));
+        @FunctionalInterface
+        private interface ScriptFn {
+            Object call(Context cx, Scriptable scope, Scriptable thisObj, Object[] args);
+        }
+
+        private static void define(Scriptable target, Scriptable scope, String name, int arity, ScriptFn body) {
+            BaseFunction fn = new BaseFunction() {
+                @Override
+                public Object call(Context cx, Scriptable callScope, Scriptable thisObj, Object[] args) {
+                    return body.call(cx, callScope, thisObj, args);
+                }
+
+                @Override
+                public int getArity() {
+                    return arity;
+                }
+
+                @Override
+                public String getFunctionName() {
+                    return name;
+                }
+            };
+            ScriptableObject.putProperty(target, name, fn);
         }
 
         private static String description(AgentTool tool) {

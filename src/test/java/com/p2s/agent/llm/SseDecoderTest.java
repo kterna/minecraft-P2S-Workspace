@@ -25,17 +25,17 @@ class SseDecoderTest {
                 + "event: delta\n"
                 + "data: line one\n"
                 + "data: line two\n\n";
-        assertEquals(List.of("|{\"a\":1}", "delta|line one\nline two"), decode(body));
+        assertEquals(com.p2s.P2SBackport.listOf("|{\"a\":1}", "delta|line one\nline two"), decode(body));
     }
 
     @Test
     void acceptsCrLfAndBareCrLineEnds() throws Exception {
-        assertEquals(List.of("|x", "|y"), decode("data: x\r\n\r\ndata: y\r\r"));
+        assertEquals(com.p2s.P2SBackport.listOf("|x", "|y"), decode("data: x\r\n\r\ndata: y\r\r"));
     }
 
     @Test
     void dispatchesTrailingEventWithoutBlankLine() throws Exception {
-        assertEquals(List.of("|[DONE]"), decode("data: [DONE]"));
+        assertEquals(com.p2s.P2SBackport.listOf("|[DONE]"), decode("data: [DONE]"));
     }
 
     @Test
@@ -45,6 +45,6 @@ class SseDecoderTest {
             seen.add(data);
             return false;
         });
-        assertEquals(List.of("1"), seen);
+        assertEquals(com.p2s.P2SBackport.listOf("1"), seen);
     }
 }

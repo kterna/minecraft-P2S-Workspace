@@ -5,14 +5,17 @@ import com.p2s.ClientAgentManager;
 import com.p2s.ClientServerBridge;
 import com.p2s.ClientSessionState;
 import com.p2s.ClientToolBridge;
+import com.p2s.P2SBackport;
 import com.p2s.P2SI18n;
+import com.p2s.compat.P2SClientLifecycleCompat;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SMultiLineTextEditor;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -61,15 +64,15 @@ public final class WbFilesView {
     }
 
     public List<P2SThemedEditBox> widgets() {
-        return List.of(promptBox);
+        return P2SBackport.listOf(promptBox);
     }
 
     public boolean hasFocusedInput() {
-        return promptBox.isFocused() || (editing && inlineEditor.isFocused());
+        return P2SWidgetCompat.isFocused(promptBox) || (editing && inlineEditor.isFocused());
     }
 
     public void openPath(String path) {
-        if (path == null || path.isBlank()) {
+        if (path == null || P2SBackport.isBlank(path)) {
             return;
         }
         editing = false;
@@ -82,7 +85,7 @@ public final class WbFilesView {
     }
 
     public void render(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -92,10 +95,10 @@ public final class WbFilesView {
             double my,
             Runnable onGoReview
     ) {
-        promptBox.setVisible(false);
+        P2SWidgetCompat.setVisible(promptBox, false);
         List<ClientSessionState.WorkspaceFileInfo> files = ClientSessionState.getWorkspaceFiles();
         String selectedPath = ClientSessionState.getSelectedWorkspacePath();
-        if ((selectedPath == null || selectedPath.isBlank()) && !files.isEmpty()) {
+        if ((selectedPath == null || P2SBackport.isBlank(selectedPath)) && !files.isEmpty()) {
             selectedPath = files.get(0).path();
             ClientSessionState.setSelectedWorkspacePath(selectedPath);
         }
@@ -116,7 +119,7 @@ public final class WbFilesView {
     }
 
     private void renderTreePane(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             List<ClientSessionState.WorkspaceFileInfo> files,
             String selectedPath,
@@ -132,7 +135,7 @@ public final class WbFilesView {
         // Toolbar buttons (+, edit-rename, delete)
         int bw = 18;
         int rx = treeX + treeW - 5 - bw;
-        boolean hasSel = selectedPath != null && !selectedPath.isBlank();
+        boolean hasSel = selectedPath != null && !P2SBackport.isBlank(selectedPath);
         WbUi.button(gfx, regions, font, mx, my, rx, treeY + 3, bw, 16, null, WbIcons.Icon.CROSS,
                 WbUi.ButtonStyle.DANGER, hasSel && ClientSessionState.hasProject(), false,
                 P2SI18n.tr("screen.p2s.workspace.delete_short"), () -> deleteFile(selectedPath));
@@ -149,11 +152,11 @@ public final class WbFilesView {
         if (promptMode != PromptMode.NONE) {
             int pH = 40;
             WbUi.card(gfx, treeX + 4, curY, treeW - 8, pH, "inset", "accent");
-            promptBox.setVisible(true);
-            promptBox.setX(treeX + 8);
-            promptBox.setY(curY + 3);
-            promptBox.setWidth(Math.max(40, treeW - 16));
-            promptBox.render(gfx, (int) mx, (int) my, 0f);
+            P2SWidgetCompat.setVisible(promptBox, true);
+            P2SWidgetCompat.setX(promptBox, treeX + 8);
+            P2SWidgetCompat.setY(promptBox, curY + 3);
+            P2SWidgetCompat.setWidth(promptBox, Math.max(40, treeW - 16));
+            promptBox.renderBox(gfx, (int) mx, (int) my, 0f);
             WbUi.button(gfx, regions, font, mx, my, treeX + 8, curY + 23, 44, 14,
                     P2SI18n.tr("screen.p2s.common.save").getString(),
                     null, WbUi.ButtonStyle.PRIMARY, !promptBox.getValue().trim().isEmpty(), false, null,
@@ -230,7 +233,7 @@ public final class WbFilesView {
     }
 
     private void renderCodePane(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             String selectedPath,
             List<ClientSessionState.WorkspaceFileInfo> files,
@@ -239,7 +242,7 @@ public final class WbFilesView {
             Runnable onGoReview
     ) {
         WbUi.card(gfx, codeX, codeY, codeW, codeH, "panel", "line");
-        if (selectedPath == null || selectedPath.isBlank()) {
+        if (selectedPath == null || P2SBackport.isBlank(selectedPath)) {
             String hint = P2SI18n.tr("screen.p2s.wb.files.select_hint").getString();
             gfx.drawString(font, WbUi.clip(font, hint, codeW - 20), codeX + 12, codeY + 14, WbUi.c("faint"), false);
             return;
@@ -360,19 +363,19 @@ public final class WbFilesView {
 
     private void stageInlineEdits(String path, Runnable onGoReview) {
         ClientSessionState.WorkspaceFileInfo wf = findInfo(path);
-        String baseRev = wf != null ? (!wf.pendingRevision().isBlank() ? wf.pendingRevision() : wf.revision()) : "";
+        String baseRev = wf != null ? (!P2SBackport.isBlank(wf.pendingRevision()) ? wf.pendingRevision() : wf.revision()) : "";
         String edited = inlineEditor.getText();
         JsonObject args = new JsonObject();
         args.addProperty("path", path);
         args.addProperty("workspace_toml", edited);
-        if (!baseRev.isBlank()) {
+        if (!P2SBackport.isBlank(baseRev)) {
             args.addProperty("base_revision", baseRev);
         }
         args.addProperty("intent", "Inline edit in Studio Files");
         statusMsg = P2SI18n.tr("screen.p2s.chat.context.status.saving_workspace").getString();
         statusColorField = "muted";
 
-        ClientToolBridge.call("stage_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+        ClientToolBridge.call("stage_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
                 String err = res != null && res.has("error") ? res.get("error").getAsString() : "Stage failed";
                 statusMsg = err;
@@ -394,7 +397,7 @@ public final class WbFilesView {
     private void beginPrompt(PromptMode mode, String selectedPath) {
         promptMode = mode;
         promptBox.setValue(mode == PromptMode.RENAME_FILE && selectedPath != null ? selectedPath : "parts/new_part.toml");
-        promptBox.setFocused(true);
+        P2SWidgetCompat.setFocused(promptBox, true);
     }
 
     private void submitPrompt(String selectedPath) {
@@ -408,7 +411,7 @@ public final class WbFilesView {
             JsonObject args = new JsonObject();
             args.addProperty("path", val);
             args.addProperty("switchToNew", true);
-            ClientToolBridge.call("create_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+            ClientToolBridge.call("create_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
                 if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
                     statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString();
                     statusColorField = "success";
@@ -418,11 +421,11 @@ public final class WbFilesView {
                     statusColorField = "danger";
                 }
             }));
-        } else if (mode == PromptMode.RENAME_FILE && selectedPath != null && !selectedPath.isBlank()) {
+        } else if (mode == PromptMode.RENAME_FILE && selectedPath != null && !P2SBackport.isBlank(selectedPath)) {
             JsonObject args = new JsonObject();
             args.addProperty("old_path", selectedPath);
             args.addProperty("new_path", val);
-            ClientToolBridge.call("rename_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+            ClientToolBridge.call("rename_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
                 if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
                     tomlCache.remove(selectedPath);
                     openPath(val);
@@ -435,12 +438,12 @@ public final class WbFilesView {
     }
 
     private void deleteFile(String path) {
-        if (path == null || path.isBlank()) {
+        if (path == null || P2SBackport.isBlank(path)) {
             return;
         }
         JsonObject args = new JsonObject();
         args.addProperty("path", path);
-        ClientToolBridge.call("delete_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+        ClientToolBridge.call("delete_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
                 tomlCache.remove(path);
                 if (path.equals(editingPath)) editing = false;
@@ -458,7 +461,7 @@ public final class WbFilesView {
             return tomlCache.get(path);
         }
         String cached = ClientSessionState.getWorkspaceFileToml(path);
-        if (cached != null && !cached.isBlank()) {
+        if (cached != null && !P2SBackport.isBlank(cached)) {
             tomlCache.put(path, cached);
             return cached;
         }
@@ -467,14 +470,14 @@ public final class WbFilesView {
     }
 
     private void fetchTomlAsync(String path, boolean force) {
-        if (path == null || path.isBlank() || (!force && loadingPaths.contains(path))) {
+        if (path == null || P2SBackport.isBlank(path) || (!force && loadingPaths.contains(path))) {
             return;
         }
         loadingPaths.add(path);
         JsonObject args = new JsonObject();
         args.addProperty("path", path);
         args.addProperty("committed", false);
-        ClientToolBridge.call("read_workspace_file", args).thenAccept(res -> Minecraft.getInstance().execute(() -> {
+        ClientToolBridge.call("read_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             loadingPaths.remove(path);
             if (res == null) return;
             String toml = res.has("workspace_toml") ? res.get("workspace_toml").getAsString()
@@ -498,7 +501,7 @@ public final class WbFilesView {
         List<ClientSessionState.WorkspaceFileInfo> rootFiles = new ArrayList<>();
         Map<String, List<ClientSessionState.WorkspaceFileInfo>> folders = new TreeMap<>();
         for (ClientSessionState.WorkspaceFileInfo f : files) {
-            if (f == null || f.path() == null || f.path().isBlank()) continue;
+            if (f == null || f.path() == null || P2SBackport.isBlank(f.path())) continue;
             int slash = f.path().lastIndexOf('/');
             if (slash < 0) {
                 rootFiles.add(f);
@@ -523,19 +526,19 @@ public final class WbFilesView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (promptMode != PromptMode.NONE && promptBox.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (promptMode != PromptMode.NONE && P2SWidgetCompat.isFocused(promptBox)) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 promptMode = PromptMode.NONE;
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 submitPrompt(ClientSessionState.getSelectedWorkspacePath());
                 return true;
             }
-            return promptBox.keyPressed(keyCode, scanCode, modifiers);
+            return P2SWidgetCompat.keyPressed(promptBox, keyCode, scanCode, modifiers);
         }
         if (editing && inlineEditor.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 editing = false;
                 return true;
             }
@@ -545,8 +548,8 @@ public final class WbFilesView {
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        if (promptMode != PromptMode.NONE && promptBox.isFocused()) {
-            return promptBox.charTyped(ch, modifiers);
+        if (promptMode != PromptMode.NONE && P2SWidgetCompat.isFocused(promptBox)) {
+            return P2SWidgetCompat.charTyped(promptBox, ch, modifiers);
         }
         if (editing && inlineEditor.isFocused()) {
             return inlineEditor.charTyped(ch, modifiers);
@@ -556,10 +559,10 @@ public final class WbFilesView {
 
     public boolean mouseClicked(double mx, double my, int button) {
         if (editing && inlineEditor.mouseClicked(mx, my, button)) {
-            promptBox.setFocused(false);
+            P2SWidgetCompat.setFocused(promptBox, false);
             return true;
         }
-        if (editing && button == 0) {
+        if (editing && button == P2SInputCompat.MOUSE_LEFT) {
             inlineEditor.setFocused(false);
         }
         return false;
@@ -588,6 +591,21 @@ public final class WbFilesView {
         return false;
     }
 
-    private record TreeRow(String folder, ClientSessionState.WorkspaceFileInfo file) {
+    private static final class TreeRow {
+        private final String folder;
+        private final ClientSessionState.WorkspaceFileInfo file;
+
+        private TreeRow(String folder, ClientSessionState.WorkspaceFileInfo file) {
+            this.folder = folder;
+            this.file = file;
+        }
+
+        public String folder() {
+            return folder;
+        }
+
+        public ClientSessionState.WorkspaceFileInfo file() {
+            return file;
+        }
     }
 }

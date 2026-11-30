@@ -2,14 +2,15 @@ package com.p2s.workbench;
 
 import com.p2s.ClientAgentManager;
 import com.p2s.ClientSessionState;
+import com.p2s.P2SBackport;
 import com.p2s.P2SI18n;
 import com.p2s.SubagentManager;
+import com.p2s.compat.P2SGameCompat;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SThemedEditBox;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -44,27 +45,27 @@ public final class WbChatView {
         this.font = font;
         this.inputBox = new P2SThemedEditBox(font, 0, 0, 100, 20, P2SI18n.tr("screen.p2s.wb.input.hint"));
         this.inputBox.setMaxLength(4096);
-        this.inputBox.setHint(P2SI18n.tr("screen.p2s.wb.chat.input_hint"));
+        P2SWidgetCompat.setHint(this.inputBox, P2SI18n.tr("screen.p2s.wb.chat.input_hint"));
 
         this.customChoiceBox = new P2SThemedEditBox(font, 0, 0, 100, 18, P2SI18n.tr("screen.p2s.wb.chat.custom_choice_hint"));
         this.customChoiceBox.setMaxLength(512);
-        this.customChoiceBox.setHint(P2SI18n.tr("screen.p2s.wb.chat.custom_choice_hint"));
+        P2SWidgetCompat.setHint(this.customChoiceBox, P2SI18n.tr("screen.p2s.wb.chat.custom_choice_hint"));
     }
 
     public List<P2SThemedEditBox> widgets() {
-        return List.of(inputBox, customChoiceBox);
+        return P2SBackport.listOf(inputBox, customChoiceBox);
     }
 
     public void focusInput() {
-        inputBox.setFocused(true);
+        P2SWidgetCompat.setFocused(inputBox, true);
     }
 
     public boolean hasFocusedInput() {
-        return inputBox.isFocused() || customChoiceBox.isFocused();
+        return P2SWidgetCompat.isFocused(inputBox) || P2SWidgetCompat.isFocused(customChoiceBox);
     }
 
     public void render(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -75,8 +76,8 @@ public final class WbChatView {
             Runnable onGoReview,
             Runnable onGoProjects
     ) {
-        inputBox.setVisible(true);
-        customChoiceBox.setVisible(false);
+        P2SWidgetCompat.setVisible(inputBox, true);
+        P2SWidgetCompat.setVisible(customChoiceBox, false);
 
         int topBarH = 26;
         // Stage subheader bar
@@ -161,7 +162,7 @@ public final class WbChatView {
     }
 
     private void renderTimeline(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             List<ClientSessionState.ChatMessage> messages,
             double mx,
@@ -232,7 +233,7 @@ public final class WbChatView {
     }
 
     private void renderWelcomeCard(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -297,7 +298,7 @@ public final class WbChatView {
     }
 
     private void renderEntry(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             TimelineEntry entry,
             int x,
@@ -318,7 +319,7 @@ public final class WbChatView {
     }
 
     private void renderMessageBubble(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             String role,
             String text,
             int x,
@@ -369,7 +370,7 @@ public final class WbChatView {
     }
 
     private void renderToolGroupCard(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             List<ClientSessionState.ChatMessage> group,
             int x,
@@ -428,7 +429,7 @@ public final class WbChatView {
         }
     }
 
-    private void renderProgressCard(GuiGraphics gfx, WbUi.Regions regions, int x, int y, int w, double mx, double my) {
+    private void renderProgressCard(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, double mx, double my) {
         int cardH = estimateProgressCardHeight(w);
         boolean running = ClientAgentManager.isAgentRunning();
         List<ClientSessionState.RunToolStep> steps = ClientSessionState.getRunToolSteps();
@@ -479,11 +480,18 @@ public final class WbChatView {
             int segW = Math.max(4, (barW - gap * Math.max(0, count - 1)) / count);
             for (int i = 0; i < count; i++) {
                 ClientSessionState.RunToolStep s = steps.get(steps.size() - count + i);
-                int col = switch (s.state()) {
-                    case "running" -> WbUi.c("tool-running");
-                    case "error" -> WbUi.c("tool-failed");
-                    default -> WbUi.c("tool-done");
-                };
+                int col;
+                switch (s.state()) {
+                    case "running":
+                        col = WbUi.c("tool-running");
+                        break;
+                    case "error":
+                        col = WbUi.c("tool-failed");
+                        break;
+                    default:
+                        col = WbUi.c("tool-done");
+                        break;
+                }
                 WbUi.rect(gfx, barX + i * (segW + gap), curY, segW, 4, col);
             }
             curY += 8;
@@ -508,16 +516,22 @@ public final class WbChatView {
             gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.chat.plan_title").getString(), x + 8, curY, WbUi.c("accent"), false);
             curY += font.lineHeight + 2;
             for (ClientSessionState.PlanItem item : plan) {
-                int stCol = switch (item.status()) {
-                    case "completed" -> WbUi.c("tool-done");
-                    case "in_progress" -> WbUi.c("tool-running");
-                    default -> WbUi.c("faint");
-                };
-                String sym = switch (item.status()) {
-                    case "completed" -> "[✓]";
-                    case "in_progress" -> "[▶]";
-                    default -> "[ ]";
-                };
+                int stCol;
+                String sym;
+                switch (item.status()) {
+                    case "completed":
+                        stCol = WbUi.c("tool-done");
+                        sym = "[✓]";
+                        break;
+                    case "in_progress":
+                        stCol = WbUi.c("tool-running");
+                        sym = "[▶]";
+                        break;
+                    default:
+                        stCol = WbUi.c("faint");
+                        sym = "[ ]";
+                        break;
+                }
                 gfx.drawString(font, sym, x + 10, curY, stCol, false);
                 gfx.drawString(font, WbUi.clip(font, item.step(), w - 40), x + 32, curY, WbUi.c("text"), false);
                 curY += font.lineHeight + 2;
@@ -529,16 +543,22 @@ public final class WbChatView {
         int stepStart = Math.max(0, steps.size() - 6);
         for (int i = stepStart; i < steps.size(); i++) {
             ClientSessionState.RunToolStep st = steps.get(i);
-            WbIcons.Icon icon = switch (st.state()) {
-                case "error" -> WbIcons.Icon.CROSS;
-                case "running" -> WbIcons.Icon.CLOCK;
-                default -> WbIcons.Icon.CHECK;
-            };
-            int stCol = switch (st.state()) {
-                case "error" -> WbUi.c("tool-failed");
-                case "running" -> WbUi.c("tool-running");
-                default -> WbUi.c("tool-done");
-            };
+            WbIcons.Icon icon;
+            int stCol;
+            switch (st.state()) {
+                case "error":
+                    icon = WbIcons.Icon.CROSS;
+                    stCol = WbUi.c("tool-failed");
+                    break;
+                case "running":
+                    icon = WbIcons.Icon.CLOCK;
+                    stCol = WbUi.c("tool-running");
+                    break;
+                default:
+                    icon = WbIcons.Icon.CHECK;
+                    stCol = WbUi.c("tool-done");
+                    break;
+            }
             WbIcons.draw(gfx, icon, x + 9, curY, stCol);
             long durMs = ("running".equals(st.state()) ? System.currentTimeMillis() : st.endedAtMs()) - st.startedAtMs();
             String durTxt = st.startedAtMs() > 0 ? String.format("%.1fs", Math.max(0.0, durMs / 1000.0)) : "";
@@ -571,8 +591,8 @@ public final class WbChatView {
                 }
                 boolean saActive = "running".equalsIgnoreCase(sa.status()) || "queued".equalsIgnoreCase(sa.status());
                 int saCol = saActive ? WbUi.c("info") : WbUi.c("muted");
-                String label = "↳ [" + (sa.profileName().isBlank() ? sa.profileId() : sa.profileName()) + "] "
-                        + (sa.summary().isBlank() ? sa.task() : sa.summary()) + " · " + sa.status();
+                String label = "↳ [" + (P2SBackport.isBlank(sa.profileName()) ? sa.profileId() : sa.profileName()) + "] "
+                        + (P2SBackport.isBlank(sa.summary()) ? sa.task() : sa.summary()) + " · " + sa.status();
                 gfx.drawString(font, WbUi.clip(font, label, w - 22), x + 12, curY, saCol, false);
                 curY += font.lineHeight + 2;
                 shown++;
@@ -609,7 +629,7 @@ public final class WbChatView {
     }
 
     private void renderChoiceBanner(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -636,7 +656,7 @@ public final class WbChatView {
             }
             WbUi.button(gfx, regions, font, mx, my, ox, cy, bw, 17,
                     opt.label(), null, WbUi.ButtonStyle.SECONDARY, true, false,
-                    opt.description().isBlank() ? null : Component.literal(opt.description()),
+                    P2SBackport.isBlank(opt.description()) ? null : P2SGameCompat.literal(opt.description()),
                     () -> ClientAgentManager.submitChoiceSelection(opt.id()));
             ox += bw + 4;
         }
@@ -645,17 +665,17 @@ public final class WbChatView {
         // Custom choice quick reply
         int sendW = 50;
         int boxW = Math.max(60, w - 16 - sendW - 4);
-        customChoiceBox.setVisible(true);
-        customChoiceBox.setX(x + 8);
-        customChoiceBox.setY(cy);
-        customChoiceBox.setWidth(boxW);
-        customChoiceBox.render(gfx, (int) mx, (int) my, 0f);
+        P2SWidgetCompat.setVisible(customChoiceBox, true);
+        P2SWidgetCompat.setX(customChoiceBox, x + 8);
+        P2SWidgetCompat.setY(customChoiceBox, cy);
+        P2SWidgetCompat.setWidth(customChoiceBox, boxW);
+        customChoiceBox.renderBox(gfx, (int) mx, (int) my, 0f);
         WbUi.button(gfx, regions, font, mx, my, x + 8 + boxW + 4, cy, sendW, 18,
                 P2SI18n.tr("screen.p2s.wb.chat.send").getString(),
-                null, WbUi.ButtonStyle.PRIMARY, !customChoiceBox.getValue().isBlank(), false, null,
+                null, WbUi.ButtonStyle.PRIMARY, !P2SBackport.isBlank(customChoiceBox.getValue()), false, null,
                 () -> {
                     String val = customChoiceBox.getValue().trim();
-                    if (!val.isBlank()) {
+                    if (!P2SBackport.isBlank(val)) {
                         customChoiceBox.setValue("");
                         ClientAgentManager.submitCustomChoice(val);
                     }
@@ -681,7 +701,7 @@ public final class WbChatView {
     }
 
     private void renderPendingBanner(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -707,7 +727,7 @@ public final class WbChatView {
     }
 
     private void renderQueueBar(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -732,9 +752,9 @@ public final class WbChatView {
                     P2SI18n.tr("screen.p2s.wb.chat.withdraw").getString(),
                     null, WbUi.ButtonStyle.DANGER, true, false, null, () -> {
                         String withdrawn = ClientAgentManager.withdrawQueuedMessage(idx);
-                        if (withdrawn != null && !withdrawn.isBlank()) {
+                        if (withdrawn != null && !P2SBackport.isBlank(withdrawn)) {
                             inputBox.setValue(withdrawn);
-                            inputBox.setFocused(true);
+                            P2SWidgetCompat.setFocused(inputBox, true);
                         }
                     });
             ry += 18;
@@ -742,7 +762,7 @@ public final class WbChatView {
     }
 
     private void renderComposer(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             int x,
             int y,
@@ -785,10 +805,10 @@ public final class WbChatView {
                 P2SI18n.tr("screen.p2s.wb.chat.attach_tip"),
                 () -> atPickerOpen = !atPickerOpen);
 
-        inputBox.setX(x + 6 + atW + 4);
-        inputBox.setY(curY + 1);
-        inputBox.setWidth(boxW);
-        inputBox.render(gfx, (int) mx, (int) my, 0f);
+        P2SWidgetCompat.setX(inputBox, x + 6 + atW + 4);
+        P2SWidgetCompat.setY(inputBox, curY + 1);
+        P2SWidgetCompat.setWidth(inputBox, boxW);
+        inputBox.renderBox(gfx, (int) mx, (int) my, 0f);
 
         String sendLabel = P2SI18n.tr(running ? "screen.p2s.wb.chat.queue_btn" : "screen.p2s.wb.chat.send").getString();
         WbUi.button(gfx, regions, font, mx, my, x + 6 + atW + 4 + boxW + 4, curY + 1, sendW, 20,
@@ -812,7 +832,7 @@ public final class WbChatView {
         }
     }
 
-    private void renderAtPickerPopup(GuiGraphics gfx, WbUi.Regions regions, int x, int bottomY, int w, double mx, double my) {
+    private void renderAtPickerPopup(P2SGfx gfx, WbUi.Regions regions, int x, int bottomY, int w, double mx, double my) {
         List<ClientSessionState.WorkspaceFileInfo> files = ClientSessionState.getWorkspaceFiles();
         int count = Math.min(8, files.size());
         int rowH = 18;
@@ -869,37 +889,37 @@ public final class WbChatView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (atPickerOpen && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (atPickerOpen && keyCode == P2SInputCompat.KEY_ESCAPE) {
             atPickerOpen = false;
             return true;
         }
-        if (customChoiceBox.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (P2SWidgetCompat.isFocused(customChoiceBox)) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 String val = customChoiceBox.getValue().trim();
-                if (!val.isBlank()) {
+                if (!P2SBackport.isBlank(val)) {
                     customChoiceBox.setValue("");
                     ClientAgentManager.submitCustomChoice(val);
                 }
                 return true;
             }
-            return customChoiceBox.keyPressed(keyCode, scanCode, modifiers);
+            return P2SWidgetCompat.keyPressed(customChoiceBox, keyCode, scanCode, modifiers);
         }
-        if (inputBox.isFocused()) {
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+        if (P2SWidgetCompat.isFocused(inputBox)) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 submitComposer();
                 return true;
             }
-            return inputBox.keyPressed(keyCode, scanCode, modifiers);
+            return P2SWidgetCompat.keyPressed(inputBox, keyCode, scanCode, modifiers);
         }
         return false;
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        if (customChoiceBox.isFocused()) {
-            return customChoiceBox.charTyped(ch, modifiers);
+        if (P2SWidgetCompat.isFocused(customChoiceBox)) {
+            return P2SWidgetCompat.charTyped(customChoiceBox, ch, modifiers);
         }
-        if (inputBox.isFocused()) {
-            return inputBox.charTyped(ch, modifiers);
+        if (P2SWidgetCompat.isFocused(inputBox)) {
+            return P2SWidgetCompat.charTyped(inputBox, ch, modifiers);
         }
         return false;
     }
@@ -916,7 +936,7 @@ public final class WbChatView {
         List<TimelineEntry> out = new ArrayList<>();
         List<ClientSessionState.ChatMessage> toolRun = new ArrayList<>();
         for (ClientSessionState.ChatMessage msg : messages) {
-            if (msg == null || msg.text() == null || msg.text().isBlank()) {
+            if (msg == null || msg.text() == null || P2SBackport.isBlank(msg.text())) {
                 continue;
             }
             boolean isTool = ClientSessionState.MESSAGE_KIND_TOOL_CALL.equals(msg.kind())
@@ -925,14 +945,14 @@ public final class WbChatView {
                 toolRun.add(msg);
             } else {
                 if (!toolRun.isEmpty()) {
-                    out.add(new TimelineEntry(null, List.copyOf(toolRun)));
+                    out.add(new TimelineEntry(null, P2SBackport.listCopyOf(toolRun)));
                     toolRun.clear();
                 }
                 out.add(new TimelineEntry(msg, null));
             }
         }
         if (!toolRun.isEmpty()) {
-            out.add(new TimelineEntry(null, List.copyOf(toolRun)));
+            out.add(new TimelineEntry(null, P2SBackport.listCopyOf(toolRun)));
         }
         return out;
     }
@@ -956,6 +976,21 @@ public final class WbChatView {
         return tokens >= 1000 ? (tokens / 1000) + "k" : Integer.toString(tokens);
     }
 
-    private record TimelineEntry(ClientSessionState.ChatMessage message, List<ClientSessionState.ChatMessage> toolGroup) {
+    private static final class TimelineEntry {
+        private final ClientSessionState.ChatMessage message;
+        private final List<ClientSessionState.ChatMessage> toolGroup;
+
+        private TimelineEntry(ClientSessionState.ChatMessage message, List<ClientSessionState.ChatMessage> toolGroup) {
+            this.message = message;
+            this.toolGroup = toolGroup;
+        }
+
+        public ClientSessionState.ChatMessage message() {
+            return message;
+        }
+
+        public List<ClientSessionState.ChatMessage> toolGroup() {
+            return toolGroup;
+        }
     }
 }

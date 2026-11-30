@@ -3,7 +3,6 @@ package com.p2s;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.p2s.agent.core.AbortSignal;
 import com.p2s.agent.llm.LlmRequestConfig;
 import com.p2s.agent.llm.LlmTransports;
@@ -11,10 +10,12 @@ import com.p2s.store.MemoryStore;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 final class ClientPersistentMemoryManager {
     static final String MEMORY_SYSTEM_MARKER = "[P2S_PERSISTENT_MEMORY]";
@@ -31,24 +32,103 @@ final class ClientPersistentMemoryManager {
     private ClientPersistentMemoryManager() {
     }
 
-    record PromptSnapshot(List<String> globalMemories, List<String> projectMemories, String systemMessage) {
+    static final class PromptSnapshot {
+        private final List<String> globalMemories;
+        private final List<String> projectMemories;
+        private final String systemMessage;
+
+        PromptSnapshot(List<String> globalMemories, List<String> projectMemories, String systemMessage) {
+            this.globalMemories = globalMemories;
+            this.projectMemories = projectMemories;
+            this.systemMessage = systemMessage;
+        }
+
+        List<String> globalMemories() { return globalMemories; }
+        List<String> projectMemories() { return projectMemories; }
+        String systemMessage() { return systemMessage; }
+
         boolean hasContent() {
             return (globalMemories != null && !globalMemories.isEmpty())
                     || (projectMemories != null && !projectMemories.isEmpty());
         }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PromptSnapshot)) return false;
+            PromptSnapshot other = (PromptSnapshot) o;
+            return Objects.equals(globalMemories, other.globalMemories)
+                    && Objects.equals(projectMemories, other.projectMemories)
+                    && Objects.equals(systemMessage, other.systemMessage);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(globalMemories, projectMemories, systemMessage);
+        }
     }
 
-    record UpdateInput(
-            String projectId,
-            String projectName,
-            String projectDescription,
-            String selectedWorkspacePath,
-            String userText,
-            String assistantText
-    ) {
+    static final class UpdateInput {
+        private final String projectId;
+        private final String projectName;
+        private final String projectDescription;
+        private final String selectedWorkspacePath;
+        private final String userText;
+        private final String assistantText;
+
+        UpdateInput(
+                String projectId,
+                String projectName,
+                String projectDescription,
+                String selectedWorkspacePath,
+                String userText,
+                String assistantText
+        ) {
+            this.projectId = projectId;
+            this.projectName = projectName;
+            this.projectDescription = projectDescription;
+            this.selectedWorkspacePath = selectedWorkspacePath;
+            this.userText = userText;
+            this.assistantText = assistantText;
+        }
+
+        String projectId() { return projectId; }
+        String projectName() { return projectName; }
+        String projectDescription() { return projectDescription; }
+        String selectedWorkspacePath() { return selectedWorkspacePath; }
+        String userText() { return userText; }
+        String assistantText() { return assistantText; }
     }
 
-    record UpdateResult(boolean changed, PromptSnapshot promptSnapshot, String summary) {
+    static final class UpdateResult {
+        private final boolean changed;
+        private final PromptSnapshot promptSnapshot;
+        private final String summary;
+
+        UpdateResult(boolean changed, PromptSnapshot promptSnapshot, String summary) {
+            this.changed = changed;
+            this.promptSnapshot = promptSnapshot;
+            this.summary = summary;
+        }
+
+        boolean changed() { return changed; }
+        PromptSnapshot promptSnapshot() { return promptSnapshot; }
+        String summary() { return summary; }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof UpdateResult)) return false;
+            UpdateResult other = (UpdateResult) o;
+            return changed == other.changed
+                    && Objects.equals(promptSnapshot, other.promptSnapshot)
+                    && Objects.equals(summary, other.summary);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(changed, promptSnapshot, summary);
+        }
     }
 
     static PromptSnapshot loadPromptSnapshot(String projectId) {
@@ -92,10 +172,10 @@ final class ClientPersistentMemoryManager {
             int maxProject,
             TextCompleter completer
     ) throws Exception {
-        if (input == null || input.userText() == null || input.userText().isBlank() || config == null) {
+        if (input == null || P2SBackport.isBlank(input.userText()) || config == null) {
             return new UpdateResult(false, loadPromptSnapshot(memoryRoot, input == null ? "" : input.projectId(), maxGlobal, maxProject), "");
         }
-        if (config.apiUrl().isBlank() || config.model().isBlank()) {
+        if (P2SBackport.isBlank(config.apiUrl()) || P2SBackport.isBlank(config.model())) {
             return new UpdateResult(false, loadPromptSnapshot(memoryRoot, input.projectId(), maxGlobal, maxProject), "");
         }
 
@@ -113,8 +193,8 @@ final class ClientPersistentMemoryManager {
         }
 
         List<String> nextGlobal = normalizeMemories(payload.globalMemories(), maxGlobal);
-        List<String> nextProject = input.projectId() == null || input.projectId().isBlank()
-                ? List.of()
+        List<String> nextProject = P2SBackport.isBlank(input.projectId())
+                ? Collections.emptyList()
                 : normalizeMemories(payload.projectMemories(), maxProject);
 
         boolean changed = !sameMemories(current.globalMemories(), nextGlobal)
@@ -124,7 +204,7 @@ final class ClientPersistentMemoryManager {
         }
 
         MemoryStore.replaceGlobal(memoryRoot, nextGlobal);
-        if (input.projectId() != null && !input.projectId().isBlank()) {
+        if (!P2SBackport.isBlank(input.projectId())) {
             MemoryStore.replaceProject(memoryRoot, input.projectId(), nextProject);
         }
 
@@ -133,33 +213,32 @@ final class ClientPersistentMemoryManager {
     }
 
     private static String buildExtractionSystemPrompt() {
-        return """
-                You maintain durable memories for a Prompt2Structure client session.
-                Durable memories survive context compaction and restored sessions.
-
-                Update the full memory lists using the latest completed turn plus the existing memories.
-
-                Keep only:
-                - stable user preferences
-                - long-lived constraints
-                - reusable project facts
-                - naming conventions, chosen workspace focus, or architectural decisions likely to matter later
-
-                Do not keep:
-                - one-off requests for just this turn
-                - transient plans, temporary TODOs, or progress updates
-                - raw tool output, stack traces, or patch previews
-                - secrets, tokens, or credentials
-
-                If a new fact conflicts with an old memory, replace the old memory.
-                Return strict JSON only, with this exact shape:
-                {
-                  "global_memories": ["..."],
-                  "project_memories": ["..."],
-                  "summary": "one short sentence"
-                }
-                Each memory item must be a single concise sentence.
-                """;
+        return ""
+                + "You maintain durable memories for a Prompt2Structure client session.\n"
+                + "Durable memories survive context compaction and restored sessions.\n"
+                + "\n"
+                + "Update the full memory lists using the latest completed turn plus the existing memories.\n"
+                + "\n"
+                + "Keep only:\n"
+                + "- stable user preferences\n"
+                + "- long-lived constraints\n"
+                + "- reusable project facts\n"
+                + "- naming conventions, chosen workspace focus, or architectural decisions likely to matter later\n"
+                + "\n"
+                + "Do not keep:\n"
+                + "- one-off requests for just this turn\n"
+                + "- transient plans, temporary TODOs, or progress updates\n"
+                + "- raw tool output, stack traces, or patch previews\n"
+                + "- secrets, tokens, or credentials\n"
+                + "\n"
+                + "If a new fact conflicts with an old memory, replace the old memory.\n"
+                + "Return strict JSON only, with this exact shape:\n"
+                + "{\n"
+                + "  \"global_memories\": [\"...\"],\n"
+                + "  \"project_memories\": [\"...\"],\n"
+                + "  \"summary\": \"one short sentence\"\n"
+                + "}\n"
+                + "Each memory item must be a single concise sentence.\n";
     }
 
     private static String buildExtractionUserPrompt(UpdateInput input, PromptSnapshot current, int maxGlobal, int maxProject) {
@@ -220,16 +299,16 @@ final class ClientPersistentMemoryManager {
     }
 
     static MemoryPayload parsePayload(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (P2SBackport.isBlank(raw)) {
             return null;
         }
 
         String jsonText = extractJsonObject(raw);
-        if (jsonText.isBlank()) {
+        if (P2SBackport.isBlank(jsonText)) {
             return null;
         }
         try {
-            JsonObject root = JsonParser.parseString(jsonText).getAsJsonObject();
+            JsonObject root = P2SJson.parse(jsonText).getAsJsonObject();
             return new MemoryPayload(
                     readStringArray(root, "global_memories"),
                     readStringArray(root, "project_memories"),
@@ -276,7 +355,7 @@ final class ClientPersistentMemoryManager {
             return values;
         }
         for (MemoryStore.MemoryEntry entry : entries) {
-            if (entry == null || entry.text() == null || entry.text().isBlank()) {
+            if (entry == null || P2SBackport.isBlank(entry.text())) {
                 continue;
             }
             values.add(entry.text());
@@ -289,7 +368,7 @@ final class ClientPersistentMemoryManager {
         if (memories != null) {
             for (String memory : memories) {
                 String normalized = normalizeMemoryText(memory);
-                if (normalized.isBlank()) {
+                if (P2SBackport.isBlank(normalized)) {
                     continue;
                 }
                 String key = normalized.toLowerCase(Locale.ROOT);
@@ -301,7 +380,7 @@ final class ClientPersistentMemoryManager {
                 }
             }
         }
-        return List.copyOf(deduped.values());
+        return P2SBackport.listCopyOf(deduped.values());
     }
 
     private static String normalizeMemoryText(String text) {
@@ -319,8 +398,8 @@ final class ClientPersistentMemoryManager {
     }
 
     private static boolean sameMemories(List<String> left, List<String> right) {
-        List<String> a = left == null ? List.of() : left;
-        List<String> b = right == null ? List.of() : right;
+        List<String> a = left == null ? Collections.emptyList() : left;
+        List<String> b = right == null ? Collections.emptyList() : right;
         if (a.size() != b.size()) {
             return false;
         }
@@ -360,7 +439,7 @@ final class ClientPersistentMemoryManager {
     }
 
     private static String blankFallback(String value, String fallback) {
-        return value == null || value.isBlank() ? fallback : value.trim();
+        return P2SBackport.isBlank(value) ? fallback : value.trim();
     }
 
     private static String getString(JsonObject obj, String key) {
@@ -374,6 +453,19 @@ final class ClientPersistentMemoryManager {
         }
     }
 
-    private record MemoryPayload(List<String> globalMemories, List<String> projectMemories, String summary) {
+    private static final class MemoryPayload {
+        private final List<String> globalMemories;
+        private final List<String> projectMemories;
+        private final String summary;
+
+        private MemoryPayload(List<String> globalMemories, List<String> projectMemories, String summary) {
+            this.globalMemories = globalMemories;
+            this.projectMemories = projectMemories;
+            this.summary = summary;
+        }
+
+        List<String> globalMemories() { return globalMemories; }
+        List<String> projectMemories() { return projectMemories; }
+        String summary() { return summary; }
     }
 }

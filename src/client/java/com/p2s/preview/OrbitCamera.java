@@ -2,12 +2,12 @@ package com.p2s.preview;
 
 import com.p2s.ClientSelectionManager;
 import com.p2s.ClientSessionState;
+import com.p2s.compat.P2SClientLifecycleCompat;
+import com.p2s.compat.P2SGameCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Objects;
@@ -207,26 +207,26 @@ public final class OrbitCamera {
             return;
         }
         switch (requested) {
-            case ISO -> {
+            case ISO:
                 if (active && preset == Preset.ISO) {
                     isoCornerIndex = (isoCornerIndex + 1) % ISO_CORNER_YAWS.length;
                 }
                 applyFocus(box, kind, sig, Preset.ISO, ISO_CORNER_YAWS[isoCornerIndex], ISO_PITCH);
-            }
-            case TOP -> {
+                break;
+            case TOP:
                 if (active && preset == Preset.TOP) {
                     cardinalIndex = (cardinalIndex + 1) % CARDINAL_YAWS.length;
                 }
                 applyFocus(box, kind, sig, Preset.TOP, CARDINAL_YAWS[cardinalIndex], TOP_PITCH);
-            }
-            case FRONT -> {
+                break;
+            case FRONT:
                 if (active && preset == Preset.FRONT) {
                     cardinalIndex = (cardinalIndex + 1) % CARDINAL_YAWS.length;
                 }
                 applyFocus(box, kind, sig, Preset.FRONT, CARDINAL_YAWS[cardinalIndex], FRONT_PITCH);
-            }
-            default -> {
-            }
+                break;
+            default:
+                break;
         }
     }
 
@@ -236,7 +236,7 @@ public final class OrbitCamera {
             if (mc == null || mc.player == null) {
                 return;
             }
-            BlockPos p = mc.player.blockPosition();
+            BlockPos p = P2SGameCompat.blockPosition(mc.player);
             AABB box = new AABB(p.getX() - 5, p.getY() - 1, p.getZ() - 5, p.getX() + 6, p.getY() + 6, p.getZ() + 6);
             applyFocus(box, TargetKind.NEARBY, "NEARBY", Preset.ISO, ISO_CORNER_YAWS[0], ISO_PITCH);
         }
@@ -264,9 +264,9 @@ public final class OrbitCamera {
     }
 
     private static double fitDistance(AABB box, float yawDeg, float pitchDeg) {
-        double dx = Math.max(1.0, box.getXsize());
-        double dy = Math.max(1.0, box.getYsize());
-        double dz = Math.max(1.0, box.getZsize());
+        double dx = Math.max(1.0, box.maxX - box.minX);
+        double dy = Math.max(1.0, box.maxY - box.minY);
+        double dz = Math.max(1.0, box.maxZ - box.minZ);
         double radYaw = Math.toRadians(yawDeg);
         double radPitch = Math.toRadians(pitchDeg);
         // Project AABB extents onto camera right and up axes so the whole region fits inside the preview card.
@@ -300,7 +300,14 @@ public final class OrbitCamera {
         BlockPos a = ClientSelectionManager.getPos1();
         BlockPos b = ClientSelectionManager.getPos2();
         if (a != null && b != null) {
-            AABB box = AABB.encapsulatingFullBlocks(a, b);
+            AABB box = new AABB(
+                    Math.min(a.getX(), b.getX()),
+                    Math.min(a.getY(), b.getY()),
+                    Math.min(a.getZ(), b.getZ()),
+                    Math.max(a.getX(), b.getX()) + 1.0,
+                    Math.max(a.getY(), b.getY()) + 1.0,
+                    Math.max(a.getZ(), b.getZ()) + 1.0
+            );
             return new TargetResolution(box, TargetKind.SELECTION, "SELECTION:" + signatureForBox(box));
         }
         if (a != null || b != null) {
@@ -334,11 +341,14 @@ public final class OrbitCamera {
     }
 
     private static AABB computeNearbyFallbackBox(Minecraft mc) {
-        BlockPos anchor = mc.player.blockPosition();
-        HitResult hit = mc.hitResult;
-        if (hit instanceof BlockHitResult bhr && hit.getType() == HitResult.Type.BLOCK) {
-            BlockPos hitPos = bhr.getBlockPos();
-            if (hitPos.distToCenterSqr(mc.player.position()) <= 28.0 * 28.0) {
+        BlockPos anchor = P2SGameCompat.blockPosition(mc.player);
+        BlockPos hitPos = P2SClientLifecycleCompat.crosshairBlockPos(mc);
+        if (hitPos != null) {
+            Vec3 playerPos = P2SGameCompat.entityPosition(mc.player);
+            double dx = hitPos.getX() + 0.5 - playerPos.x;
+            double dy = hitPos.getY() + 0.5 - playerPos.y;
+            double dz = hitPos.getZ() + 0.5 - playerPos.z;
+            if (dx * dx + dy * dy + dz * dz <= 28.0 * 28.0) {
                 anchor = hitPos;
             }
         }
@@ -386,6 +396,27 @@ public final class OrbitCamera {
         return center.subtract(forward.scale(distance));
     }
 
-    private record TargetResolution(AABB box, TargetKind kind, String signature) {
+    private static final class TargetResolution {
+        private final AABB box;
+        private final TargetKind kind;
+        private final String signature;
+
+        private TargetResolution(AABB box, TargetKind kind, String signature) {
+            this.box = box;
+            this.kind = kind;
+            this.signature = signature;
+        }
+
+        public AABB box() {
+            return box;
+        }
+
+        public TargetKind kind() {
+            return kind;
+        }
+
+        public String signature() {
+            return signature;
+        }
     }
 }

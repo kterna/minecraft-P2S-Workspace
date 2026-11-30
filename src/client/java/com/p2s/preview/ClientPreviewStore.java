@@ -6,11 +6,9 @@ import com.google.gson.JsonObject;
 import com.p2s.ClientSessionState;
 import com.p2s.ClientToolBridge;
 import com.p2s.P2SMod;
+import com.p2s.compat.P2SGameCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
@@ -29,13 +27,97 @@ public final class ClientPreviewStore {
     /** Upper bound on ghosts kept in memory; larger previews are truncated with a log line. */
     static final int MAX_GHOSTS = 200_000;
 
-    public record Ghost(BlockPos pos, BlockState state, boolean removal) {
+    public static final class Ghost {
+        private final BlockPos pos;
+        private final BlockState state;
+        private final boolean removal;
+
+        public Ghost(BlockPos pos, BlockState state, boolean removal) {
+            this.pos = pos;
+            this.state = state;
+            this.removal = removal;
+        }
+
+        public BlockPos pos() {
+            return pos;
+        }
+
+        public BlockState state() {
+            return state;
+        }
+
+        public boolean removal() {
+            return removal;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Ghost)) return false;
+            Ghost other = (Ghost) o;
+            return java.util.Objects.equals(this.pos, other.pos) && java.util.Objects.equals(this.state, other.state) && this.removal == other.removal;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(pos, state, removal);
+        }
+
+        @Override
+        public String toString() {
+            return "Ghost[pos=" + this.pos + ", state=" + this.state + ", removal=" + this.removal + "]";
+        }
     }
 
-    public record FilePreview(String path, List<Ghost> ghosts, JsonObject summary, AABB bounds) {
+    public static final class FilePreview {
+        private final String path;
+        private final List<Ghost> ghosts;
+        private final JsonObject summary;
+        private final AABB bounds;
+
+        public FilePreview(String path, List<Ghost> ghosts, JsonObject summary, AABB bounds) {
+            this.path = path;
+            this.ghosts = ghosts;
+            this.summary = summary;
+            this.bounds = bounds;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public List<Ghost> ghosts() {
+            return ghosts;
+        }
+
+        public JsonObject summary() {
+            return summary;
+        }
+
+        public AABB bounds() {
+            return bounds;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof FilePreview)) return false;
+            FilePreview other = (FilePreview) o;
+            return java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.ghosts, other.ghosts) && java.util.Objects.equals(this.summary, other.summary) && java.util.Objects.equals(this.bounds, other.bounds);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, ghosts, summary, bounds);
+        }
+
+        @Override
+        public String toString() {
+            return "FilePreview[path=" + this.path + ", ghosts=" + this.ghosts + ", summary=" + this.summary + ", bounds=" + this.bounds + "]";
+        }
     }
 
-    private static List<FilePreview> files = List.of();
+    private static List<FilePreview> files = com.p2s.P2SBackport.listOf();
     private static String fingerprint = "";
     private static long generation;
     private static boolean hidden;
@@ -85,7 +167,7 @@ public final class ClientPreviewStore {
         fingerprint = next;
         long request = ++generation;
         if (next.isEmpty()) {
-            files = List.of();
+            files = com.p2s.P2SBackport.listOf();
             return;
         }
         fetch(request, 0, new Page());
@@ -94,7 +176,7 @@ public final class ClientPreviewStore {
     public static void clear() {
         generation++;
         fingerprint = "";
-        files = List.of();
+        files = com.p2s.P2SBackport.listOf();
         hidden = false;
     }
 
@@ -105,14 +187,14 @@ public final class ClientPreviewStore {
                 key.append('|').append(file.path()).append('@').append(file.pendingRevision());
             }
         }
-        return key.isEmpty() ? "" : ClientSessionState.getProjectId() + key;
+        return key.length() == 0 ? "" : ClientSessionState.getProjectId() + key;
     }
 
     /** Pages accumulated for one request. */
     private static final class Page {
         String version;
         JsonArray summaries = new JsonArray();
-        List<String> palette = List.of();
+        List<String> palette = com.p2s.P2SBackport.listOf();
         final List<int[]> ops = new ArrayList<>();
         int count;
     }
@@ -123,7 +205,7 @@ public final class ClientPreviewStore {
             args.addProperty("offset", offset);
         }
         CompletableFuture<JsonObject> reply = ClientToolBridge.call("preview_blocks", args, () -> request == generation);
-        reply.whenComplete((payload, error) -> Minecraft.getInstance().execute(() -> {
+        reply.whenComplete((payload, error) -> com.p2s.compat.P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             if (request != generation) {
                 return;
             }
@@ -184,19 +266,16 @@ public final class ClientPreviewStore {
         List<FilePreview> out = new ArrayList<>();
         for (int f = 0; f < acc.summaries.size(); f++) {
             JsonObject summary = acc.summaries.get(f).getAsJsonObject();
-            out.add(new FilePreview(string(summary, "path"), List.copyOf(byFile.getOrDefault(f, List.of())),
+            out.add(new FilePreview(string(summary, "path"), com.p2s.P2SBackport.listCopyOf(byFile.getOrDefault(f, com.p2s.P2SBackport.listOf())),
                     summary, bounds(summary)));
         }
-        return List.copyOf(out);
+        return com.p2s.P2SBackport.listCopyOf(out);
     }
 
     private static BlockState parseState(String state) {
-        try {
-            return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), state, false).blockState();
-        } catch (Exception ex) {
-            // A block from a mod this client lacks: still show where it goes.
-            return Blocks.MAGENTA_STAINED_GLASS.defaultBlockState();
-        }
+        BlockState parsed = P2SGameCompat.parseBlockState(state);
+        // A block from a mod this client lacks: still show where it goes.
+        return parsed != null ? parsed : P2SGameCompat.defaultBlockState("minecraft:magenta_stained_glass");
     }
 
     private static AABB bounds(JsonObject summary) {

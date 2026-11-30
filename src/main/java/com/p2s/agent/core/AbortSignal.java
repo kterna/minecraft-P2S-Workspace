@@ -100,7 +100,7 @@ public final class AbortSignal {
 
     public static final class AbortedException extends Exception {
         public AbortedException(String reason) {
-            super(reason == null || reason.isBlank() ? "Operation aborted" : reason);
+            super(reason == null || com.p2s.P2SBackport.isBlank(reason) ? "Operation aborted" : reason);
         }
     }
 }

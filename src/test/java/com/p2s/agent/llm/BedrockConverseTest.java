@@ -23,7 +23,7 @@ class BedrockConverseTest {
 
     @Test
     void sigV4UsesScopeCanonicalQueryAndSessionToken() {
-        var url = HttpUrl.get("https://bedrock-runtime.us-east-1.amazonaws.com/model/example%2F1/converse?z=2&a=1");
+        okhttp3.HttpUrl url = HttpUrl.get("https://bedrock-runtime.us-east-1.amazonaws.com/model/example%2F1/converse?z=2&a=1");
         Request.Builder request = new Request.Builder().url(url);
         BedrockSigner.sign(request, url, "{}".getBytes(StandardCharsets.UTF_8), "us-east-1", "EXAMPLE", "synthetic-secret",
                 "synthetic-token", Instant.parse("2026-01-02T03:04:05Z"));
@@ -36,15 +36,11 @@ class BedrockConverseTest {
 
     @Test
     void requestUsesBedrockToolSchemaAndParsesFullReply() {
-        var http = transport.prepareWithExtras(ProviderTransportTest.CONTEXT, cfg);
+        HttpTransport.HttpCall http = transport.prepareWithExtras(ProviderTransportTest.CONTEXT, cfg);
         assertEquals("https://example.invalid/v1/model/demo/converse-stream", http.url());
-        assertEquals(Json.parseObject("""
-                {"messages":[{"role":"user","content":[{"text":"hi"}]}],"system":[{"text":"sys"}],
-                 "toolConfig":{"tools":[{"toolSpec":{"name":"read","description":"Read a block","inputSchema":{"json":{"type":"object","properties":{}}}}}]}}
-                """), http.body());
-        var response = transport.parseResponse("""
-                {"output":{"message":{"role":"assistant","content":[{"text":"hello"}]}},"stopReason":"end_turn","usage":{"inputTokens":8}}
-                """, ignored -> {}, cfg);
+        assertEquals(Json.parseObject("{\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":\"hi\"}]}],\"system\":[{\"text\":\"sys\"}],\n"
+                + " \"toolConfig\":{\"tools\":[{\"toolSpec\":{\"name\":\"read\",\"description\":\"Read a block\",\"inputSchema\":{\"json\":{\"type\":\"object\",\"properties\":{}}}}}]}}\n"), http.body());
+        com.p2s.agent.core.AgentMessage.Assistant response = transport.parseResponse("{\"output\":{\"message\":{\"role\":\"assistant\",\"content\":[{\"text\":\"hello\"}]}},\"stopReason\":\"end_turn\",\"usage\":{\"inputTokens\":8}}\n", ignored -> {}, cfg);
         assertEquals("hello", response.text());
         assertEquals(8, response.usage().input());
     }
@@ -61,14 +57,14 @@ class BedrockConverseTest {
         assertTrue(parse(bytes.toByteArray()).failed());
         frame(bytes, "messageStop", "{\"stopReason\":\"tool_use\"}");
         frame(bytes, "metadata", "{\"usage\":{\"inputTokens\":5,\"outputTokens\":2}}");
-        var reply = parse(bytes.toByteArray());
+        com.p2s.agent.core.AgentMessage.Assistant reply = parse(bytes.toByteArray());
         assertEquals(AgentMessage.StopReason.TOOL_USE, reply.stopReason());
         assertEquals("plan", reply.thinking());
         assertEquals(5, reply.usage().input());
-        var result = new AgentMessage.ToolResult("c", "read", new JsonObject(), false, 0L);
-        var saved = OpenAiMessageCodec.toWire("", List.of(AgentMessage.User.of("hi"), reply, result));
-        var restored = OpenAiMessageCodec.fromWire(saved).messages();
-        var context = new com.p2s.agent.core.StreamFunction.Context("", restored, ProviderTransportTest.CONTEXT.tools());
+        com.p2s.agent.core.AgentMessage.ToolResult result = new AgentMessage.ToolResult("c", "read", new JsonObject(), false, 0L);
+        java.util.List<com.google.gson.JsonObject> saved = OpenAiMessageCodec.toWire("", com.p2s.P2SBackport.listOf(AgentMessage.User.of("hi"), reply, result));
+        java.util.List<com.p2s.agent.core.AgentMessage> restored = OpenAiMessageCodec.fromWire(saved).messages();
+        com.p2s.agent.core.StreamFunction.Context context = new com.p2s.agent.core.StreamFunction.Context("", restored, ProviderTransportTest.CONTEXT.tools());
         String json = transport.requestBody(context, cfg).toString();
         assertTrue(json.contains("\"signature\":\"sealed\""));
         assertTrue(json.contains("\"toolResult\""));
@@ -86,7 +82,7 @@ class BedrockConverseTest {
     private static void frame(ByteArrayOutputStream stream, String event, String data) throws IOException {
         ByteArrayOutputStream headers = new ByteArrayOutputStream();
         DataOutputStream fields = new DataOutputStream(headers);
-        for (String[] field : List.of(new String[]{":message-type", "event"}, new String[]{":event-type", event})) {
+        for (String[] field : com.p2s.P2SBackport.listOf(new String[]{":message-type", "event"}, new String[]{":event-type", event})) {
             fields.writeByte(field[0].length());
             fields.writeBytes(field[0]);
             fields.writeByte(7);

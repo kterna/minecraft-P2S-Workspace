@@ -8,23 +8,20 @@ import com.p2s.screen.P2SSessionListScreen;
 import com.p2s.screen.chat.P2SChatContextWidgets;
 import com.p2s.screen.chat.P2SChatSessionWidgets;
 import com.p2s.screen.chat.P2SWorkspaceExplorerComponent;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2STextLine;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SFlatButton;
 import com.p2s.screen.widget.ThemePaint;
 
 import static com.p2s.screen.widget.ThemePaint.color;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.FormattedCharSequence;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public class P2SChatScreen extends Screen {
+public class P2SChatScreen extends P2SScreenBase {
     private static DockLayoutState retainedDockLayout = new DockLayoutState(false, false, false, -1, -1, -1, -1);
     private static final int PADDING = 8;
     private static final int INPUT_HEIGHT = 20;
@@ -199,7 +196,7 @@ public class P2SChatScreen extends Screen {
     private final List<DiffViewLine> contextDiffLines = new ArrayList<>();
     private final List<Integer> contextDiffChangeRows = new ArrayList<>();
     private int contextDiffNavIndex = -1;
-    private Component contextStatus = Component.empty();
+    private Component contextStatus = P2SI18n.empty();
     private String contextStatusColor = "muted";
     private String inputDraft = "";
     private String discardReasonDraft = "";
@@ -255,8 +252,8 @@ public class P2SChatScreen extends Screen {
     }
 
     @Override
-    public void resize(Minecraft client, int width, int height) {
-        super.resize(client, width, height);
+    public void p2sResize(Minecraft client, int width, int height) {
+        p2sSuperResize(client, width, height);
         createWidgets();
         clampExplorerScroll();
         clampScroll();
@@ -368,40 +365,28 @@ public class P2SChatScreen extends Screen {
         boolean next = shouldUseGameplayInput();
         if (this.minecraft == null || gameplayInputActive == next) {
             if (next) {
-                KeyMapping.setAll();
+                P2SInputCompat.setAllKeyStates();
             }
             gameplayInputActive = next;
             return;
         }
         if (next) {
-            this.minecraft.mouseHandler.grabMouse();
-            KeyMapping.setAll();
+            P2SInputCompat.grabMouse(this.minecraft);
+            P2SInputCompat.setAllKeyStates();
         } else {
-            this.minecraft.mouseHandler.releaseMouse();
-            KeyMapping.releaseAll();
+            P2SInputCompat.releaseMouse(this.minecraft);
+            P2SInputCompat.releaseAllKeys();
         }
         gameplayInputActive = next;
     }
 
     private void clearAllPanelTextFocus() {
-        if (input != null) {
-            input.setFocused(false);
-        }
-        if (workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(false);
-        }
-        if (workspaceRenameInput != null) {
-            workspaceRenameInput.setFocused(false);
-        }
-        if (checkpointNameInput != null) {
-            checkpointNameInput.setFocused(false);
-        }
-        if (choiceCustomInput != null) {
-            choiceCustomInput.setFocused(false);
-        }
-        if (discardReasonInput != null) {
-            discardReasonInput.setFocused(false);
-        }
+        P2SWidgetCompat.setFocused(input, false);
+        P2SWidgetCompat.setFocused(workspaceCreateInput, false);
+        P2SWidgetCompat.setFocused(workspaceRenameInput, false);
+        P2SWidgetCompat.setFocused(checkpointNameInput, false);
+        P2SWidgetCompat.setFocused(choiceCustomInput, false);
+        P2SWidgetCompat.setFocused(discardReasonInput, false);
     }
 
     private void applyCollapsedPanelFocusState() {
@@ -411,24 +396,30 @@ public class P2SChatScreen extends Screen {
         }
         clearAllPanelTextFocus();
         switch (effectiveCollapsedPanelFocus()) {
-            case LEFT -> {
-                if (workspaceCreateMode && workspaceCreateInput != null) {
-                    workspaceCreateInput.setFocused(true);
-                } else if (workspaceRenameMode && workspaceRenameInput != null) {
-                    workspaceRenameInput.setFocused(true);
+            case LEFT:
+                {
+                if (workspaceCreateMode) {
+                    P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+                } else {
+                    P2SWidgetCompat.setFocused(workspaceRenameInput, true);
                 }
             }
-            case RIGHT -> {
-                if (discardReasonMode && discardReasonInput != null) {
-                    discardReasonInput.setFocused(true);
-                } else if (choicePopupVisible && choiceCustomInput != null) {
-                    choiceCustomInput.setFocused(true);
-                } else if (!infoOverlayVisible && input != null) {
-                    input.setFocused(true);
+                break;
+            case RIGHT:
+                {
+                if (discardReasonMode) {
+                    P2SWidgetCompat.setFocused(discardReasonInput, true);
+                } else if (choicePopupVisible) {
+                    P2SWidgetCompat.setFocused(choiceCustomInput, true);
+                } else if (!infoOverlayVisible) {
+                    P2SWidgetCompat.setFocused(input, true);
                 }
             }
-            case NONE -> {
+                break;
+            case NONE:
+                {
             }
+                break;
         }
         syncGameplayInputMode();
     }
@@ -518,7 +509,7 @@ public class P2SChatScreen extends Screen {
         }
         captureContextControlState();
         hideContextSelectionConfirm();
-        clearWidgets();
+        p2sClearWidgets();
 
         int panelWidth = getPanelWidth();
         int panelX = getPanelX(panelWidth);
@@ -528,12 +519,12 @@ public class P2SChatScreen extends Screen {
         int explorerToggleX = explorerPanelCollapsed
                 ? PADDING + 2
                 : Math.max(PADDING + 2, currentExplorerSplitterX - DOCK_TOGGLE_BUTTON_SIZE - DOCK_SPLITTER_WIDTH - 2);
-        Button explorerToggle = addRenderableWidget(new P2SFlatButton(
+        Button explorerToggle = p2sAddRenderableWidget(new P2SFlatButton(
                 explorerToggleX,
                 PADDING,
                 DOCK_TOGGLE_BUTTON_SIZE,
                 DOCK_TOGGLE_BUTTON_SIZE,
-                Component.literal(explorerPanelCollapsed ? ">" : "<"),
+                P2SI18n.lit(explorerPanelCollapsed ? ">" : "<"),
                 btn -> toggleExplorerPanel(),
                 P2SFlatButton.Variant.MUTED
         ));
@@ -541,23 +532,23 @@ public class P2SChatScreen extends Screen {
         int contextEditorToggleX = contextEditorCollapsed
                 ? Math.max(PADDING + 2, currentExplorerSplitterX + DOCK_SPLITTER_WIDTH + 2)
                 : Math.max(PADDING + 2, currentExplorerSplitterX + DOCK_SPLITTER_WIDTH + 2);
-        contextEditorToggleButton = addRenderableWidget(new P2SFlatButton(
+        contextEditorToggleButton = p2sAddRenderableWidget(new P2SFlatButton(
                 contextEditorToggleX,
                 PADDING,
                 DOCK_TOGGLE_BUTTON_SIZE,
                 DOCK_TOGGLE_BUTTON_SIZE,
-                Component.literal(contextEditorCollapsed ? ">" : "<"),
+                P2SI18n.lit(contextEditorCollapsed ? ">" : "<"),
                 btn -> toggleContextEditor(),
                 P2SFlatButton.Variant.MUTED
         ));
 
         int sessionToggleX = sessionPanelCollapsed ? panelX + 2 : Math.max(panelX - DOCK_TOGGLE_BUTTON_SIZE - DOCK_SPLITTER_WIDTH - 2, PADDING + 2);
-        Button sessionToggle = addRenderableWidget(new P2SFlatButton(
+        Button sessionToggle = p2sAddRenderableWidget(new P2SFlatButton(
                 sessionToggleX,
                 PADDING,
                 DOCK_TOGGLE_BUTTON_SIZE,
                 DOCK_TOGGLE_BUTTON_SIZE,
-                Component.literal(sessionPanelCollapsed ? "<" : ">"),
+                P2SI18n.lit(sessionPanelCollapsed ? "<" : ">"),
                 btn -> toggleSessionPanel(),
                 P2SFlatButton.Variant.MUTED
         ));
@@ -606,12 +597,12 @@ public class P2SChatScreen extends Screen {
 
                     @Override
                     public Button addButton(Button button) {
-                        return P2SChatScreen.this.addRenderableWidget(button);
+                        return P2SChatScreen.this.p2sAddRenderableWidget(button);
                     }
 
                     @Override
                     public EditBox addEditBox(EditBox editBox) {
-                        P2SChatScreen.this.addRenderableWidget(editBox);
+                        P2SChatScreen.this.p2sAddRenderableWidget(editBox);
                         return editBox;
                     }
                 },
@@ -633,8 +624,8 @@ public class P2SChatScreen extends Screen {
                         choiceCustomDraft,
                         modeLabel(),
                         this::onSendButton,
-                        () -> this.minecraft.setScreen(new P2SProjectListScreen(this)),
-                        () -> this.minecraft.setScreen(new P2SSessionListScreen(this)),
+                        () -> com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, new P2SProjectListScreen(this)),
+                        () -> com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, new P2SSessionListScreen(this)),
                         ClientAgentManager::newSession,
                         ClientAgentManager::submitManualCompact,
                         () -> {
@@ -644,9 +635,9 @@ public class P2SChatScreen extends Screen {
                                 closeChoicePopup();
                             }
                         },
-                        () -> this.minecraft.setScreen(new P2SConfigScreen(this)),
+                        () -> com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, new P2SConfigScreen(this)),
                         ClientDiagnostics::start,
-                        () -> this.minecraft.setScreen(new P2SCheckpointListScreen(this)),
+                        () -> com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, new P2SCheckpointListScreen(this)),
                         ClientAgentManager::submitPatchApply,
                         this::enterDiscardReasonMode,
                         () -> sendSessionAction("undo", ""),
@@ -697,10 +688,8 @@ public class P2SChatScreen extends Screen {
         choiceButtons.clear();
         choiceButtons.addAll(sessionWidgets.choiceButtons());
         if (choicePopupVisible && choiceCustomInput != null) {
-            choiceCustomInput.setFocused(true);
-            if (input != null) {
-                input.setFocused(false);
-            }
+            P2SWidgetCompat.setFocused(choiceCustomInput, true);
+            P2SWidgetCompat.setFocused(input, false);
         }
         applyCollapsedPanelFocusState();
     }
@@ -709,10 +698,10 @@ public class P2SChatScreen extends Screen {
         if (activeContextTab == ContextTab.SCRIPT && contextEditorLines.isEmpty()) {
             String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
             String current = ClientSessionState.getWorkspaceFileToml(selectedWorkspacePath);
-            if ((current == null || current.isBlank()) && selectedWorkspacePath != null && !selectedWorkspacePath.isBlank()) {
+            if ((current == null || P2SBackport.isBlank(current)) && selectedWorkspacePath != null && !P2SBackport.isBlank(selectedWorkspacePath)) {
                 current = ClientSessionState.getCurrentWorkspaceToml();
             }
-            if (current != null && !current.isBlank()) {
+            if (current != null && !P2SBackport.isBlank(current)) {
                 setContextEditorText(current);
                 contextLoadedDocId = selectedWorkspacePath == null ? "" : selectedWorkspacePath;
             } else {
@@ -723,11 +712,11 @@ public class P2SChatScreen extends Screen {
 
         int leftWidth = Math.max(100, panelX - PADDING * 2);
         int explorerWidth = getExplorerVisibleWidth(leftWidth);
-        if (workspaceRenameMode && (workspaceRenameDraft == null || workspaceRenameDraft.isBlank())) {
+        if (workspaceRenameMode && (workspaceRenameDraft == null || P2SBackport.isBlank(workspaceRenameDraft))) {
             String selectedName = ClientSessionState.getSelectedWorkspaceLabel();
             workspaceRenameDraft = selectedName == null ? "" : selectedName;
         }
-        if (workspaceCreateMode && (workspaceCreateDraft == null || workspaceCreateDraft.isBlank())) {
+        if (workspaceCreateMode && (workspaceCreateDraft == null || P2SBackport.isBlank(workspaceCreateDraft))) {
             workspaceCreateDraft = workspaceCreateFolderMode ? defaultNewWorkspaceFolderPath() : defaultNewWorkspaceFilePath();
         }
         pruneCollapsedWorkspaceFolders();
@@ -747,12 +736,12 @@ public class P2SChatScreen extends Screen {
 
                     @Override
                     public Button addButton(Button button) {
-                        return P2SChatScreen.this.addRenderableWidget(button);
+                        return P2SChatScreen.this.p2sAddRenderableWidget(button);
                     }
 
                     @Override
                     public EditBox addEditBox(EditBox editBox) {
-                        P2SChatScreen.this.addRenderableWidget(editBox);
+                        P2SChatScreen.this.p2sAddRenderableWidget(editBox);
                         return editBox;
                     }
                 },
@@ -780,7 +769,7 @@ public class P2SChatScreen extends Screen {
                         selectedExplorerFolderPath,
                         ClientSessionState.getWorkspaceFiles(),
                         workspaceFolders(),
-                        Set.copyOf(collapsedWorkspaceFolders),
+                        P2SBackport.setCopyOf(collapsedWorkspaceFolders),
                         this::enterWorkspaceCreateFileMode,
                         this::enterWorkspaceCreateFolderMode,
                         this::enterWorkspaceRenameMode,
@@ -845,10 +834,10 @@ public class P2SChatScreen extends Screen {
         contextDiscardButton = contextWidgets.contextDiscardButton();
         contextDiffPrevButton = contextWidgets.contextDiffPrevButton();
         contextDiffNextButton = contextWidgets.contextDiffNextButton();
-        if (workspaceCreateMode && workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        } else if (workspaceRenameInput != null) {
-            workspaceRenameInput.setFocused(true);
+        if (workspaceCreateMode) {
+            P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        } else {
+            P2SWidgetCompat.setFocused(workspaceRenameInput, true);
         }
 
         if (contextDiffMode) {
@@ -881,11 +870,9 @@ public class P2SChatScreen extends Screen {
         collapsedPanelFocus = PanelFocus.LEFT;
         workspaceCreateDraft = defaultNewWorkspaceFilePath();
         createWidgets();
-        if (workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
         setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.create_workspace_file"), "info");
     }
@@ -897,11 +884,9 @@ public class P2SChatScreen extends Screen {
         collapsedPanelFocus = PanelFocus.LEFT;
         workspaceCreateDraft = defaultNewWorkspaceFolderPath();
         createWidgets();
-        if (workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
         setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.create_workspace_folder"), "info");
     }
@@ -911,15 +896,15 @@ public class P2SChatScreen extends Screen {
         workspaceCreateFolderMode = false;
         workspaceCreateDraft = "";
         createWidgets();
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, true);
         }
     }
 
     private void confirmWorkspaceCreate() {
         String rawValue = workspaceCreateInput != null ? workspaceCreateInput.getValue() : workspaceCreateDraft;
         String normalized = normalizeWorkspaceFolderPath(rawValue);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_name_empty"), "danger");
             return;
         }
@@ -972,7 +957,7 @@ public class P2SChatScreen extends Screen {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             if (!isToolOk(result)) {
                                 setContextStatus(resolveToolError(result, "screen.p2s.chat.context.status.workspace_create_failed"), "danger");
                                 return;
@@ -994,7 +979,7 @@ public class P2SChatScreen extends Screen {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_create_failed", shortError(ex.getMessage())), "danger"));
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_create_failed", shortError(ex.getMessage())), "danger"));
                     }
                     return null;
                 });
@@ -1006,7 +991,7 @@ public class P2SChatScreen extends Screen {
             return;
         }
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.no_workspace_selected"), "warning");
             return;
         }
@@ -1018,7 +1003,7 @@ public class P2SChatScreen extends Screen {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             if (!isToolOk(result)) {
                                 setContextStatus(resolveToolError(result, "screen.p2s.chat.context.status.workspace_save_failed"), "danger");
                                 return;
@@ -1033,7 +1018,7 @@ public class P2SChatScreen extends Screen {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_save_failed", shortError(ex.getMessage())), "danger"));
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_save_failed", shortError(ex.getMessage())), "danger"));
                     }
                     return null;
                 });
@@ -1044,7 +1029,7 @@ public class P2SChatScreen extends Screen {
     }
 
     private void openWorkspaceDoc(String pathValue, boolean preservePendingJump) {
-        if (pathValue == null || pathValue.isBlank()) {
+        if (pathValue == null || P2SBackport.isBlank(pathValue)) {
             return;
         }
         if (ClientSessionState.isActive() && !ClientServerBridge.canSendSessionAction()) {
@@ -1077,7 +1062,7 @@ public class P2SChatScreen extends Screen {
         JsonObject args = new JsonObject();
         args.addProperty("committed", committed);
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath != null && !selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath != null && !P2SBackport.isBlank(selectedWorkspacePath)) {
             args.addProperty("path", selectedWorkspacePath);
         }
         return args;
@@ -1097,7 +1082,7 @@ public class P2SChatScreen extends Screen {
     private Set<String> collectWorkspaceFolderPathsFromFiles() {
         Set<String> folders = new LinkedHashSet<>();
         for (ClientSessionState.WorkspaceFileInfo file : ClientSessionState.getWorkspaceFiles()) {
-            if (file == null || file.path() == null || file.path().isBlank()) {
+            if (file == null || file.path() == null || P2SBackport.isBlank(file.path())) {
                 continue;
             }
             String normalized = normalizeWorkspaceFolderPath(file.path());
@@ -1116,7 +1101,7 @@ public class P2SChatScreen extends Screen {
 
     private void syncWorkspaceSelectionExpansion() {
         String targetPath = ClientSessionState.getSelectedWorkspacePath();
-        if (targetPath == null || targetPath.isBlank()) {
+        if (targetPath == null || P2SBackport.isBlank(targetPath)) {
             targetPath = selectedExplorerFolderPath;
         }
         String normalized = normalizeWorkspaceFolderPath(targetPath);
@@ -1138,7 +1123,7 @@ public class P2SChatScreen extends Screen {
 
     private void selectWorkspaceFolder(String folderPath) {
         String normalized = normalizeWorkspaceFolderPath(folderPath);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return;
         }
         selectedExplorerFolderPath = normalized;
@@ -1148,7 +1133,7 @@ public class P2SChatScreen extends Screen {
 
     private void toggleWorkspaceFolder(String folderPath) {
         String normalized = normalizeWorkspaceFolderPath(folderPath);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return;
         }
         selectedExplorerFolderPath = normalized;
@@ -1183,7 +1168,7 @@ public class P2SChatScreen extends Screen {
     }
 
     private String trimEndToWidth(String text, int maxWidth) {
-        if (text == null || text.isBlank() || this.font == null || maxWidth <= 0) {
+        if (text == null || P2SBackport.isBlank(text) || this.font == null || maxWidth <= 0) {
             return text == null ? "" : text;
         }
         if (this.font.width(text) <= maxWidth) {
@@ -1236,7 +1221,7 @@ public class P2SChatScreen extends Screen {
     private String defaultNewWorkspaceFilePath() {
         String baseFolder = selectedCreateBaseFolder();
         int next = Math.max(1, ClientSessionState.getWorkspaceFiles().size() + 1);
-        String prefix = baseFolder == null || baseFolder.isBlank() ? "workspace" : baseFolder;
+        String prefix = baseFolder == null || P2SBackport.isBlank(baseFolder) ? "workspace" : baseFolder;
         String candidate = prefix + "/file-" + next + ".toml";
         while (workspaceFileExists(candidate) || workspaceFolderExists(candidate)) {
             next++;
@@ -1248,7 +1233,7 @@ public class P2SChatScreen extends Screen {
     private String defaultNewWorkspaceFolderPath() {
         String baseFolder = selectedCreateBaseFolder();
         int next = Math.max(1, workspaceFolders().size() + 1);
-        String prefix = baseFolder == null || baseFolder.isBlank() ? "workspace" : baseFolder;
+        String prefix = baseFolder == null || P2SBackport.isBlank(baseFolder) ? "workspace" : baseFolder;
         String candidate = prefix + "/folder-" + next;
         while (workspaceFolderExists(candidate) || workspaceFileExists(candidate)) {
             next++;
@@ -1258,7 +1243,7 @@ public class P2SChatScreen extends Screen {
     }
 
     private String selectedCreateBaseFolder() {
-        if (selectedExplorerFolderPath != null && !selectedExplorerFolderPath.isBlank()) {
+        if (selectedExplorerFolderPath != null && !P2SBackport.isBlank(selectedExplorerFolderPath)) {
             return selectedExplorerFolderPath;
         }
         return parentFolderOfWorkspacePath(ClientSessionState.getSelectedWorkspacePath());
@@ -1272,7 +1257,7 @@ public class P2SChatScreen extends Screen {
 
     private boolean workspaceFileExists(String pathValue) {
         String normalized = normalizeWorkspaceFolderPath(pathValue);
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             return false;
         }
         for (ClientSessionState.WorkspaceFileInfo file : ClientSessionState.getWorkspaceFiles()) {
@@ -1285,7 +1270,7 @@ public class P2SChatScreen extends Screen {
 
     private boolean workspaceFolderExists(String folderPath) {
         String normalized = normalizeWorkspaceFolderPath(folderPath);
-        return !normalized.isBlank() && workspaceFolders().contains(normalized);
+        return !P2SBackport.isBlank(normalized) && workspaceFolders().contains(normalized);
     }
 
     private void rememberWorkspaceFolder(String folderPath) {
@@ -1312,17 +1297,17 @@ public class P2SChatScreen extends Screen {
             return;
         }
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             return;
         }
         if (selectedWorkspacePath.equals(contextLoadedDocId)) {
             return;
         }
         String script = ClientSessionState.getWorkspaceFileToml(selectedWorkspacePath);
-        if ((script == null || script.isBlank()) && selectedWorkspacePath != null && !selectedWorkspacePath.isBlank()) {
+        if ((script == null || P2SBackport.isBlank(script)) && selectedWorkspacePath != null && !P2SBackport.isBlank(selectedWorkspacePath)) {
             script = ClientSessionState.getCurrentWorkspaceToml();
         }
-        if (script == null || script.isBlank()) {
+        if (script == null || P2SBackport.isBlank(script)) {
             setContextEditorText(defaultWorkspaceToml(selectedWorkspacePath));
             contextLoadedDocId = selectedWorkspacePath;
             return;
@@ -1333,7 +1318,7 @@ public class P2SChatScreen extends Screen {
 
     private ClientSessionState.WorkspaceFileInfo selectedWorkspaceFile() {
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             return null;
         }
         for (ClientSessionState.WorkspaceFileInfo file : ClientSessionState.getWorkspaceFiles()) {
@@ -1378,9 +1363,9 @@ public class P2SChatScreen extends Screen {
         if (key == lastPendingFileCount) return;
         lastPendingFileCount = key;
         Component label = P2SI18n.tr("screen.p2s.chat.apply");
-        if (total > 1 && index > 0) label = label.copy().append(" " + index + "/" + total);
-        contextApplyButton.setMessage(label);
-        contextApplyButton.setTooltip(total > 1 ? Tooltip.create(P2SI18n.tr("screen.p2s.chat.apply_all_hint", total)) : null);
+        if (total > 1 && index > 0) label = P2SI18n.append(label, P2SI18n.lit(" " + index + "/" + total));
+        P2SWidgetCompat.setMessage(contextApplyButton, label);
+        P2SWidgetCompat.setTooltip(contextApplyButton, total > 1 ? P2SI18n.tr("screen.p2s.chat.apply_all_hint", total) : null);
     }
 
     private boolean canActOnSelectedPendingPatch() {
@@ -1388,7 +1373,7 @@ public class P2SChatScreen extends Screen {
         String pendingPath = ClientSessionState.getPendingPath();
         return ClientSessionState.hasPendingPatch()
                 && selectedWorkspacePath != null
-                && !selectedWorkspacePath.isBlank()
+                && !P2SBackport.isBlank(selectedWorkspacePath)
                 && selectedWorkspacePath.equals(pendingPath);
     }
 
@@ -1397,14 +1382,14 @@ public class P2SChatScreen extends Screen {
             return;
         }
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             if (contextDiffMode) {
                 clearContextDiffView();
             }
             return;
         }
         String pendingSignature = selectedWorkspacePendingSignature();
-        if (!pendingSignature.isBlank()) {
+        if (!P2SBackport.isBlank(pendingSignature)) {
             if ((!contextDiffMode || !pendingSignature.equals(contextDiffLoadedSignature)) && !contextDiffLoading) {
                 loadWorkspaceDiff();
             }
@@ -1447,7 +1432,7 @@ public class P2SChatScreen extends Screen {
     }
 
     private void processPendingWorkspaceJumpIfReady() {
-        if (pendingWorkspaceJumpPath == null || pendingWorkspaceJumpPath.isBlank()) {
+        if (pendingWorkspaceJumpPath == null || P2SBackport.isBlank(pendingWorkspaceJumpPath)) {
             return;
         }
         ClientSessionState.WorkspaceFileInfo selected = selectedWorkspaceFile();
@@ -1456,7 +1441,7 @@ public class P2SChatScreen extends Screen {
         }
         String targetPath = pendingWorkspaceJumpPath;
         pendingWorkspaceJumpPath = "";
-        if (!targetPath.isBlank()) {
+        if (!P2SBackport.isBlank(targetPath)) {
             openWorkspaceDoc(targetPath, true);
         }
     }
@@ -1487,34 +1472,43 @@ public class P2SChatScreen extends Screen {
 
     private String activeContextFileName() {
         String selectedWorkspaceLabel = ClientSessionState.getSelectedWorkspaceLabel();
-        if (selectedWorkspaceLabel == null || selectedWorkspaceLabel.isBlank()) {
+        if (selectedWorkspaceLabel == null || P2SBackport.isBlank(selectedWorkspaceLabel)) {
             String fallbackWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-            selectedWorkspaceLabel = (fallbackWorkspacePath == null || fallbackWorkspacePath.isBlank()) ? "workspace/main.toml" : fallbackWorkspacePath;
+            selectedWorkspaceLabel = (fallbackWorkspacePath == null || P2SBackport.isBlank(fallbackWorkspacePath)) ? "workspace/main.toml" : fallbackWorkspacePath;
         }
-        return switch (activeContextTab) {
-            case SCRIPT -> selectedWorkspaceLabel;
-            case DIFF -> selectedWorkspaceLabel + ".diff";
-        };
+        switch (activeContextTab) {
+            case SCRIPT:
+                return selectedWorkspaceLabel;
+            case DIFF:
+                return selectedWorkspaceLabel + ".diff";
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     private void saveCurrentTabEditorState() {
         switch (activeContextTab) {
-            case SCRIPT -> {
+            case SCRIPT:
+                {
                 workspaceTomlLines.clear();
                 workspaceTomlLines.addAll(contextEditorLines);
                 scriptCursorLine = contextCursorLine;
                 scriptCursorColumn = contextCursorColumn;
                 scriptScroll = contextScroll;
             }
-            case DIFF -> {
+                break;
+            case DIFF:
+                {
                 // Diff view uses contextDiffLines, no editor state to save
             }
+                break;
         }
     }
 
     private void restoreTabEditorState(ContextTab tab) {
         switch (tab) {
-            case SCRIPT -> {
+            case SCRIPT:
+                {
                 contextDiffMode = false;
                 contextEditorLines.clear();
                 if (workspaceTomlLines.isEmpty()) {
@@ -1526,10 +1520,13 @@ public class P2SChatScreen extends Screen {
                 contextCursorColumn = scriptCursorColumn;
                 contextScroll = scriptScroll;
             }
-            case DIFF -> {
+                break;
+            case DIFF:
+                {
                 contextDiffMode = true;
                 contextScroll = 0;
             }
+                break;
         }
         contextPreferredColumn = -1;
         clearContextSelection();
@@ -1560,16 +1557,16 @@ public class P2SChatScreen extends Screen {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             scriptLoading = false;
                             String scriptText = extractWorkspaceTomlText(result);
-                            if (scriptText.isBlank()) {
+                            if (P2SBackport.isBlank(scriptText)) {
                                 scriptText = defaultWorkspaceToml(selectedWorkspacePath);
                                 setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.no_script_data"), "warning");
                             } else {
                                 setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.script_loaded"), "success");
                             }
-                            if (selectedWorkspacePath != null && !selectedWorkspacePath.isBlank()) {
+                            if (selectedWorkspacePath != null && !P2SBackport.isBlank(selectedWorkspacePath)) {
                                 ClientSessionState.setWorkspaceFileToml(selectedWorkspacePath, scriptText);
                             }
                             if (activeContextTab == ContextTab.SCRIPT) {
@@ -1596,7 +1593,7 @@ public class P2SChatScreen extends Screen {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             scriptLoading = false;
                             setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.script_fetch_failed", shortError(ex.getMessage())), "danger");
                         });
@@ -1608,7 +1605,7 @@ public class P2SChatScreen extends Screen {
 
     private void loadWorkspaceDiff() {
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             return;
         }
         if (contextDiffLoading) {
@@ -1631,7 +1628,7 @@ public class P2SChatScreen extends Screen {
                 .thenAccept(diff -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             contextDiffLoading = false;
                             if (!selectedWorkspacePath.equals(ClientSessionState.getSelectedWorkspacePath())) {
                                 if (selectedWorkspacePath.equals(contextDiffLoadedPath)) {
@@ -1649,7 +1646,7 @@ public class P2SChatScreen extends Screen {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             contextDiffLoading = false;
                             if (selectedWorkspacePath.equals(contextDiffLoadedPath)) {
                                 contextDiffLoadedPath = "";
@@ -1903,7 +1900,7 @@ public class P2SChatScreen extends Screen {
             return;
         }
         String raw = contextLinesToText();
-        if (raw.isBlank()) {
+        if (P2SBackport.isBlank(raw)) {
             setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.nothing_to_format"), "warning");
             return;
         }
@@ -1982,7 +1979,7 @@ public class P2SChatScreen extends Screen {
             size.z = info.sizeZ();
         }
 
-        String resolvedPath = normalizedPath.isBlank()
+        String resolvedPath = P2SBackport.isBlank(normalizedPath)
                 ? (info == null ? "workspace/main.toml" : info.path())
                 : normalizedPath;
         String type = info == null ? "manual" : info.type();
@@ -2162,7 +2159,7 @@ public class P2SChatScreen extends Screen {
         }
         String text = getContextSelectionText();
         if (!text.isEmpty()) {
-            this.minecraft.keyboardHandler.setClipboard(text);
+            P2SInputCompat.setClipboard(this.minecraft, text);
         }
     }
 
@@ -2359,7 +2356,7 @@ public class P2SChatScreen extends Screen {
         }
 
         String snippetText = buildContextRangeText(start, end);
-        if (snippetText.isBlank()) {
+        if (P2SBackport.isBlank(snippetText)) {
             setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.empty_range"), "danger");
             return false;
         }
@@ -2448,7 +2445,7 @@ public class P2SChatScreen extends Screen {
     }
 
     private String contextSnippetFenceLanguage(String label) {
-        if (label == null || label.isBlank()) {
+        if (label == null || P2SBackport.isBlank(label)) {
             return "text";
         }
         int colon = label.indexOf(':');
@@ -2465,7 +2462,7 @@ public class P2SChatScreen extends Screen {
 
     private String buildVisibleMessageText(String userText) {
         String text = userText == null ? "" : userText.trim();
-        if (text.isBlank()) {
+        if (P2SBackport.isBlank(text)) {
             return text;
         }
         if (queuedContexts.isEmpty()) {
@@ -2500,7 +2497,7 @@ public class P2SChatScreen extends Screen {
     }
 
     private String shortError(String message) {
-        if (message == null || message.isBlank()) {
+        if (message == null || P2SBackport.isBlank(message)) {
             return P2SI18n.tr("screen.p2s.common.unknown").getString();
         }
         String text = message.trim();
@@ -2543,7 +2540,7 @@ public class P2SChatScreen extends Screen {
     }
 
     private void setContextStatus(Component text, String color) {
-        contextStatus = text == null ? Component.empty() : text;
+        contextStatus = text == null ? P2SI18n.empty() : text;
         contextStatusColor = color;
     }
 
@@ -2619,9 +2616,7 @@ public class P2SChatScreen extends Screen {
         if (!focused) {
             return;
         }
-        if (input != null) {
-            input.setFocused(false);
-        }
+        P2SWidgetCompat.setFocused(input, false);
     }
 
     private boolean isInsideContextEditor(double mouseX, double mouseY) {
@@ -2668,64 +2663,85 @@ public class P2SChatScreen extends Screen {
             return false;
         }
         if (contextDiffMode) {
-            return switch (keyCode) {
-                case GLFW.GLFW_KEY_UP -> {
+            switch (keyCode) {
+                case P2SInputCompat.KEY_UP:
+                {
+
                     scrollContextEditor(-1);
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_DOWN -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_DOWN:
+                {
+
                     scrollContextEditor(1);
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_PAGE_UP -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_PAGE_UP:
+                {
+
                     scrollContextEditor(-Math.max(1, contextVisibleRows - 1));
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_PAGE_DOWN -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_PAGE_DOWN:
+                {
+
                     scrollContextEditor(Math.max(1, contextVisibleRows - 1));
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_HOME -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_HOME:
+                {
+
                     contextScroll = 0;
                     clampContextScroll();
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_END -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_END:
+                {
+
                     contextScroll = Integer.MAX_VALUE;
                     clampContextScroll();
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_F7 -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_F7:
+                {
+
                     navigateContextDiffChange(hasShiftDown() ? -1 : 1);
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_LEFT -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_LEFT:
+                {
+
                     navigateContextDiffChange(-1);
-                    yield true;
-                }
-                case GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+                    return true;
+                                }
+                case P2SInputCompat.KEY_RIGHT:
+                case P2SInputCompat.KEY_ENTER:
+                case P2SInputCompat.KEY_KP_ENTER:
+                {
+
                     navigateContextDiffChange(1);
-                    yield true;
-                }
-                default -> false;
-            };
+                    return true;
+                                }
+                default:
+                    return false;
+            }
         }
         if (hasControlDown()) {
-            if (keyCode == GLFW.GLFW_KEY_A) {
+            if (keyCode == P2SInputCompat.KEY_A) {
                 selectAllContextText();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_C) {
+            if (keyCode == P2SInputCompat.KEY_C) {
                 copyContextSelectionToClipboard();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_X) {
+            if (keyCode == P2SInputCompat.KEY_X) {
                 copyContextSelectionToClipboard();
                 deleteContextSelection();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_V) {
-                String clipboard = this.minecraft == null ? "" : this.minecraft.keyboardHandler.getClipboard();
+            if (keyCode == P2SInputCompat.KEY_V) {
+                String clipboard = P2SInputCompat.getClipboard(this.minecraft);
                 if (clipboard != null && !clipboard.isEmpty()) {
                     insertContextText(clipboard);
                 }
@@ -2733,57 +2749,83 @@ public class P2SChatScreen extends Screen {
             }
         }
         boolean selecting = hasShiftDown();
-        return switch (keyCode) {
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+        switch (keyCode) {
+            case P2SInputCompat.KEY_ENTER:
+            case P2SInputCompat.KEY_KP_ENTER:
+            {
+
                 insertContextText("\n");
-                yield true;
-            }
-            case GLFW.GLFW_KEY_BACKSPACE -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_BACKSPACE:
+            {
+
                 backspaceContextChar();
-                yield true;
-            }
-            case GLFW.GLFW_KEY_DELETE -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_DELETE:
+            {
+
                 deleteContextChar();
-                yield true;
-            }
-            case GLFW.GLFW_KEY_LEFT -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_LEFT:
+            {
+
                 moveContextCursorHorizontal(-1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_RIGHT -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_RIGHT:
+            {
+
                 moveContextCursorHorizontal(1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_UP -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_UP:
+            {
+
                 moveContextCursorVertical(-1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_DOWN -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_DOWN:
+            {
+
                 moveContextCursorVertical(1, selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_HOME -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_HOME:
+            {
+
                 moveContextCursorToLineStart(selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_END -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_END:
+            {
+
                 moveContextCursorToLineEnd(selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_PAGE_UP -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_PAGE_UP:
+            {
+
                 moveContextCursorVertical(-Math.max(1, contextVisibleRows - 1), selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_PAGE_DOWN -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_PAGE_DOWN:
+            {
+
                 moveContextCursorVertical(Math.max(1, contextVisibleRows - 1), selecting);
-                yield true;
-            }
-            case GLFW.GLFW_KEY_TAB -> {
+                return true;
+                        }
+            case P2SInputCompat.KEY_TAB:
+            {
+
                 insertContextText("    ");
-                yield true;
-            }
-            default -> false;
-        };
+                return true;
+                        }
+            default:
+                return false;
+        }
     }
 
     private boolean handleContextEditorCharTyped(char codePoint, int modifiers) {
@@ -2798,73 +2840,73 @@ public class P2SChatScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean p2sKeyPressed(int keyCode, int scanCode, int modifiers) {
         if (workspaceCreateMode) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 exitWorkspaceCreateMode();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 confirmWorkspaceCreate();
                 return true;
             }
-            if (workspaceCreateInput != null && workspaceCreateInput.keyPressed(keyCode, scanCode, modifiers)) {
+            if (P2SWidgetCompat.keyPressed(workspaceCreateInput, keyCode, scanCode, modifiers)) {
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
         }
 
         if (workspaceRenameMode) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 exitWorkspaceRenameMode();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 confirmWorkspaceRename();
                 return true;
             }
-            if (workspaceRenameInput != null && workspaceRenameInput.keyPressed(keyCode, scanCode, modifiers)) {
+            if (P2SWidgetCompat.keyPressed(workspaceRenameInput, keyCode, scanCode, modifiers)) {
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
         }
 
         if (discardReasonMode) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 exitDiscardReasonMode();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 confirmDiscard();
                 return true;
             }
-            if (discardReasonInput != null && discardReasonInput.keyPressed(keyCode, scanCode, modifiers)) {
+            if (P2SWidgetCompat.keyPressed(discardReasonInput, keyCode, scanCode, modifiers)) {
                 return true;
             }
-            return super.keyPressed(keyCode, scanCode, modifiers);
+            return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
         }
 
         if (choicePopupVisible) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 closeChoicePopup();
                 return true;
             }
-            if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)
+            if ((keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER)
                     && choiceCustomInput != null && choiceCustomInput.isFocused()) {
                 submitCustomChoice();
                 return true;
             }
-            if (choiceCustomInput != null && choiceCustomInput.keyPressed(keyCode, scanCode, modifiers)) {
+            if (P2SWidgetCompat.keyPressed(choiceCustomInput, keyCode, scanCode, modifiers)) {
                 return true;
             }
         }
 
         if (contextSelectionConfirmVisible) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 hideContextSelectionConfirm();
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 confirmSelectionAsContext();
                 return true;
             }
@@ -2872,11 +2914,11 @@ public class P2SChatScreen extends Screen {
         }
 
         if (contextEditorCollapsed && !hasPinnedCollapsedPanelFocus()) {
-            if (keyCode == GLFW.GLFW_KEY_TAB) {
+            if (keyCode == P2SInputCompat.KEY_TAB) {
                 cycleCollapsedPanelFocus(hasShiftDown() ? -1 : 1);
                 return true;
             }
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE && collapsedPanelFocus != PanelFocus.NONE) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE && collapsedPanelFocus != PanelFocus.NONE) {
                 setCollapsedPanelFocus(PanelFocus.NONE);
                 return true;
             }
@@ -2886,12 +2928,12 @@ public class P2SChatScreen extends Screen {
             return false;
         }
 
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == P2SInputCompat.KEY_ESCAPE) {
             onClose();
             return true;
         }
 
-        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)
+        if ((keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER)
                 && input != null && input.isFocused()) {
             sendMessage();
             return true;
@@ -2902,35 +2944,35 @@ public class P2SChatScreen extends Screen {
         }
 
         for (EditBox box : collectEditableBoxes()) {
-            if (box != null && box.keyPressed(keyCode, scanCode, modifiers)) {
+            if (P2SWidgetCompat.keyPressed(box, keyCode, scanCode, modifiers)) {
                 return true;
             }
         }
 
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean charTyped(char codePoint, int modifiers) {
+    public boolean p2sCharTyped(char codePoint, int modifiers) {
         if (workspaceCreateMode) {
-            if (workspaceCreateInput != null && workspaceCreateInput.charTyped(codePoint, modifiers)) {
+            if (P2SWidgetCompat.charTyped(workspaceCreateInput, codePoint, modifiers)) {
                 return true;
             }
-            return super.charTyped(codePoint, modifiers);
+            return p2sSuperCharTyped(codePoint, modifiers);
         }
         if (workspaceRenameMode) {
-            if (workspaceRenameInput != null && workspaceRenameInput.charTyped(codePoint, modifiers)) {
+            if (P2SWidgetCompat.charTyped(workspaceRenameInput, codePoint, modifiers)) {
                 return true;
             }
-            return super.charTyped(codePoint, modifiers);
+            return p2sSuperCharTyped(codePoint, modifiers);
         }
         if (discardReasonMode) {
-            if (discardReasonInput != null && discardReasonInput.charTyped(codePoint, modifiers)) {
+            if (P2SWidgetCompat.charTyped(discardReasonInput, codePoint, modifiers)) {
                 return true;
             }
-            return super.charTyped(codePoint, modifiers);
+            return p2sSuperCharTyped(codePoint, modifiers);
         }
-        if (choicePopupVisible && choiceCustomInput != null && choiceCustomInput.charTyped(codePoint, modifiers)) {
+        if (choicePopupVisible && P2SWidgetCompat.charTyped(choiceCustomInput, codePoint, modifiers)) {
             return true;
         }
         if (isGameplayInputActive()) {
@@ -2940,15 +2982,15 @@ public class P2SChatScreen extends Screen {
             return true;
         }
         for (EditBox box : collectEditableBoxes()) {
-            if (box != null && box.charTyped(codePoint, modifiers)) {
+            if (P2SWidgetCompat.charTyped(box, codePoint, modifiers)) {
                 return true;
             }
         }
-        return super.charTyped(codePoint, modifiers);
+        return p2sSuperCharTyped(codePoint, modifiers);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean p2sMouseClicked(double mouseX, double mouseY, int button) {
         if (isGameplayInputActive()) {
             return false;
         }
@@ -3078,7 +3120,7 @@ public class P2SChatScreen extends Screen {
         if (contextEditorFocused) {
             contextEditorFocused = false;
         }
-        boolean handled = super.mouseClicked(mouseX, mouseY, button);
+        boolean handled = p2sSuperMouseClicked(mouseX, mouseY, button);
         if (handled) {
             return true;
         }
@@ -3095,7 +3137,7 @@ public class P2SChatScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean p2sMouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (isGameplayInputActive()) {
             return false;
         }
@@ -3114,18 +3156,18 @@ public class P2SChatScreen extends Screen {
             return true;
         }
         if (contextDiffMode) {
-            return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+            return p2sSuperMouseDragged(mouseX, mouseY, button, dragX, dragY);
         }
         if (button == 0 && contextMouseSelecting && contextEditorFocused) {
             ensureSelectionAnchor();
             placeContextCursorFromMouse(mouseX, mouseY);
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return p2sSuperMouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean p2sMouseReleased(double mouseX, double mouseY, int button) {
         if (isGameplayInputActive()) {
             return false;
         }
@@ -3145,11 +3187,11 @@ public class P2SChatScreen extends Screen {
             }
             contextMouseSelecting = false;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return p2sSuperMouseReleased(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+    public boolean p2sMouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (isGameplayInputActive()) {
             return false;
         }
@@ -3185,7 +3227,7 @@ public class P2SChatScreen extends Screen {
             return true;
         }
         if (contextEditorCollapsed && mouseX < panelX) {
-            return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+            return p2sSuperMouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         }
         if (mouseX < panelX) {
             int delta = verticalAmount > 0 ? -3 : 3;
@@ -3196,16 +3238,16 @@ public class P2SChatScreen extends Screen {
                     return true;
                 }
             }
-            return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+            return p2sSuperMouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         }
 
         if (sessionPanelCollapsed) {
-            return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+            return p2sSuperMouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         }
 
         int maxScroll = getMaxScroll();
         if (maxScroll <= 0) {
-            return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+            return p2sSuperMouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
         }
         int step = (this.font.lineHeight + LINE_SPACING) * 3;
         scrollOffset = clamp(scrollOffset + verticalAmount * step, 0, maxScroll);
@@ -3213,14 +3255,14 @@ public class P2SChatScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float delta) {
+    public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float delta) {
         syncChoicePopupRequestState();
         refreshChoiceButtons();
         syncCheckpointNameDraftFromSelection();
-        if (checkpointModeButton != null) { checkpointModeButton.setMessage(Component.literal(modeLabel())); }
+        if (checkpointModeButton != null) { P2SWidgetCompat.setMessage(checkpointModeButton, P2SI18n.lit(modeLabel())); }
         if (workspaceRenameMode) {
             String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-            if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+            if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
                 exitWorkspaceRenameMode();
             }
         }
@@ -3242,7 +3284,7 @@ public class P2SChatScreen extends Screen {
             contextDiscardButton.visible = !discardReasonMode;
         }
         if (discardReasonInput != null) {
-            discardReasonInput.visible = discardReasonMode;
+            P2SWidgetCompat.setVisible(discardReasonInput, discardReasonMode);
             discardOkButton.visible = discardReasonMode;
             discardCancelButton.visible = discardReasonMode;
         }
@@ -3257,10 +3299,10 @@ public class P2SChatScreen extends Screen {
         updateApplyButtonCount();
         if (sendButton != null) {
             boolean stopMode = isStopMode();
-            Component label = Component.literal(stopMode ? "\u25A0" : ">");
-            if (!label.getString().equals(sendButton.getMessage().getString())) {
-                sendButton.setMessage(label);
-                sendButton.setTooltip(stopMode ? Tooltip.create(P2SI18n.tr("screen.p2s.chat.stop")) : null);
+            Component label = P2SI18n.lit(stopMode ? "\u25A0" : ">");
+            if (!label.getString().equals(P2SWidgetCompat.getMessageString(sendButton))) {
+                P2SWidgetCompat.setMessage(sendButton, label);
+                P2SWidgetCompat.setTooltip(sendButton, stopMode ? P2SI18n.tr("screen.p2s.chat.stop") : null);
             }
         }
         boolean sessionActive = ClientSessionState.isActive();
@@ -3289,7 +3331,7 @@ public class P2SChatScreen extends Screen {
         }
         boolean contextReadOnly = contextDiffMode || contextDiffLoading || selectedWorkspaceHasPendingPatch();
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        boolean hasSelectedWorkspace = selectedWorkspacePath != null && !selectedWorkspacePath.isBlank();
+        boolean hasSelectedWorkspace = selectedWorkspacePath != null && !P2SBackport.isBlank(selectedWorkspacePath);
         if (workspaceRenameButton != null) {
             workspaceRenameButton.active = hasSelectedWorkspace;
         }
@@ -3342,25 +3384,25 @@ public class P2SChatScreen extends Screen {
             P2SFlatButton.setSelected(infoButton, infoOverlayVisible);
             int infoCount = countInfoSections(panelWidth - PADDING * 2);
             if (infoCount > 0) {
-                infoButton.setMessage(Component.literal("[i " + infoCount + "]"));
+                P2SWidgetCompat.setMessage(infoButton, P2SI18n.lit("[i " + infoCount + "]"));
                 infoButton.active = true;
             } else {
-                infoButton.setMessage(Component.literal("[i]"));
+                P2SWidgetCompat.setMessage(infoButton, P2SI18n.lit("[i]"));
                 infoButton.active = false;
             }
         }
 
         applyCollapsedPanelFocusState();
 
-        super.render(gfx, mouseX, mouseY, delta);
+        p2sSuperRender(gfx, mouseX, mouseY, delta);
     }
 
     @Override
-    public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float delta) {
+    public void p2sRenderBackground(P2SGfx gfx, int mouseX, int mouseY, float delta) {
         // No full-screen dimming. Panels draw their own backgrounds.
     }
 
-    private void drawContextPanel(GuiGraphics gfx, int panelX, int mouseX, int mouseY) {
+    private void drawContextPanel(P2SGfx gfx, int panelX, int mouseX, int mouseY) {
         int contextPanelRight = getContextDockRight(panelX);
         if (contextPanelRight <= 0) {
             return;
@@ -3376,7 +3418,7 @@ public class P2SChatScreen extends Screen {
         }
 
         if (contextEditorCollapsed) {
-            if (contextStatus != null && !contextStatus.getString().isBlank()) {
+            if (contextStatus != null && !P2SBackport.isBlank(contextStatus.getString())) {
                 String status = trimEndToWidth(contextStatus.getString(), Math.max(40, contextPanelRight - PADDING * 2));
                 ThemePaint.text(gfx, this.font, status, PADDING, this.height - CONTEXT_COLLAPSED_FOOTER_HEIGHT + 6, color(contextStatusColor), false);
             }
@@ -3398,8 +3440,8 @@ public class P2SChatScreen extends Screen {
             for (int i = 0; i < queuedContexts.size() && i < maxRows; i++) {
                 ContextSnippet snippet = queuedContexts.get(i);
                 String line = P2SI18n.tr("screen.p2s.chat.context.snippet", i + 1, snippet.label(), snippet.content().length()).getString();
-                List<FormattedCharSequence> wrapped = this.font.split(Component.literal(line), Math.max(100, panelX - PADDING * 3));
-                for (FormattedCharSequence text : wrapped) {
+                List<P2STextLine> wrapped = P2STextLine.split(this.font, P2SI18n.lit(line), Math.max(100, panelX - PADDING * 3));
+                for (P2STextLine text : wrapped) {
                     ThemePaint.text(gfx, this.font, text, x, infoY, color("muted"), false);
                     infoY += this.font.lineHeight + 1;
                 }
@@ -3413,7 +3455,7 @@ public class P2SChatScreen extends Screen {
             }
         }
 
-        if (contextStatus != null && !contextStatus.getString().isBlank()) {
+        if (contextStatus != null && !P2SBackport.isBlank(contextStatus.getString())) {
             ThemePaint.text(gfx, this.font, contextStatus, x, this.height - 14, color(contextStatusColor), false);
         }
 
@@ -3426,7 +3468,7 @@ public class P2SChatScreen extends Screen {
         private final ThemePaint.Transition press = new ThemePaint.Transition();
     }
 
-    private void drawWorkspaceExplorer(GuiGraphics gfx, int mouseX, int mouseY) {
+    private void drawWorkspaceExplorer(P2SGfx gfx, int mouseX, int mouseY) {
         if (explorerListWidth <= 0 || explorerListHeight <= 0) {
             return;
         }
@@ -3449,7 +3491,7 @@ public class P2SChatScreen extends Screen {
         gfx.fill(right - 1, top, right, bottom, color("line"));
 
         int rowStep = getExplorerRowStep();
-        boolean mouseDown = GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        boolean mouseDown = P2SInputCompat.isLeftMouseDown(minecraft);
         gfx.enableScissor(left + 1, top + 1, right - 1, bottom - 1);
         try {
             for (int index = 0; index < explorerRows.size(); index++) {
@@ -3496,32 +3538,32 @@ public class P2SChatScreen extends Screen {
                 if (row.folder()) {
                     explorerHitAreas.add(new ExplorerHitArea(row.path(), true, false, rowLeft, rowTop, rowRight, rowBottom));
                     int arrowX = baseX;
-                    ThemePaint.text(gfx, this.font, row.collapsed() ? Component.literal("▸") : Component.literal("▾"), arrowX, textY, color("muted"), false);
+                    ThemePaint.text(gfx, this.font, row.collapsed() ? P2SI18n.lit("▸") : P2SI18n.lit("▾"), arrowX, textY, color("muted"), false);
                     explorerHitAreas.add(new ExplorerHitArea(row.path(), true, true, arrowX - 2, rowTop, arrowX + 10, rowBottom));
 
                     String meta = explorerFolderMeta(row);
-                    int metaWidth = meta.isBlank() ? 0 : this.font.width(meta);
+                    int metaWidth = P2SBackport.isBlank(meta) ? 0 : this.font.width(meta);
                     int labelX = arrowX + 12;
                     int maxLabelWidth = Math.max(20, rowRight - labelX - (metaWidth > 0 ? metaWidth + 10 : 0));
                     String label = trimEndToWidth(row.name(), maxLabelWidth);
                     int labelColor = color(row.selected() ? "accent" : "text");
                     ThemePaint.text(gfx, this.font, label, labelX, textY, labelColor, false);
-                    if (!meta.isBlank()) {
+                    if (!P2SBackport.isBlank(meta)) {
                         ThemePaint.text(gfx, this.font, meta, rowRight - metaWidth - 4, textY, color("faint"), false);
                     }
                     continue;
                 }
 
                 explorerHitAreas.add(new ExplorerHitArea(row.path(), false, false, rowLeft, rowTop, rowRight, rowBottom));
-                ThemePaint.text(gfx, this.font, Component.literal("•"), baseX + 1, textY, color(row.pending() ? "warning" : "faint"), false);
+                ThemePaint.text(gfx, this.font, P2SI18n.lit("•"), baseX + 1, textY, color(row.pending() ? "warning" : "faint"), false);
                 String badge = explorerFileBadge(row);
-                int badgeWidth = badge.isBlank() ? 0 : this.font.width(badge) + 10;
+                int badgeWidth = P2SBackport.isBlank(badge) ? 0 : this.font.width(badge) + 10;
                 int labelX = baseX + 12;
                 int maxLabelWidth = Math.max(20, rowRight - labelX - (badgeWidth > 0 ? badgeWidth + 8 : 0));
                 String label = trimEndToWidth(row.name(), maxLabelWidth);
                 int labelColor = color(row.selected() ? "accent" : "text");
                 ThemePaint.text(gfx, this.font, label, labelX, textY, labelColor, false);
-                if (!badge.isBlank()) {
+                if (!P2SBackport.isBlank(badge)) {
                     int badgeLeft = rowRight - badgeWidth - 4;
                     int badgeTop = rowTop + 3;
                     int badgeBottom = rowBottom - 3;
@@ -3550,14 +3592,14 @@ public class P2SChatScreen extends Screen {
         }
     }
 
-    private void drawExplorerHeader(GuiGraphics gfx) {
+    private void drawExplorerHeader(P2SGfx gfx) {
         int left = PADDING + 2;
         int right = Math.max(left + 24, currentExplorerSplitterX - DOCK_SPLITTER_WIDTH - 4);
         int titleY = 6;
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.workspace.section"), left, titleY, color("muted"), false);
 
         String breadcrumb = buildExplorerBreadcrumb();
-        if (!breadcrumb.isBlank()) {
+        if (!P2SBackport.isBlank(breadcrumb)) {
             ThemePaint.text(gfx, this.font, trimMiddleToWidth(breadcrumb, Math.max(40, right - left)), left, titleY + this.font.lineHeight + 2, color("text"), false);
         }
 
@@ -3567,10 +3609,10 @@ public class P2SChatScreen extends Screen {
 
     private String buildExplorerBreadcrumb() {
         String selectedPath = ClientSessionState.getSelectedWorkspaceLabel();
-        if (selectedPath != null && !selectedPath.isBlank()) {
+        if (selectedPath != null && !P2SBackport.isBlank(selectedPath)) {
             return selectedPath.replace("/", " › ");
         }
-        if (selectedExplorerFolderPath != null && !selectedExplorerFolderPath.isBlank()) {
+        if (selectedExplorerFolderPath != null && !P2SBackport.isBlank(selectedExplorerFolderPath)) {
             return selectedExplorerFolderPath.replace("/", " › ");
         }
         return P2SI18n.tr("screen.p2s.workspace.empty").getString();
@@ -3579,21 +3621,21 @@ public class P2SChatScreen extends Screen {
     private String buildSessionHeaderMeta() {
         List<String> parts = new ArrayList<>();
         String projectName = ClientSessionState.getProjectName();
-        if (projectName != null && !projectName.isBlank()) {
+        if (projectName != null && !P2SBackport.isBlank(projectName)) {
             parts.add(P2SI18n.tr("screen.p2s.chat.project", projectName).getString());
         }
         if (ClientSessionState.isActive()) {
             parts.add(P2SI18n.tr("screen.p2s.chat.session_info", shortId(ClientSessionState.getSessionId()), ClientSessionState.getTurnCount()).getString());
         }
         String selectedPath = ClientSessionState.getSelectedWorkspaceLabel();
-        if (selectedPath != null && !selectedPath.isBlank()) {
+        if (selectedPath != null && !P2SBackport.isBlank(selectedPath)) {
             parts.add(selectedPath.replace("/", " › "));
         }
         return String.join(" · ", parts);
     }
 
     private String trimMiddleToWidth(String text, int maxWidth) {
-        if (text == null || text.isBlank() || this.font == null || maxWidth <= 0) {
+        if (text == null || P2SBackport.isBlank(text) || this.font == null || maxWidth <= 0) {
             return text == null ? "" : text;
         }
         if (this.font.width(text) <= maxWidth) {
@@ -3622,20 +3664,20 @@ public class P2SChatScreen extends Screen {
         return candidate;
     }
 
-    private void drawCollapsedExplorerRail(GuiGraphics gfx) {
+    private void drawCollapsedExplorerRail(P2SGfx gfx) {
         int right = Math.max(DOCK_COLLAPSED_WIDTH, currentExplorerSplitterX);
         gfx.fill(0, 0, right, this.height, color("inset"));
         gfx.fill(right - 1, 0, right, this.height, color("line"));
     }
 
-    private void drawCollapsedSessionRail(GuiGraphics gfx, int panelX, int panelWidth) {
+    private void drawCollapsedSessionRail(P2SGfx gfx, int panelX, int panelWidth) {
         int left = panelX;
         int right = panelX + panelWidth;
         gfx.fill(left, 0, right, this.height, color("inset"));
         gfx.fill(left, 0, left + 1, this.height, color("line"));
     }
 
-    private void drawDockChrome(GuiGraphics gfx, int panelX) {
+    private void drawDockChrome(P2SGfx gfx, int panelX) {
         int splitterColor = color("line");
         int activeColor = color("focus");
         int explorerColor = (explorerPanelCollapsed || draggingExplorerSplitter) ? activeColor : splitterColor;
@@ -3644,7 +3686,7 @@ public class P2SChatScreen extends Screen {
         gfx.fill(panelX - 1, 0, panelX + 1, this.height, sessionColor);
     }
 
-    private void drawContextEditor(GuiGraphics gfx) {
+    private void drawContextEditor(P2SGfx gfx) {
         if (contextEditorCollapsed) {
             return;
         }
@@ -3655,7 +3697,7 @@ public class P2SChatScreen extends Screen {
         drawContextTextEditor(gfx);
     }
 
-    private void drawContextTextEditor(GuiGraphics gfx) {
+    private void drawContextTextEditor(P2SGfx gfx) {
         if (contextEditorLines.isEmpty()) {
             contextEditorLines.add("");
         }
@@ -3732,7 +3774,7 @@ public class P2SChatScreen extends Screen {
         }
     }
 
-    private void drawContextSelectionConfirm(GuiGraphics gfx) {
+    private void drawContextSelectionConfirm(P2SGfx gfx) {
         if (!contextSelectionConfirmVisible) {
             return;
         }
@@ -3758,12 +3800,12 @@ public class P2SChatScreen extends Screen {
         gfx.fill(okX, buttonY, okX + CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH, buttonY + CONTEXT_SELECTION_CONFIRM_BUTTON_HEIGHT, color("accent"));
         gfx.fill(cancelX, buttonY, cancelX + CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH, buttonY + CONTEXT_SELECTION_CONFIRM_BUTTON_HEIGHT, color("raised"));
         Component okLabel = P2SI18n.tr("screen.p2s.common.ok");
-        ThemePaint.text(gfx, this.font, okLabel, okX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - this.font.width(okLabel)) / 2, buttonY + 5, color("on-accent"), true);
+        ThemePaint.text(gfx, this.font, okLabel, okX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - P2STextLine.width(this.font, okLabel)) / 2, buttonY + 5, color("on-accent"), true);
         Component cancelLabel = P2SI18n.tr("screen.p2s.common.cancel");
-        ThemePaint.text(gfx, this.font, cancelLabel, cancelX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - this.font.width(cancelLabel)) / 2, buttonY + 5, color("text"), true);
+        ThemePaint.text(gfx, this.font, cancelLabel, cancelX + (CONTEXT_SELECTION_CONFIRM_BUTTON_WIDTH - P2STextLine.width(this.font, cancelLabel)) / 2, buttonY + 5, color("text"), true);
     }
 
-    private void drawContextDiffEditor(GuiGraphics gfx) {
+    private void drawContextDiffEditor(P2SGfx gfx) {
         int left = contextEditorX;
         int top = contextEditorY;
         int right = contextEditorX + contextEditorWidth;
@@ -3796,23 +3838,31 @@ public class P2SChatScreen extends Screen {
             int textColor = color("text");
             int markerColor = color("faint");
             switch (diffLine.type()) {
-                case ADDED -> {
+                case ADDED:
+                    {
                     gfx.fill(left + 1, rowY, right - 1, rowBottom, color("diff-add-bg"));
                     textColor = color("diff-add-text");
                     markerColor = color("diff-add-text");
                 }
-                case REMOVED -> {
+                    break;
+                case REMOVED:
+                    {
                     gfx.fill(left + 1, rowY, right - 1, rowBottom, color("diff-remove-bg"));
                     textColor = color("diff-remove-text");
                     markerColor = color("diff-remove-text");
                 }
-                case SKIP -> {
+                    break;
+                case SKIP:
+                    {
                     gfx.fill(left + 1, rowY, right - 1, rowBottom, color("inset"));
                     textColor = color("faint");
                     markerColor = color("faint");
                 }
-                case SAME -> {
+                    break;
+                case SAME:
+                    {
                 }
+                    break;
             }
 
             if (contextDiffNavIndex >= 0
@@ -3828,12 +3878,21 @@ public class P2SChatScreen extends Screen {
             if (diffLine.newLineNo() > 0) {
                 ThemePaint.text(gfx, this.font, Integer.toString(diffLine.newLineNo()), newNoX, rowY + 5, color("faint"), false);
             }
-            String marker = switch (diffLine.type()) {
-                case ADDED -> "+";
-                case REMOVED -> "-";
-                case SKIP -> "~";
-                default -> " ";
-            };
+            String marker;
+            switch (diffLine.type()) {
+                case ADDED:
+                    marker = "+";
+                    break;
+                case REMOVED:
+                    marker = "-";
+                    break;
+                case SKIP:
+                    marker = "~";
+                    break;
+                default:
+                    marker = " ";
+                    break;
+            }
             ThemePaint.text(gfx, this.font, marker, markerX, rowY + 5, markerColor, false);
             ThemePaint.text(gfx, this.font, clipTextToWidth(diffLine.text(), textWidth), textX, rowY + 5, textColor, false);
         }
@@ -3882,9 +3941,9 @@ public class P2SChatScreen extends Screen {
         return boxes;
     }
 
-    private void drawHeader(GuiGraphics gfx, int panelX, int panelWidth) {
+    private void drawHeader(P2SGfx gfx, int panelX, int panelWidth) {
         String meta = buildSessionHeaderMeta();
-        if (meta.isBlank()) {
+        if (P2SBackport.isBlank(meta)) {
             return;
         }
         int metaTop = getMessageTop(panelWidth) - CHAT_HEADER_META_HEIGHT;
@@ -3905,7 +3964,7 @@ public class P2SChatScreen extends Screen {
         return count;
     }
 
-    private void drawInfoOverlay(GuiGraphics gfx, int panelX, int panelWidth) {
+    private void drawInfoOverlay(P2SGfx gfx, int panelX, int panelWidth) {
         if (!infoOverlayVisible) return;
 
         int contentWidth = panelWidth - PADDING * 4;
@@ -3928,36 +3987,36 @@ public class P2SChatScreen extends Screen {
         List<OverlayLine> allLines = new ArrayList<>();
         int cw = contentWidth - PADDING;
 
-        List<FormattedCharSequence> choicePromptLines = getChoicePromptLines(cw);
+        List<P2STextLine> choicePromptLines = getChoicePromptLines(cw);
         if (!choicePromptLines.isEmpty()) {
             allLines.add(new OverlayLine(null, color("warning"), true, P2SI18n.tr("screen.p2s.chat.overlay.action_required").getString()));
-            for (FormattedCharSequence line : choicePromptLines) {
+            for (P2STextLine line : choicePromptLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
             allLines.add(new OverlayLine(null, 0, false, null)); // spacer
         }
 
-        List<FormattedCharSequence> previewLines = getPreviewLines(cw);
+        List<P2STextLine> previewLines = getPreviewLines(cw);
         if (!previewLines.isEmpty()) {
             int color = color("warning");
             String risk = ClientSessionState.getPreviewRisk();
-            if (risk == null || risk.isBlank()) risk = ClientSessionState.getPendingRisk();
-            if (risk == null || risk.isBlank()) risk = "low";
+            if (risk == null || P2SBackport.isBlank(risk)) risk = ClientSessionState.getPendingRisk();
+            if (risk == null || P2SBackport.isBlank(risk)) risk = "low";
             if ("high".equalsIgnoreCase(risk)) color = color("danger");
             else if ("medium".equalsIgnoreCase(risk)) color = color("warning");
             int changed = ClientSessionState.getPreviewChangedBlocks();
             if (changed <= 0) changed = ClientSessionState.getPendingChangedBlocks();
             allLines.add(new OverlayLine(null, color, true, P2SI18n.tr("screen.p2s.chat.overlay.pending_patch", changed, P2SI18n.riskComponent(risk)).getString()));
-            for (FormattedCharSequence line : previewLines) {
+            for (P2STextLine line : previewLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
             allLines.add(new OverlayLine(null, 0, false, null));
         }
 
-        List<FormattedCharSequence> summaryLines = getSummaryLines(cw);
+        List<P2STextLine> summaryLines = getSummaryLines(cw);
         if (!summaryLines.isEmpty()) {
             allLines.add(new OverlayLine(null, color("on-overlay"), true, P2SI18n.tr("screen.p2s.chat.overlay.current_structure").getString()));
-            for (FormattedCharSequence line : summaryLines) {
+            for (P2STextLine line : summaryLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
             allLines.add(new OverlayLine(null, 0, false, null));
@@ -3970,10 +4029,10 @@ public class P2SChatScreen extends Screen {
             allLines.add(new OverlayLine(null, 0, false, null));
         }
 
-        List<FormattedCharSequence> checkpointLines = getCheckpointLines(cw);
+        List<P2STextLine> checkpointLines = getCheckpointLines(cw);
         if (!checkpointLines.isEmpty()) {
             allLines.add(new OverlayLine(null, color("tool-done"), true, P2SI18n.tr("screen.p2s.chat.overlay.checkpoints", modeLabel()).getString()));
-            for (FormattedCharSequence line : checkpointLines) {
+            for (P2STextLine line : checkpointLines) {
                 allLines.add(new OverlayLine(line, color("on-overlay"), false, null));
             }
         }
@@ -4013,48 +4072,292 @@ public class P2SChatScreen extends Screen {
         }
     }
 
-    private record OverlayLine(FormattedCharSequence formatted, int color, boolean isTitle, String title) {}
+    private static final class OverlayLine {
+        private final P2STextLine formatted;
+        private final int color;
+        private final boolean isTitle;
+        private final String title;
 
-    private record ExplorerHitArea(String path, boolean folder, boolean toggle, int left, int top, int right, int bottom) {
-        private boolean contains(double mouseX, double mouseY) {
-            return mouseX >= left && mouseX <= right && mouseY >= top && mouseY <= bottom;
+        private OverlayLine(P2STextLine formatted, int color, boolean isTitle, String title) {
+            this.formatted = formatted;
+            this.color = color;
+            this.isTitle = isTitle;
+            this.title = title;
+        }
+
+        public P2STextLine formatted() {
+            return formatted;
+        }
+
+        public int color() {
+            return color;
+        }
+
+        public boolean isTitle() {
+            return isTitle;
+        }
+
+        public String title() {
+            return title;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof OverlayLine)) return false;
+            OverlayLine other = (OverlayLine) o;
+            return java.util.Objects.equals(this.formatted, other.formatted) && this.color == other.color && this.isTitle == other.isTitle && java.util.Objects.equals(this.title, other.title);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(formatted, color, isTitle, title);
+        }
+
+        @Override
+        public String toString() {
+            return "OverlayLine[formatted=" + this.formatted + ", color=" + this.color + ", isTitle=" + this.isTitle + ", title=" + this.title + "]";
         }
     }
 
-    private record ChatRenderEntry(
-            ClientSessionState.ChatMessage message,
-            List<FormattedCharSequence> headerLines,
-            List<FormattedCharSequence> detailLines,
-            int totalHeight,
-            int visualHeight,
-            boolean toolLog,
-            boolean error,
-            boolean expanded
-    ) {}
+    private static final class ExplorerHitArea {
+        private final String path;
+        private final boolean folder;
+        private final boolean toggle;
+        private final int left;
+        private final int top;
+        private final int right;
+        private final int bottom;
 
-    private record ToolLogToggleArea(String messageId, int left, int top, int right, int bottom) {
+        private ExplorerHitArea(String path, boolean folder, boolean toggle, int left, int top, int right, int bottom) {
+            this.path = path;
+            this.folder = folder;
+            this.toggle = toggle;
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+        }
+
         private boolean contains(double mouseX, double mouseY) {
             return mouseX >= left && mouseX <= right && mouseY >= top && mouseY <= bottom;
         }
+
+        public String path() {
+            return path;
+        }
+
+        public boolean folder() {
+            return folder;
+        }
+
+        public boolean toggle() {
+            return toggle;
+        }
+
+        public int left() {
+            return left;
+        }
+
+        public int top() {
+            return top;
+        }
+
+        public int right() {
+            return right;
+        }
+
+        public int bottom() {
+            return bottom;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ExplorerHitArea)) return false;
+            ExplorerHitArea other = (ExplorerHitArea) o;
+            return java.util.Objects.equals(this.path, other.path) && this.folder == other.folder && this.toggle == other.toggle && this.left == other.left && this.top == other.top && this.right == other.right && this.bottom == other.bottom;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, folder, toggle, left, top, right, bottom);
+        }
+
+        @Override
+        public String toString() {
+            return "ExplorerHitArea[path=" + this.path + ", folder=" + this.folder + ", toggle=" + this.toggle + ", left=" + this.left + ", top=" + this.top + ", right=" + this.right + ", bottom=" + this.bottom + "]";
+        }
     }
 
-    private void drawStatus(GuiGraphics gfx, int panelX) {
+    private static final class ChatRenderEntry {
+        private final ClientSessionState.ChatMessage message;
+        private final List<P2STextLine> headerLines;
+        private final List<P2STextLine> detailLines;
+        private final int totalHeight;
+        private final int visualHeight;
+        private final boolean toolLog;
+        private final boolean error;
+        private final boolean expanded;
+
+        private ChatRenderEntry(ClientSessionState.ChatMessage message, List<P2STextLine> headerLines, List<P2STextLine> detailLines, int totalHeight, int visualHeight, boolean toolLog, boolean error, boolean expanded) {
+            this.message = message;
+            this.headerLines = headerLines;
+            this.detailLines = detailLines;
+            this.totalHeight = totalHeight;
+            this.visualHeight = visualHeight;
+            this.toolLog = toolLog;
+            this.error = error;
+            this.expanded = expanded;
+        }
+
+        public ClientSessionState.ChatMessage message() {
+            return message;
+        }
+
+        public List<P2STextLine> headerLines() {
+            return headerLines;
+        }
+
+        public List<P2STextLine> detailLines() {
+            return detailLines;
+        }
+
+        public int totalHeight() {
+            return totalHeight;
+        }
+
+        public int visualHeight() {
+            return visualHeight;
+        }
+
+        public boolean toolLog() {
+            return toolLog;
+        }
+
+        public boolean error() {
+            return error;
+        }
+
+        public boolean expanded() {
+            return expanded;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ChatRenderEntry)) return false;
+            ChatRenderEntry other = (ChatRenderEntry) o;
+            return java.util.Objects.equals(this.message, other.message) && java.util.Objects.equals(this.headerLines, other.headerLines) && java.util.Objects.equals(this.detailLines, other.detailLines) && this.totalHeight == other.totalHeight && this.visualHeight == other.visualHeight && this.toolLog == other.toolLog && this.error == other.error && this.expanded == other.expanded;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(message, headerLines, detailLines, totalHeight, visualHeight, toolLog, error, expanded);
+        }
+
+        @Override
+        public String toString() {
+            return "ChatRenderEntry[message=" + this.message + ", headerLines=" + this.headerLines + ", detailLines=" + this.detailLines + ", totalHeight=" + this.totalHeight + ", visualHeight=" + this.visualHeight + ", toolLog=" + this.toolLog + ", error=" + this.error + ", expanded=" + this.expanded + "]";
+        }
+    }
+
+    private static final class ToolLogToggleArea {
+        private final String messageId;
+        private final int left;
+        private final int top;
+        private final int right;
+        private final int bottom;
+
+        private ToolLogToggleArea(String messageId, int left, int top, int right, int bottom) {
+            this.messageId = messageId;
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+        }
+
+        private boolean contains(double mouseX, double mouseY) {
+            return mouseX >= left && mouseX <= right && mouseY >= top && mouseY <= bottom;
+        }
+
+        public String messageId() {
+            return messageId;
+        }
+
+        public int left() {
+            return left;
+        }
+
+        public int top() {
+            return top;
+        }
+
+        public int right() {
+            return right;
+        }
+
+        public int bottom() {
+            return bottom;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ToolLogToggleArea)) return false;
+            ToolLogToggleArea other = (ToolLogToggleArea) o;
+            return java.util.Objects.equals(this.messageId, other.messageId) && this.left == other.left && this.top == other.top && this.right == other.right && this.bottom == other.bottom;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(messageId, left, top, right, bottom);
+        }
+
+        @Override
+        public String toString() {
+            return "ToolLogToggleArea[messageId=" + this.messageId + ", left=" + this.left + ", top=" + this.top + ", right=" + this.right + ", bottom=" + this.bottom + "]";
+        }
+    }
+
+    private void drawStatus(P2SGfx gfx, int panelX) {
         String status = ClientSessionState.getStatus();
-        if (status == null || status.isBlank()) {
+        if (status == null || P2SBackport.isBlank(status)) {
             return;
         }
-        String statusField = switch (status) {
-            case "planning", "thinking", "in_progress", "applying", "compacting" -> "tool-running";
-            case "awaiting_confirm", "awaiting_choice", "pending", "stopping" -> "tool-waiting";
-            case "done", "completed", "committed" -> "tool-done";
-            case "error", "blocked" -> "tool-failed";
-            default -> "muted";
-        };
+        String statusField;
+        switch (status) {
+            case "planning":
+            case "thinking":
+            case "in_progress":
+            case "applying":
+            case "compacting":
+                statusField = "tool-running";
+                break;
+            case "awaiting_confirm":
+            case "awaiting_choice":
+            case "pending":
+            case "stopping":
+                statusField = "tool-waiting";
+                break;
+            case "done":
+            case "completed":
+            case "committed":
+                statusField = "tool-done";
+                break;
+            case "error":
+            case "blocked":
+                statusField = "tool-failed";
+                break;
+            default:
+                statusField = "muted";
+                break;
+        }
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.chat.status", P2SI18n.statusComponent(status)), panelX + PADDING, getStatusY(), color(statusField), true);
     }
 
 
-    private void drawMessages(GuiGraphics gfx, int panelX, int panelWidth) {
+    private void drawMessages(P2SGfx gfx, int panelX, int panelWidth) {
     int contentWidth = panelWidth - PADDING * 2;
     int messageTop = getMessageTop(panelWidth);
     int messageBottom = getMessageBottom();
@@ -4070,9 +4373,9 @@ public class P2SChatScreen extends Screen {
 
     boolean isStreaming = ClientSessionState.isStreaming();
     String streamingText = isStreaming ? ClientSessionState.getStreamingText() : null;
-    if (isStreaming && streamingText != null && !streamingText.isBlank()) {
+    if (isStreaming && streamingText != null && !P2SBackport.isBlank(streamingText)) {
         String streamPrefix = P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT);
-        List<FormattedCharSequence> streamLines = this.font.split(Component.literal(streamPrefix + streamingText), contentWidth);
+        List<P2STextLine> streamLines = P2STextLine.split(this.font, P2SI18n.lit(streamPrefix + streamingText), contentWidth);
         for (int li = streamLines.size() - 1; li >= 0; li--) {
             y -= this.font.lineHeight + LINE_SPACING;
             if (y < messageTop) {
@@ -4109,8 +4412,8 @@ public class P2SChatScreen extends Screen {
 
     if (ClientSessionState.isStreaming()) {
         String streamingText = ClientSessionState.getStreamingText();
-        if (streamingText != null && !streamingText.isBlank()) {
-            int lines = this.font.split(Component.literal(P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT) + streamingText), contentWidth).size();
+        if (streamingText != null && !P2SBackport.isBlank(streamingText)) {
+            int lines = P2STextLine.split(this.font, P2SI18n.lit(P2SI18n.rolePrefix(P2SI18n.ROLE_ASSISTANT) + streamingText), contentWidth).size();
             total += lines * (this.font.lineHeight + LINE_SPACING);
             total += LINE_SPACING;
         }
@@ -4134,8 +4437,8 @@ public class P2SChatScreen extends Screen {
         if (isToolLogMessage(message)) {
             boolean expanded = message.id() != null && expandedToolLogIds.contains(message.id());
             String prefix = expanded ? "v " : "> ";
-            List<FormattedCharSequence> headerLines = this.font.split(Component.literal(prefix + message.text()), toolWidth);
-            List<FormattedCharSequence> detailLines = expanded ? wrapToolLogDetailLines(message.detail(), toolWidth) : List.of();
+            List<P2STextLine> headerLines = P2STextLine.split(this.font, P2SI18n.lit(prefix + message.text()), toolWidth);
+            List<P2STextLine> detailLines = expanded ? wrapToolLogDetailLines(message.detail(), toolWidth) : P2SBackport.listOf();
             int visualHeight = TOOL_LOG_PADDING_Y * 2 + headerLines.size() * lineStep;
             if (expanded && !detailLines.isEmpty()) {
                 visualHeight += TOOL_LOG_DETAIL_GAP + detailLines.size() * lineStep;
@@ -4154,15 +4457,15 @@ public class P2SChatScreen extends Screen {
         }
 
         String line = rolePrefix(message.role()) + message.text();
-        List<FormattedCharSequence> lines = this.font.split(Component.literal(line), plainWidth);
+        List<P2STextLine> lines = P2STextLine.split(this.font, P2SI18n.lit(line), plainWidth);
         int totalHeight = lines.size() * lineStep + LINE_SPACING;
-        entries.add(new ChatRenderEntry(message, lines, List.of(), totalHeight, totalHeight - LINE_SPACING, false, false, false));
+        entries.add(new ChatRenderEntry(message, lines, P2SBackport.listOf(), totalHeight, totalHeight - LINE_SPACING, false, false, false));
     }
     return entries;
 }
 
     private void drawPlainChatEntry(
-        GuiGraphics gfx,
+        P2SGfx gfx,
         int panelX,
         int messageTop,
         int messageBottom,
@@ -4182,7 +4485,7 @@ public class P2SChatScreen extends Screen {
 }
 
     private void drawToolLogEntry(
-        GuiGraphics gfx,
+        P2SGfx gfx,
         int panelX,
         int panelWidth,
         int messageTop,
@@ -4204,7 +4507,7 @@ public class P2SChatScreen extends Screen {
         gfx.fill(boxLeft, fillBottom - 1, boxRight, fillBottom, border);
     }
 
-    if (entry.message().id() != null && !entry.message().id().isBlank() && fillBottom > fillTop) {
+    if (entry.message().id() != null && !P2SBackport.isBlank(entry.message().id()) && fillBottom > fillTop) {
         toolLogToggleAreas.add(new ToolLogToggleArea(entry.message().id(), boxLeft, fillTop, boxRight, fillBottom));
     }
 
@@ -4240,18 +4543,18 @@ public class P2SChatScreen extends Screen {
     }
 }
 
-    private List<FormattedCharSequence> wrapToolLogDetailLines(String detail, int contentWidth) {
-    List<FormattedCharSequence> lines = new ArrayList<>();
-    if (detail == null || detail.isBlank()) {
+    private List<P2STextLine> wrapToolLogDetailLines(String detail, int contentWidth) {
+    List<P2STextLine> lines = new ArrayList<>();
+    if (detail == null || P2SBackport.isBlank(detail)) {
         return lines;
     }
     String[] rawLines = detail.split("\\R");
     for (String rawLine : rawLines) {
         String normalized = rawLine == null ? "" : rawLine.trim();
-        if (normalized.isBlank()) {
+        if (P2SBackport.isBlank(normalized)) {
             continue;
         }
-        lines.addAll(this.font.split(Component.literal("  " + normalized), contentWidth));
+        lines.addAll(P2STextLine.split(this.font, P2SI18n.lit("  " + normalized), contentWidth));
     }
     return lines;
 }
@@ -4267,7 +4570,7 @@ public class P2SChatScreen extends Screen {
     private void pruneExpandedToolLogIds(List<ClientSessionState.ChatMessage> messages) {
     Set<String> validIds = new LinkedHashSet<>();
     for (ClientSessionState.ChatMessage message : messages) {
-        if (isToolLogMessage(message) && message.id() != null && !message.id().isBlank()) {
+        if (isToolLogMessage(message) && message.id() != null && !P2SBackport.isBlank(message.id())) {
             validIds.add(message.id());
         }
     }
@@ -4334,11 +4637,18 @@ public class P2SChatScreen extends Screen {
         return Math.max(TOP_BUTTON_HEIGHT * 3 + 8, maxBottom - PADDING + 6) + CHAT_HEADER_META_HEIGHT;
     }
 
-    private int getVisibleWidgetBottom(AbstractWidget widget) {
-        if (widget == null || !widget.visible) {
+    private int getVisibleWidgetBottom(Button widget) {
+        if (widget == null || !P2SWidgetCompat.isVisible(widget)) {
             return 0;
         }
-        return widget.getY() + widget.getHeight();
+        return P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
+    }
+
+    private int getVisibleWidgetBottom(EditBox widget) {
+        if (widget == null || !P2SWidgetCompat.isVisible(widget)) {
+            return 0;
+        }
+        return P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
     }
 
     private int getInputY() {
@@ -4374,42 +4684,42 @@ public class P2SChatScreen extends Screen {
         return Math.min(base, popupTop - 8);
     }
 
-    private List<FormattedCharSequence> getSummaryLines(int contentWidth) {
+    private List<P2STextLine> getSummaryLines(int contentWidth) {
         String summary = ClientSessionState.getStructureSummary();
-        if (summary == null || summary.isBlank()) {
-            return List.of();
+        if (summary == null || P2SBackport.isBlank(summary)) {
+            return P2SBackport.listOf();
         }
         String[] lines = summary.split("\\n");
-        List<FormattedCharSequence> result = new ArrayList<>();
+        List<P2STextLine> result = new ArrayList<>();
         for (String line : lines) {
-            if (line == null || line.isBlank()) {
+            if (line == null || P2SBackport.isBlank(line)) {
                 continue;
             }
-            result.addAll(this.font.split(Component.literal(line), contentWidth));
+            result.addAll(P2STextLine.split(this.font, P2SI18n.lit(line), contentWidth));
         }
         return result;
     }
 
-    private List<FormattedCharSequence> getPreviewLines(int contentWidth) {
+    private List<P2STextLine> getPreviewLines(int contentWidth) {
         String summary = ClientSessionState.getPreviewSummary();
         String detail = ClientSessionState.getPreviewDetail();
-        if (summary == null || summary.isBlank()) {
+        if (summary == null || P2SBackport.isBlank(summary)) {
             summary = ClientSessionState.getPendingSummary();
         }
-        if ((summary == null || summary.isBlank()) && (detail == null || detail.isBlank())) {
-            return List.of();
+        if ((summary == null || P2SBackport.isBlank(summary)) && (detail == null || P2SBackport.isBlank(detail))) {
+            return P2SBackport.listOf();
         }
-        List<FormattedCharSequence> result = new ArrayList<>();
-        if (summary != null && !summary.isBlank()) {
-            result.addAll(this.font.split(Component.literal(summary), contentWidth));
+        List<P2STextLine> result = new ArrayList<>();
+        if (summary != null && !P2SBackport.isBlank(summary)) {
+            result.addAll(P2STextLine.split(this.font, P2SI18n.lit(summary), contentWidth));
         }
-        if (detail != null && !detail.isBlank()) {
+        if (detail != null && !P2SBackport.isBlank(detail)) {
             String[] lines = detail.split("\\n");
             for (String line : lines) {
-                if (line == null || line.isBlank()) {
+                if (line == null || P2SBackport.isBlank(line)) {
                     continue;
                 }
-                result.addAll(this.font.split(Component.literal(line), contentWidth));
+                result.addAll(P2STextLine.split(this.font, P2SI18n.lit(line), contentWidth));
             }
         }
         int max = 12;
@@ -4419,23 +4729,23 @@ public class P2SChatScreen extends Screen {
         return result;
     }
 
-    private List<FormattedCharSequence> getChoicePromptLines(int contentWidth) {
+    private List<P2STextLine> getChoicePromptLines(int contentWidth) {
         ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
-        if (choice == null || choice.prompt() == null || choice.prompt().isBlank()) {
-            return List.of();
+        if (choice == null || choice.prompt() == null || P2SBackport.isBlank(choice.prompt())) {
+            return P2SBackport.listOf();
         }
-        return this.font.split(Component.literal(choice.prompt().trim()), contentWidth);
+        return P2STextLine.split(this.font, P2SI18n.lit(choice.prompt().trim()), contentWidth);
     }
 
     private List<OverlayLine> getPlanLines(int contentWidth) {
         List<ClientSessionState.PlanItem> items = ClientSessionState.getPlanItems();
         String explanation = ClientSessionState.getPlanExplanation();
-        if (items.isEmpty() && (explanation == null || explanation.isBlank())) {
-            return List.of();
+        if (items.isEmpty() && (explanation == null || P2SBackport.isBlank(explanation))) {
+            return P2SBackport.listOf();
         }
         List<OverlayLine> lines = new ArrayList<>();
-        if (explanation != null && !explanation.isBlank()) {
-            addPlanLine(lines, Component.literal(explanation.trim()).withStyle(ChatFormatting.ITALIC), contentWidth, "muted");
+        if (explanation != null && !P2SBackport.isBlank(explanation)) {
+            addPlanLine(lines, P2SI18n.withStyle(P2SI18n.lit(explanation.trim()), ChatFormatting.ITALIC), contentWidth, "muted");
         }
         if (items.isEmpty()) {
             return lines;
@@ -4444,53 +4754,55 @@ public class P2SChatScreen extends Screen {
         for (int i = 0; i < limit; i++) {
             ClientSessionState.PlanItem item = items.get(i);
             String status = item.status() == null ? "pending" : item.status();
-            MutableComponent body = Component.literal(item.step());
+            Component body = P2SI18n.lit(item.step());
             String field;
             if ("completed".equals(status)) {
-                body = body.withStyle(ChatFormatting.STRIKETHROUGH);
+                body = P2SI18n.withStyle(body, ChatFormatting.STRIKETHROUGH);
                 field = "tool-done";
             } else if ("in_progress".equals(status)) {
-                body = body.withStyle(ChatFormatting.BOLD);
+                body = P2SI18n.withStyle(body, ChatFormatting.BOLD);
                 field = "tool-running";
             } else {
                 field = "tool-waiting";
             }
             String marker = "completed".equals(status) ? "✔ " : "□ ";
-            MutableComponent line = Component.literal(marker).append(body);
+            Component line = P2SI18n.append(P2SI18n.lit(marker), body);
             addPlanLine(lines, line, contentWidth, field);
         }
         int more = items.size() - limit;
         if (more > 0) {
-            lines.add(new OverlayLine(P2SI18n.tr("screen.p2s.common.more", more).getVisualOrderText(), color("muted"), false, null));
+            lines.add(new OverlayLine(P2STextLine.ofComponent(P2SI18n.tr("screen.p2s.common.more", more)), color("muted"), false, null));
         }
         return lines;
     }
 
 
     private void addPlanLine(List<OverlayLine> lines, Component text, int width, String field) {
-        for (FormattedCharSequence wrapped : this.font.split(text, width)) {
+        for (P2STextLine wrapped : P2STextLine.split(this.font, text, width)) {
             lines.add(new OverlayLine(wrapped, color(field), false, null));
         }
     }
 
-    private List<FormattedCharSequence> getCheckpointLines(int contentWidth) {
+    private List<P2STextLine> getCheckpointLines(int contentWidth) {
         List<ClientSessionState.CheckpointInfo> checkpoints = ClientSessionState.getCheckpoints();
         if (checkpoints.isEmpty()) {
-            return List.of();
+            return P2SBackport.listOf();
         }
         ClientSessionState.CheckpointInfo selected = ClientSessionState.getSelectedCheckpoint();
-        List<FormattedCharSequence> lines = new ArrayList<>();
+        List<P2STextLine> lines = new ArrayList<>();
         int start = Math.max(0, checkpoints.size() - 6);
         for (int i = start; i < checkpoints.size(); i++) {
             ClientSessionState.CheckpointInfo cp = checkpoints.get(i);
             boolean isSelected = selected != null && cp.id().equals(selected.id());
             String marker = isSelected ? ">" : "-";
-            MutableComponent line = Component.literal(marker + " " + shortId(cp.id()) + " ")
-                    .append(P2SI18n.checkpointLabelComponent(cp.label()));
-            if (cp.revision() != null && !cp.revision().isBlank()) {
-                line.append(Component.literal(" [" + cp.revision() + "]"));
+            Component line = P2SI18n.append(
+                    P2SI18n.lit(marker + " " + shortId(cp.id()) + " "),
+                    P2SI18n.checkpointLabelComponent(cp.label())
+            );
+            if (cp.revision() != null && !P2SBackport.isBlank(cp.revision())) {
+                line = P2SI18n.append(line, P2SI18n.lit(" [" + cp.revision() + "]"));
             }
-            lines.addAll(this.font.split(line, contentWidth));
+            lines.addAll(P2STextLine.split(this.font, line, contentWidth));
         }
         return lines;
     }
@@ -4516,7 +4828,7 @@ public class P2SChatScreen extends Screen {
 
     private void renameSelectedCheckpoint() {
         ClientSessionState.CheckpointInfo checkpoint = ClientSessionState.getSelectedCheckpoint();
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         String label = checkpointNameInput != null ? checkpointNameInput.getValue().trim() : checkpointNameDraft.trim();
@@ -4531,7 +4843,7 @@ public class P2SChatScreen extends Screen {
 
     private void enterWorkspaceRenameMode() {
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             return;
         }
         workspaceCreateMode = false;
@@ -4542,13 +4854,13 @@ public class P2SChatScreen extends Screen {
         String selectedName = ClientSessionState.getSelectedWorkspaceLabel();
         workspaceRenameDraft = selectedName == null ? "" : selectedName;
         createWidgets();
-        if (workspaceCreateMode && workspaceCreateInput != null) {
-            workspaceCreateInput.setFocused(true);
-        } else if (workspaceRenameInput != null) {
-            workspaceRenameInput.setFocused(true);
+        if (workspaceCreateMode) {
+            P2SWidgetCompat.setFocused(workspaceCreateInput, true);
+        } else {
+            P2SWidgetCompat.setFocused(workspaceRenameInput, true);
         }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
         setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.rename_workspace"), "info");
     }
@@ -4557,14 +4869,14 @@ public class P2SChatScreen extends Screen {
         workspaceRenameMode = false;
         workspaceRenameDraft = "";
         createWidgets();
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, true);
         }
     }
 
     private void confirmWorkspaceRename() {
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             exitWorkspaceRenameMode();
             return;
         }
@@ -4588,7 +4900,7 @@ public class P2SChatScreen extends Screen {
 
     private void deleteSelectedWorkspaceDoc() {
         String selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
-        if (selectedWorkspacePath == null || selectedWorkspacePath.isBlank()) {
+        if (selectedWorkspacePath == null || P2SBackport.isBlank(selectedWorkspacePath)) {
             return;
         }
         JsonObject payload = new JsonObject();
@@ -4606,7 +4918,7 @@ public class P2SChatScreen extends Screen {
 
     private void rollbackSelectedCheckpoint() {
         ClientSessionState.CheckpointInfo cp = ClientSessionState.getSelectedCheckpoint();
-        if (cp == null || cp.id() == null || cp.id().isBlank()) {
+        if (cp == null || cp.id() == null || P2SBackport.isBlank(cp.id())) {
             return;
         }
         JsonObject payload = new JsonObject();
@@ -4623,20 +4935,16 @@ public class P2SChatScreen extends Screen {
             choiceCustomDraft = "";
             if (choiceCustomInput != null) {
                 choiceCustomInput.setValue("");
-                choiceCustomInput.setFocused(false);
+                P2SWidgetCompat.setFocused(choiceCustomInput, false);
             }
-            choicePopupVisible = !requestId.isBlank();
+            choicePopupVisible = !P2SBackport.isBlank(requestId);
             if (choicePopupVisible) {
                 infoOverlayVisible = false;
-                if (input != null) {
-                    input.setFocused(false);
-                }
-                if (choiceCustomInput != null) {
-                    choiceCustomInput.setFocused(true);
-                }
+                P2SWidgetCompat.setFocused(input, false);
+                P2SWidgetCompat.setFocused(choiceCustomInput, true);
             }
         }
-        if (requestId.isBlank()) {
+        if (P2SBackport.isBlank(requestId)) {
             activeChoiceRequestId = "";
             choicePopupVisible = false;
         }
@@ -4644,7 +4952,7 @@ public class P2SChatScreen extends Screen {
 
     private void refreshChoiceButtons() {
         ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
-        List<ClientSessionState.ChoiceOption> options = choice == null ? List.of() : choice.options();
+        List<ClientSessionState.ChoiceOption> options = choice == null ? P2SBackport.listOf() : choice.options();
         boolean hasChoice = !options.isEmpty();
         if (!hasChoice) {
             choicePopupVisible = false;
@@ -4654,7 +4962,7 @@ public class P2SChatScreen extends Screen {
             choiceToggleButton.visible = hasChoice;
             choiceToggleButton.active = hasChoice;
             String askLabel = P2SI18n.tr("screen.p2s.chat.choice.ask").getString();
-            choiceToggleButton.setMessage(Component.literal(askLabel + (choicePopupVisible ? " ▲" : " ▼")));
+            P2SWidgetCompat.setMessage(choiceToggleButton, P2SI18n.lit(askLabel + (choicePopupVisible ? " ▲" : " ▼")));
         }
 
         boolean showPopup = hasChoice && choicePopupVisible;
@@ -4664,18 +4972,18 @@ public class P2SChatScreen extends Screen {
                 ClientSessionState.ChoiceOption option = options.get(i);
                 button.visible = true;
                 button.active = true;
-                button.setMessage(Component.literal(choiceButtonLabel(option)));
+                P2SWidgetCompat.setMessage(button, P2SI18n.lit(choiceButtonLabel(option)));
             } else {
                 button.visible = false;
                 button.active = false;
-                button.setMessage(Component.empty());
+                P2SWidgetCompat.setMessage(button, P2SI18n.empty());
             }
         }
 
         if (choiceCustomInput != null) {
-            choiceCustomInput.visible = showPopup;
+            P2SWidgetCompat.setVisible(choiceCustomInput, showPopup);
             if (!showPopup) {
-                choiceCustomInput.setFocused(false);
+                P2SWidgetCompat.setFocused(choiceCustomInput, false);
             }
         }
         if (choiceCustomSubmitButton != null) {
@@ -4697,18 +5005,18 @@ public class P2SChatScreen extends Screen {
         }
         String label = option.label() == null ? "" : option.label().trim();
         String description = option.description() == null ? "" : option.description().trim();
-        if (description.isBlank()) {
+        if (P2SBackport.isBlank(description)) {
             return label;
         }
         return label + " — " + description;
     }
 
-    private List<FormattedCharSequence> getChoicePopupPromptLines(int contentWidth) {
+    private List<P2STextLine> getChoicePopupPromptLines(int contentWidth) {
         ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
-        if (choice == null || choice.prompt() == null || choice.prompt().isBlank()) {
-            return List.of();
+        if (choice == null || choice.prompt() == null || P2SBackport.isBlank(choice.prompt())) {
+            return P2SBackport.listOf();
         }
-        List<FormattedCharSequence> lines = this.font.split(Component.literal(choice.prompt().trim()), Math.max(40, contentWidth));
+        List<P2STextLine> lines = P2STextLine.split(this.font, P2SI18n.lit(choice.prompt().trim()), Math.max(40, contentWidth));
         int maxLines = 4;
         if (lines.size() <= maxLines) {
             return lines;
@@ -4716,7 +5024,7 @@ public class P2SChatScreen extends Screen {
         return new ArrayList<>(lines.subList(0, maxLines));
     }
 
-    private void drawChoicePopup(GuiGraphics gfx) {
+    private void drawChoicePopup(P2SGfx gfx) {
         if (!choicePopupVisible || !ClientSessionState.hasPendingChoice() || choicePopupWidth <= 0 || choicePopupHeight <= 0) {
             return;
         }
@@ -4744,7 +5052,7 @@ public class P2SChatScreen extends Screen {
         gfx.fill(left + 6, dividerY, right - 6, dividerY + 1, color("line"));
 
         int promptY = dividerY + 6;
-        List<FormattedCharSequence> promptLines = getChoicePopupPromptLines(choicePopupWidth - 16);
+        List<P2STextLine> promptLines = getChoicePopupPromptLines(choicePopupWidth - 16);
         int lineStep = this.font.lineHeight + 1;
         for (int i = 0; i < promptLines.size(); i++) {
             ThemePaint.text(gfx, this.font, promptLines.get(i), left + 6, promptY + i * lineStep, color("on-overlay"), false);
@@ -4775,13 +5083,22 @@ public class P2SChatScreen extends Screen {
         return false;
     }
 
-    private boolean isInsideWidget(AbstractWidget widget, double mouseX, double mouseY) {
+    private boolean isInsideWidget(Button widget, double mouseX, double mouseY) {
         return widget != null
-                && widget.visible
-                && mouseX >= widget.getX()
-                && mouseX <= widget.getX() + widget.getWidth()
-                && mouseY >= widget.getY()
-                && mouseY <= widget.getY() + widget.getHeight();
+                && P2SWidgetCompat.isVisible(widget)
+                && mouseX >= P2SWidgetCompat.getX(widget)
+                && mouseX <= P2SWidgetCompat.getX(widget) + P2SWidgetCompat.getWidth(widget)
+                && mouseY >= P2SWidgetCompat.getY(widget)
+                && mouseY <= P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
+    }
+
+    private boolean isInsideWidget(EditBox widget, double mouseX, double mouseY) {
+        return widget != null
+                && P2SWidgetCompat.isVisible(widget)
+                && mouseX >= P2SWidgetCompat.getX(widget)
+                && mouseX <= P2SWidgetCompat.getX(widget) + P2SWidgetCompat.getWidth(widget)
+                && mouseY >= P2SWidgetCompat.getY(widget)
+                && mouseY <= P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
     }
 
     private void toggleChoicePopup() {
@@ -4795,22 +5112,20 @@ public class P2SChatScreen extends Screen {
         choicePopupVisible = true;
         collapsedPanelFocus = PanelFocus.RIGHT;
         infoOverlayVisible = false;
-        if (choiceCustomInput != null) {
-            choiceCustomInput.setFocused(true);
-        }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        P2SWidgetCompat.setFocused(choiceCustomInput, true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
     }
 
     private void closeChoicePopup() {
         if (choiceCustomInput != null) {
             choiceCustomDraft = choiceCustomInput.getValue();
-            choiceCustomInput.setFocused(false);
+            P2SWidgetCompat.setFocused(choiceCustomInput, false);
         }
         choicePopupVisible = false;
-        if (!contextEditorCollapsed && !discardReasonMode && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed && !discardReasonMode) {
+            P2SWidgetCompat.setFocused(input, true);
         }
         applyCollapsedPanelFocusState();
     }
@@ -4853,10 +5168,10 @@ public class P2SChatScreen extends Screen {
         }
         if (discardReasonInput != null) {
             discardReasonInput.setValue("");
-            discardReasonInput.setFocused(true);
+            P2SWidgetCompat.setFocused(discardReasonInput, true);
         }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(false);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, false);
         }
     }
 
@@ -4864,10 +5179,10 @@ public class P2SChatScreen extends Screen {
         discardReasonMode = false;
         if (discardReasonInput != null) {
             discardReasonInput.setValue("");
-            discardReasonInput.setFocused(false);
+            P2SWidgetCompat.setFocused(discardReasonInput, false);
         }
-        if (!contextEditorCollapsed && input != null) {
-            input.setFocused(true);
+        if (!contextEditorCollapsed) {
+            P2SWidgetCompat.setFocused(input, true);
         }
         applyCollapsedPanelFocusState();
     }
@@ -4921,7 +5236,7 @@ public class P2SChatScreen extends Screen {
         }
 
         input.setValue("");
-        input.moveCursorToEnd(false);
+        P2SWidgetCompat.moveCursorToEnd(input, false);
         scrollOffset = 0;
     }
 
@@ -4934,7 +5249,7 @@ public class P2SChatScreen extends Screen {
             return;
         }
         ClientSessionState.ChoiceOption option = choice.options().get(index);
-        if (option == null || option.id() == null || option.id().isBlank()) {
+        if (option == null || option.id() == null || P2SBackport.isBlank(option.id())) {
             return;
         }
         closeChoicePopup();
@@ -4964,18 +5279,118 @@ public class P2SChatScreen extends Screen {
         return false;
     }
 
-    private record DockLayoutState(
-            boolean sessionPanelCollapsed,
-            boolean explorerPanelCollapsed,
-            boolean contextEditorCollapsed,
-            int sessionPanelWidth,
-            int explorerPanelWidth,
-            int lastSessionPanelWidth,
-            int lastExplorerPanelWidth
-    ) {
+    private static final class DockLayoutState {
+        private final boolean sessionPanelCollapsed;
+        private final boolean explorerPanelCollapsed;
+        private final boolean contextEditorCollapsed;
+        private final int sessionPanelWidth;
+        private final int explorerPanelWidth;
+        private final int lastSessionPanelWidth;
+        private final int lastExplorerPanelWidth;
+
+        private DockLayoutState(boolean sessionPanelCollapsed, boolean explorerPanelCollapsed, boolean contextEditorCollapsed, int sessionPanelWidth, int explorerPanelWidth, int lastSessionPanelWidth, int lastExplorerPanelWidth) {
+            this.sessionPanelCollapsed = sessionPanelCollapsed;
+            this.explorerPanelCollapsed = explorerPanelCollapsed;
+            this.contextEditorCollapsed = contextEditorCollapsed;
+            this.sessionPanelWidth = sessionPanelWidth;
+            this.explorerPanelWidth = explorerPanelWidth;
+            this.lastSessionPanelWidth = lastSessionPanelWidth;
+            this.lastExplorerPanelWidth = lastExplorerPanelWidth;
+        }
+
+        public boolean sessionPanelCollapsed() {
+            return sessionPanelCollapsed;
+        }
+
+        public boolean explorerPanelCollapsed() {
+            return explorerPanelCollapsed;
+        }
+
+        public boolean contextEditorCollapsed() {
+            return contextEditorCollapsed;
+        }
+
+        public int sessionPanelWidth() {
+            return sessionPanelWidth;
+        }
+
+        public int explorerPanelWidth() {
+            return explorerPanelWidth;
+        }
+
+        public int lastSessionPanelWidth() {
+            return lastSessionPanelWidth;
+        }
+
+        public int lastExplorerPanelWidth() {
+            return lastExplorerPanelWidth;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof DockLayoutState)) return false;
+            DockLayoutState other = (DockLayoutState) o;
+            return this.sessionPanelCollapsed == other.sessionPanelCollapsed && this.explorerPanelCollapsed == other.explorerPanelCollapsed && this.contextEditorCollapsed == other.contextEditorCollapsed && this.sessionPanelWidth == other.sessionPanelWidth && this.explorerPanelWidth == other.explorerPanelWidth && this.lastSessionPanelWidth == other.lastSessionPanelWidth && this.lastExplorerPanelWidth == other.lastExplorerPanelWidth;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(sessionPanelCollapsed, explorerPanelCollapsed, contextEditorCollapsed, sessionPanelWidth, explorerPanelWidth, lastSessionPanelWidth, lastExplorerPanelWidth);
+        }
+
+        @Override
+        public String toString() {
+            return "DockLayoutState[sessionPanelCollapsed=" + this.sessionPanelCollapsed + ", explorerPanelCollapsed=" + this.explorerPanelCollapsed + ", contextEditorCollapsed=" + this.contextEditorCollapsed + ", sessionPanelWidth=" + this.sessionPanelWidth + ", explorerPanelWidth=" + this.explorerPanelWidth + ", lastSessionPanelWidth=" + this.lastSessionPanelWidth + ", lastExplorerPanelWidth=" + this.lastExplorerPanelWidth + "]";
+        }
     }
 
-    private record ContextSelectionRange(int startLine, int startColumn, int endLine, int endColumn) {
+    private static final class ContextSelectionRange {
+        private final int startLine;
+        private final int startColumn;
+        private final int endLine;
+        private final int endColumn;
+
+        private ContextSelectionRange(int startLine, int startColumn, int endLine, int endColumn) {
+            this.startLine = startLine;
+            this.startColumn = startColumn;
+            this.endLine = endLine;
+            this.endColumn = endColumn;
+        }
+
+        public int startLine() {
+            return startLine;
+        }
+
+        public int startColumn() {
+            return startColumn;
+        }
+
+        public int endLine() {
+            return endLine;
+        }
+
+        public int endColumn() {
+            return endColumn;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ContextSelectionRange)) return false;
+            ContextSelectionRange other = (ContextSelectionRange) o;
+            return this.startLine == other.startLine && this.startColumn == other.startColumn && this.endLine == other.endLine && this.endColumn == other.endColumn;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(startLine, startColumn, endLine, endColumn);
+        }
+
+        @Override
+        public String toString() {
+            return "ContextSelectionRange[startLine=" + this.startLine + ", startColumn=" + this.startColumn + ", endLine=" + this.endLine + ", endColumn=" + this.endColumn + "]";
+        }
     }
 
     private enum PanelFocus {
@@ -4997,22 +5412,178 @@ public class P2SChatScreen extends Screen {
         SKIP
     }
 
-    private record DiffOp(DiffOpType type, String text) {
+    private static final class DiffOp {
+        private final DiffOpType type;
+        private final String text;
+
+        private DiffOp(DiffOpType type, String text) {
+            this.type = type;
+            this.text = text;
+        }
+
+        public DiffOpType type() {
+            return type;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof DiffOp)) return false;
+            DiffOp other = (DiffOp) o;
+            return java.util.Objects.equals(this.type, other.type) && java.util.Objects.equals(this.text, other.text);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(type, text);
+        }
+
+        @Override
+        public String toString() {
+            return "DiffOp[type=" + this.type + ", text=" + this.text + "]";
+        }
     }
 
-    private record DiffViewLine(DiffLineType type, int oldLineNo, int newLineNo, String text) {
+    private static final class DiffViewLine {
+        private final DiffLineType type;
+        private final int oldLineNo;
+        private final int newLineNo;
+        private final String text;
+
+        private DiffViewLine(DiffLineType type, int oldLineNo, int newLineNo, String text) {
+            this.type = type;
+            this.oldLineNo = oldLineNo;
+            this.newLineNo = newLineNo;
+            this.text = text;
+        }
+
+        public DiffLineType type() {
+            return type;
+        }
+
+        public int oldLineNo() {
+            return oldLineNo;
+        }
+
+        public int newLineNo() {
+            return newLineNo;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof DiffViewLine)) return false;
+            DiffViewLine other = (DiffViewLine) o;
+            return java.util.Objects.equals(this.type, other.type) && this.oldLineNo == other.oldLineNo && this.newLineNo == other.newLineNo && java.util.Objects.equals(this.text, other.text);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(type, oldLineNo, newLineNo, text);
+        }
+
+        @Override
+        public String toString() {
+            return "DiffViewLine[type=" + this.type + ", oldLineNo=" + this.oldLineNo + ", newLineNo=" + this.newLineNo + ", text=" + this.text + "]";
+        }
     }
 
-    private record DiffBuildResult(
-            List<DiffViewLine> lines,
-            List<Integer> changeRows,
-            int committedLineCount,
-            int stagedLineCount,
-            boolean truncated
-    ) {
+    private static final class DiffBuildResult {
+        private final List<DiffViewLine> lines;
+        private final List<Integer> changeRows;
+        private final int committedLineCount;
+        private final int stagedLineCount;
+        private final boolean truncated;
+
+        private DiffBuildResult(List<DiffViewLine> lines, List<Integer> changeRows, int committedLineCount, int stagedLineCount, boolean truncated) {
+            this.lines = lines;
+            this.changeRows = changeRows;
+            this.committedLineCount = committedLineCount;
+            this.stagedLineCount = stagedLineCount;
+            this.truncated = truncated;
+        }
+
+        public List<DiffViewLine> lines() {
+            return lines;
+        }
+
+        public List<Integer> changeRows() {
+            return changeRows;
+        }
+
+        public int committedLineCount() {
+            return committedLineCount;
+        }
+
+        public int stagedLineCount() {
+            return stagedLineCount;
+        }
+
+        public boolean truncated() {
+            return truncated;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof DiffBuildResult)) return false;
+            DiffBuildResult other = (DiffBuildResult) o;
+            return java.util.Objects.equals(this.lines, other.lines) && java.util.Objects.equals(this.changeRows, other.changeRows) && this.committedLineCount == other.committedLineCount && this.stagedLineCount == other.stagedLineCount && this.truncated == other.truncated;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(lines, changeRows, committedLineCount, stagedLineCount, truncated);
+        }
+
+        @Override
+        public String toString() {
+            return "DiffBuildResult[lines=" + this.lines + ", changeRows=" + this.changeRows + ", committedLineCount=" + this.committedLineCount + ", stagedLineCount=" + this.stagedLineCount + ", truncated=" + this.truncated + "]";
+        }
     }
 
-    private record ContextSnippet(String label, String content) {
+    private static final class ContextSnippet {
+        private final String label;
+        private final String content;
+
+        private ContextSnippet(String label, String content) {
+            this.label = label;
+            this.content = content;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public String content() {
+            return content;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ContextSnippet)) return false;
+            ContextSnippet other = (ContextSnippet) o;
+            return java.util.Objects.equals(this.label, other.label) && java.util.Objects.equals(this.content, other.content);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(label, content);
+        }
+
+        @Override
+        public String toString() {
+            return "ContextSnippet[label=" + this.label + ", content=" + this.content + "]";
+        }
     }
 
     private enum ContextTab {

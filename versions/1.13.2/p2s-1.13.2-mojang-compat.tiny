@@ -1,0 +1,112 @@
+tiny	2	0	intermediary	named
+c	net/minecraft/class_124	net/minecraft/ChatFormatting
+c	net/minecraft/class_304	net/minecraft/client/KeyMapping
+	m	()Z	method_1436	consumeClick
+	m	()Z	method_1434	isDown
+c	net/minecraft/class_310	net/minecraft/client/Minecraft
+	f	Lnet/minecraft/class_327;	field_1772	font
+	f	Lnet/minecraft/class_638;	field_1687	level
+	f	Lnet/minecraft/class_437;	field_1755	screen
+	m	()Lnet/minecraft/class_634;	method_1562	getConnection
+c	net/minecraft/class_634	net/minecraft/client/multiplayer/ClientPacketListener
+c	net/minecraft/class_327	net/minecraft/client/gui/Font
+	f	I	field_2000	lineHeight
+	m	(Ljava/lang/String;)I	method_1727	width
+	m	(Ljava/lang/String;FFI)I	method_1720	drawShadow
+	m	(Ljava/lang/String;I)Ljava/util/List;	method_1728	split
+	m	(Ljava/lang/String;I)Ljava/lang/String;	method_1714	substrByWidth
+c	net/minecraft/class_339	net/minecraft/client/gui/components/Button
+	m	(IIF)V	method_1824	p2sRenderButtonVanilla
+	m	(DD)V	method_1826	p2sOnClickVanilla
+c	net/minecraft/class_342	net/minecraft/client/gui/components/EditBox
+	f	I	field_2093	p2sXField
+	f	I	field_2090	p2sYField
+	f	I	field_2087	p2sWidthField
+	f	I	field_2109	p2sHeightField
+	f	I	field_2103	displayPos
+	f	I	field_2101	highlightPos
+	f	I	field_2107	frame
+	f	Z	field_2094	isEditable
+	f	Z	field_2097	bordered
+	f	Z	field_2095	p2sFocusedFlag
+	f	Ljava/util/function/BiFunction;	field_2099	formatter
+	m	(Ljava/lang/String;)V	method_1852	setValue
+	m	()Ljava/lang/String;	method_1882	getValue
+	m	()Z	method_1851	isBordered
+	m	(Z)V	method_1858	setBordered
+	m	(I)V	method_1868	setTextColor
+	m	()Z	method_1871	isFocused
+	m	()I	method_1881	getCursorPosition
+	m	(Z)V	method_1876	setFocus
+	m	()V	method_1872	moveCursorToEnd
+	m	(Ljava/util/function/BiConsumer;)V	method_1863	p2sSetResponderBi
+	m	(IIF)V	method_1857	p2sRenderBoxVanilla
+c	net/minecraft/class_437	net/minecraft/client/gui/screens/Screen
+	f	Lnet/minecraft/class_310;	field_2563	minecraft
+	f	Lnet/minecraft/class_327;	field_2554	font
+	f	Ljava/util/List;	field_2564	buttons
+	f	Ljava/util/List;	field_2557	children
+	m	(Lnet/minecraft/class_339;)Lnet/minecraft/class_339;	method_2219	addButton
+	m	()V	method_2210	onClose
+	m	()V	method_2225	tick
+	m	(I)V	method_2236	renderBackground
+	m	()Z	method_2238	hasControlDown
+	m	()Z	method_2223	hasShiftDown
+	m	()Z	method_2222	isPauseScreen
+	m	()Z	method_0_12309	shouldCloseOnEsc
+	m	(Lnet/minecraft/class_310;II)V	method_2228	resize
+c	net/minecraft/class_362	net/minecraft/client/gui/components/events/AbstractContainerEventHandler
+	m	(Lnet/minecraft/class_364;)V	method_1967	setFocused
+	m	()Ljava/util/List;	method_1968	children
+c	net/minecraft/class_364	net/minecraft/client/gui/components/events/GuiEventListener
+c	net/minecraft/class_2338	net/minecraft/core/BlockPos
+	f	Lnet/minecraft/class_2338;	field_10980	ZERO
+	m	()Lnet/minecraft/class_2338;	method_10062	immutable
+c	net/minecraft/class_2338$class_2339	net/minecraft/core/BlockPos$MutableBlockPos
+	m	(III)Lnet/minecraft/class_2338$class_2339;	method_10103	set
+	m	(DDD)Lnet/minecraft/class_2338$class_2339;	method_10102	set
+c	net/minecraft/class_2382	net/minecraft/core/Vec3i
+c	net/minecraft/class_2561	net/minecraft/network/chat/Component
+	m	([Lnet/minecraft/class_124;)Lnet/minecraft/class_2561;	method_10856	withStyle
+	m	(Lnet/minecraft/class_124;)Lnet/minecraft/class_2561;	method_10854	withStyle
+	m	()Ljava/lang/String;	method_10863	getColoredString
+c	net/minecraft/server/MinecraftServer	net/minecraft/server/MinecraftServer
+c	net/minecraft/class_3218	net/minecraft/server/level/ServerLevel
+c	net/minecraft/class_1937	net/minecraft/world/level/Level
+	m	(Lnet/minecraft/class_2338;Lnet/minecraft/class_0_378;)Z	method_8501	setBlockAndUpdate
+	m	(Lnet/minecraft/class_2338;)Z	method_8477	isLoaded
+c	net/minecraft/class_1922	net/minecraft/world/level/BlockGetter
+	m	(Lnet/minecraft/class_2338;)Lnet/minecraft/class_0_378;	method_0_1350	getBlockState
+c	net/minecraft/class_3222	net/minecraft/server/level/ServerPlayer
+c	net/minecraft/class_1657	net/minecraft/world/entity/player/Player
+c	net/minecraft/class_1309	net/minecraft/world/entity/LivingEntity
+	m	()Lnet/minecraft/class_1799;	method_6047	getMainHandItem
+	m	()Lnet/minecraft/class_1799;	method_6079	getOffhandItem
+c	net/minecraft/class_1297	net/minecraft/world/entity/Entity
+	m	()Ljava/util/UUID;	method_5667	getUUID
+	f	F	field_6031	yRot
+	f	F	field_5965	xRot
+	m	()F	method_5751	getEyeHeight
+c	net/minecraft/class_3532	net/minecraft/util/Mth
+c	net/minecraft/class_1792	net/minecraft/world/item/Item
+	m	(Lnet/minecraft/class_2248;)Lnet/minecraft/class_1792;	method_7867	byBlock
+c	net/minecraft/class_1799	net/minecraft/world/item/ItemStack
+c	net/minecraft/class_2248	net/minecraft/world/level/block/Block
+	m	()Lnet/minecraft/class_0_378;	method_9564	defaultBlockState
+c	net/minecraft/class_2246	net/minecraft/world/level/block/Blocks
+c	net/minecraft/class_2464	net/minecraft/world/level/block/RenderShape
+c	net/minecraft/class_0_378	net/minecraft/world/level/block/state/BlockState
+	m	()Z	method_0_14579	isAir
+	m	()Lnet/minecraft/class_2464;	method_0_14583	getRenderShape
+c	net/minecraft/class_0_3783	net/minecraft/world/level/block/state/StateHolder
+	m	()Ljava/util/Collection;	method_0_17007	getProperties
+	m	(Lnet/minecraft/class_2769;)Ljava/lang/Comparable;	method_11654	getValue
+	m	(Lnet/minecraft/class_2769;Ljava/lang/Comparable;)Ljava/lang/Object;	method_11657	setValue
+c	net/minecraft/class_238	net/minecraft/world/phys/AABB
+	m	(D)Lnet/minecraft/class_238;	method_1014	inflate
+	m	(DDD)Lnet/minecraft/class_238;	method_1009	inflate
+	m	(D)Lnet/minecraft/class_238;	method_1011	deflate
+	m	(Lnet/minecraft/class_238;)Lnet/minecraft/class_238;	method_991	minmax
+c	net/minecraft/class_243	net/minecraft/world/phys/Vec3
+	m	(D)Lnet/minecraft/class_243;	method_1021	scale
+	m	(FF)Lnet/minecraft/class_243;	method_1030	directionFromRotation

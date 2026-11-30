@@ -1,6 +1,6 @@
 package com.p2s.workbench;
 
-import net.minecraft.client.gui.GuiGraphics;
+import com.p2s.compat.P2SGfx;
 
 /**
  * Crisp programmatic 9x9 monochrome pixel icons and 17x17 P2S Studio cube logo.
@@ -382,11 +382,11 @@ public final class WbIcons {
     private WbIcons() {
     }
 
-    public static void draw(GuiGraphics gfx, Icon icon, int x, int y, int argb) {
+    public static void draw(P2SGfx gfx, Icon icon, int x, int y, int argb) {
         draw(gfx, icon, x, y, 1, argb);
     }
 
-    public static void draw(GuiGraphics gfx, Icon icon, int x, int y, int scale, int argb) {
+    public static void draw(P2SGfx gfx, Icon icon, int x, int y, int scale, int argb) {
         if (gfx == null || icon == null || scale <= 0) {
             return;
         }
@@ -405,7 +405,7 @@ public final class WbIcons {
         }
     }
 
-    public static void drawLogo(GuiGraphics gfx, int x, int y, int scale) {
+    public static void drawLogo(P2SGfx gfx, int x, int y, int scale) {
         if (gfx == null || scale <= 0) {
             return;
         }
@@ -417,13 +417,24 @@ public final class WbIcons {
             String row = LOGO_17[r];
             for (int c = 0; c < row.length(); c++) {
                 char ch = row.charAt(c);
-                int col = switch (ch) {
-                    case 'A' -> accent;
-                    case 'T' -> text;
-                    case 'M' -> muted;
-                    case 'I' -> inset;
-                    default -> 0;
-                };
+                int col;
+                switch (ch) {
+                    case 'A':
+                        col = accent;
+                        break;
+                    case 'T':
+                        col = text;
+                        break;
+                    case 'M':
+                        col = muted;
+                        break;
+                    case 'I':
+                        col = inset;
+                        break;
+                    default:
+                        col = 0;
+                        break;
+                }
                 if (col == 0) {
                     continue;
                 }

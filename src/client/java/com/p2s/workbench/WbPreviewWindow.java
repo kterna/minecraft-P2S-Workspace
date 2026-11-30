@@ -2,15 +2,17 @@ package com.p2s.workbench;
 
 import com.p2s.ClientServerBridge;
 import com.p2s.ClientSessionState;
+import com.p2s.P2SBackport;
 import com.p2s.P2SI18n;
+import com.p2s.compat.P2SGameCompat;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
 import com.p2s.preview.ClientPreviewStore;
 import com.p2s.preview.OrbitCamera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.AABB;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -108,7 +110,7 @@ public final class WbPreviewWindow {
     }
 
     /** Paints the Studio backdrop around (or over) the world so only the framed viewport stays transparent. */
-    public void renderBackdropMask(GuiGraphics gfx, int screenW, int screenH, boolean showPreview) {
+    public void renderBackdropMask(P2SGfx gfx, int screenW, int screenH, boolean showPreview) {
         int backdrop = WbUi.c("backdrop");
         if (!showPreview || !hasViewport()) {
             gfx.fill(0, 0, screenW, screenH, backdrop);
@@ -122,7 +124,7 @@ public final class WbPreviewWindow {
     }
 
     public void renderCard(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             WbUi.Regions regions,
             Font font,
             double mx,
@@ -215,7 +217,7 @@ public final class WbPreviewWindow {
         renderFooter(gfx, regions, font, mx, my, botStripY + 4);
     }
 
-    private void renderViewportOverlays(GuiGraphics gfx, WbUi.Regions regions, Font font, double mx, double my) {
+    private void renderViewportOverlays(P2SGfx gfx, WbUi.Regions regions, Font font, double mx, double my) {
         if (vx2 - vx1 < 90 || vy2 - vy1 < 60) {
             return;
         }
@@ -302,7 +304,7 @@ public final class WbPreviewWindow {
         }
     }
 
-    private void renderFooter(GuiGraphics gfx, WbUi.Regions regions, Font font, double mx, double my, int y) {
+    private void renderFooter(P2SGfx gfx, WbUi.Regions regions, Font font, double mx, double my, int y) {
         int fx = cardX + 7;
         int fw = cardW - 14;
         int bottomLimit = cardY + cardH - 5;
@@ -391,7 +393,7 @@ public final class WbPreviewWindow {
 
         // Bottom summary line
         if (curY + font.lineHeight <= bottomLimit) {
-            String summary = ClientSessionState.hasPendingPatch() && !ClientSessionState.getPendingSummary().isBlank()
+            String summary = ClientSessionState.hasPendingPatch() && !P2SBackport.isBlank(ClientSessionState.getPendingSummary())
                     ? ClientSessionState.getPendingSummary()
                     : (!ClientSessionState.hasProject()
                         ? P2SI18n.tr("screen.p2s.wb.preview.no_project").getString()
@@ -404,7 +406,7 @@ public final class WbPreviewWindow {
         if (!isInViewport(mx, my)) {
             return false;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
+        if (button == P2SInputCompat.MOUSE_MIDDLE) {
             dragging = false;
             userPreferPlayerView = false;
             if (!OrbitCamera.focusDefaultRegion()) {
@@ -412,7 +414,7 @@ public final class WbPreviewWindow {
             }
             return true;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        if (button == P2SInputCompat.MOUSE_LEFT || button == P2SInputCompat.MOUSE_RIGHT) {
             dragging = true;
             userPreferPlayerView = false;
             OrbitCamera.beginDrag();
@@ -425,7 +427,7 @@ public final class WbPreviewWindow {
         if (!dragging) {
             return false;
         }
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT || button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+        if (button == P2SInputCompat.MOUSE_LEFT || button == P2SInputCompat.MOUSE_RIGHT) {
             OrbitCamera.drag(dx, dy);
             return true;
         }
@@ -472,7 +474,7 @@ public final class WbPreviewWindow {
 
     private String compassStrip() {
         Minecraft mc = Minecraft.getInstance();
-        float yaw = OrbitCamera.active() ? OrbitCamera.yaw() : (mc.player == null ? 0f : mc.player.getYRot());
+        float yaw = OrbitCamera.active() ? OrbitCamera.yaw() : (mc.player == null ? 0f : P2SGameCompat.yRot(mc.player));
         float norm = ((yaw % 360f) + 360f) % 360f;
         String[] dirs = {"S", "SW", "W", "NW", "N", "NE", "E", "SE"};
         int idx = Math.round(norm / 45f) % 8;

@@ -1,27 +1,58 @@
 package com.p2s.network;
 
-import com.p2s.P2SNetworkConstants;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+public final class C2SToolBridgePayload implements P2SPacket {
+    private final String requestId;
+    private final String toolName;
+    private final String argumentsJson;
 
-public record C2SToolBridgePayload(String requestId, String toolName, String argumentsJson) implements CustomPacketPayload {
-    public static final Type<C2SToolBridgePayload> TYPE = new Type<>(P2SNetworkConstants.C2S_TOOL_BRIDGE_ID);
-    public static final StreamCodec<FriendlyByteBuf, C2SToolBridgePayload> CODEC = StreamCodec.of(
-            (buf, payload) -> {
-                buf.writeUtf(payload.requestId == null ? "" : payload.requestId, 128);
-                buf.writeUtf(payload.toolName == null ? "" : payload.toolName, 128);
-                buf.writeUtf(payload.argumentsJson == null ? "" : payload.argumentsJson, 32767);
-            },
-            buf -> new C2SToolBridgePayload(
-                    buf.readUtf(128),
-                    buf.readUtf(128),
-                    buf.readUtf(32767)
-            )
-    );
+    public C2SToolBridgePayload(String requestId, String toolName, String argumentsJson) {
+        this.requestId = requestId;
+        this.toolName = toolName;
+        this.argumentsJson = argumentsJson;
+    }
 
     @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
+    public void write(P2SPacketBuf buf) {
+        buf.writeUtf(requestId == null ? "" : requestId, 128);
+        buf.writeUtf(toolName == null ? "" : toolName, 128);
+        buf.writeUtf(argumentsJson == null ? "" : argumentsJson, 32767);
+    }
+
+    public static C2SToolBridgePayload read(P2SPacketBuf buf) {
+        return new C2SToolBridgePayload(
+                buf.readUtf(128),
+                buf.readUtf(128),
+                buf.readUtf(32767)
+        );
+    }
+
+    public String requestId() {
+        return requestId;
+    }
+
+    public String toolName() {
+        return toolName;
+    }
+
+    public String argumentsJson() {
+        return argumentsJson;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof C2SToolBridgePayload)) return false;
+        C2SToolBridgePayload other = (C2SToolBridgePayload) o;
+        return java.util.Objects.equals(this.requestId, other.requestId) && java.util.Objects.equals(this.toolName, other.toolName) && java.util.Objects.equals(this.argumentsJson, other.argumentsJson);
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(requestId, toolName, argumentsJson);
+    }
+
+    @Override
+    public String toString() {
+        return "C2SToolBridgePayload[requestId=" + this.requestId + ", toolName=" + this.toolName + ", argumentsJson=" + this.argumentsJson + "]";
     }
 }

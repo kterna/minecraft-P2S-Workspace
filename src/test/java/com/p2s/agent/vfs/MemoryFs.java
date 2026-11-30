@@ -24,7 +24,7 @@ public final class MemoryFs implements VirtualFs {
     public List<Entry> list(String dir) throws VfsException {
         String normalized = VfsPaths.normalize(dir, true);
         if (normalized.isEmpty()) {
-            return List.of(new Entry("workspace", true), new Entry("skills", true), new Entry("agents", true));
+            return com.p2s.P2SBackport.listOf(new Entry("workspace", true), new Entry("skills", true), new Entry("agents", true));
         }
         String prefix = normalized + "/";
         Set<String> seen = new LinkedHashSet<>();
@@ -99,34 +99,32 @@ public final class MemoryFs implements VirtualFs {
 
     /** A small valid workspace file. */
     public static String sampleToml() {
-        return """
-                format_version = 1
-
-                [workspace]
-                name = "house"
-                type = "manual"
-
-                [[part]]
-                name = "walls"
-                priority = 0
-
-                [[part.action]]
-                type = "box"
-                block = "minecraft:oak_planks"
-                from = [0, 0, 0]
-                to = [4, 3, 4]
-                mode = "walls"
-
-                [[part]]
-                name = "roof"
-                priority = 1
-
-                [[part.action]]
-                type = "plane"
-                block = "minecraft:oak_slab"
-                from = [0, 4, 0]
-                to = [4, 4, 4]
-                axis = "y"
-                """;
+        return "format_version = 1\n"
+                + "\n"
+                + "[workspace]\n"
+                + "name = \"house\"\n"
+                + "type = \"manual\"\n"
+                + "\n"
+                + "[[part]]\n"
+                + "name = \"walls\"\n"
+                + "priority = 0\n"
+                + "\n"
+                + "[[part.action]]\n"
+                + "type = \"box\"\n"
+                + "block = \"minecraft:oak_planks\"\n"
+                + "from = [0, 0, 0]\n"
+                + "to = [4, 3, 4]\n"
+                + "mode = \"walls\"\n"
+                + "\n"
+                + "[[part]]\n"
+                + "name = \"roof\"\n"
+                + "priority = 1\n"
+                + "\n"
+                + "[[part.action]]\n"
+                + "type = \"plane\"\n"
+                + "block = \"minecraft:oak_slab\"\n"
+                + "from = [0, 4, 0]\n"
+                + "to = [4, 4, 4]\n"
+                + "axis = \"y\"\n";
     }
 }

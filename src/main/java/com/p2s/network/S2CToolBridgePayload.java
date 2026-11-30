@@ -1,31 +1,68 @@
 package com.p2s.network;
 
-import com.p2s.P2SNetworkConstants;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+public final class S2CToolBridgePayload implements P2SPacket {
+    private final String requestId;
+    private final boolean ok;
+    private final String responseJson;
+    private final String error;
 
-public record S2CToolBridgePayload(String requestId, boolean ok, String responseJson, String error) implements CustomPacketPayload {
-    /** Well under the 1 MiB clientbound custom payload limit even for 3-byte UTF-8 text. */
+    public S2CToolBridgePayload(String requestId, boolean ok, String responseJson, String error) {
+        this.requestId = requestId;
+        this.ok = ok;
+        this.responseJson = responseJson;
+        this.error = error;
+    }
+
     public static final int MAX_RESPONSE_CHARS = 262_144;
-    public static final Type<S2CToolBridgePayload> TYPE = new Type<>(P2SNetworkConstants.S2C_TOOL_BRIDGE_ID);
-    public static final StreamCodec<FriendlyByteBuf, S2CToolBridgePayload> CODEC = StreamCodec.of(
-            (buf, payload) -> {
-                buf.writeUtf(payload.requestId == null ? "" : payload.requestId, 128);
-                buf.writeBoolean(payload.ok);
-                buf.writeUtf(payload.responseJson == null ? "" : payload.responseJson, MAX_RESPONSE_CHARS);
-                buf.writeUtf(payload.error == null ? "" : payload.error, 4096);
-            },
-            buf -> new S2CToolBridgePayload(
-                    buf.readUtf(128),
-                    buf.readBoolean(),
-                    buf.readUtf(MAX_RESPONSE_CHARS),
-                    buf.readUtf(4096)
-            )
-    );
 
     @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
+    public void write(P2SPacketBuf buf) {
+        buf.writeUtf(requestId == null ? "" : requestId, 128);
+        buf.writeBoolean(ok);
+        buf.writeUtf(responseJson == null ? "" : responseJson, MAX_RESPONSE_CHARS);
+        buf.writeUtf(error == null ? "" : error, 4096);
+    }
+
+    public static S2CToolBridgePayload read(P2SPacketBuf buf) {
+        return new S2CToolBridgePayload(
+                buf.readUtf(128),
+                buf.readBoolean(),
+                buf.readUtf(MAX_RESPONSE_CHARS),
+                buf.readUtf(4096)
+        );
+    }
+
+    public String requestId() {
+        return requestId;
+    }
+
+    public boolean ok() {
+        return ok;
+    }
+
+    public String responseJson() {
+        return responseJson;
+    }
+
+    public String error() {
+        return error;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof S2CToolBridgePayload)) return false;
+        S2CToolBridgePayload other = (S2CToolBridgePayload) o;
+        return java.util.Objects.equals(this.requestId, other.requestId) && this.ok == other.ok && java.util.Objects.equals(this.responseJson, other.responseJson) && java.util.Objects.equals(this.error, other.error);
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(requestId, ok, responseJson, error);
+    }
+
+    @Override
+    public String toString() {
+        return "S2CToolBridgePayload[requestId=" + this.requestId + ", ok=" + this.ok + ", responseJson=" + this.responseJson + ", error=" + this.error + "]";
     }
 }

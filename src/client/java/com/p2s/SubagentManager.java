@@ -23,8 +23,10 @@ import com.p2s.store.SkillStore;
 import com.p2s.store.SubagentProfileStore;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -70,7 +72,7 @@ public final class SubagentManager {
     public static JsonObject createSubagent(String sessionId, JsonObject arguments) {
         JsonObject args = arguments == null ? new JsonObject() : arguments;
         String taskText = asString(args, "task");
-        if (taskText.isBlank()) {
+        if (P2SBackport.isBlank(taskText)) {
             return error("create_subagent", "Missing task");
         }
 
@@ -154,7 +156,7 @@ public final class SubagentManager {
     public static JsonObject continueSubagent(String sessionId, JsonObject arguments) {
         JsonObject args = arguments == null ? new JsonObject() : arguments;
         String subagentId = asString(args, "id");
-        if (subagentId.isBlank()) {
+        if (P2SBackport.isBlank(subagentId)) {
             return error("continue_subagent", "Missing id");
         }
         SubagentTask task = getBySession(sessionId, subagentId);
@@ -173,7 +175,7 @@ public final class SubagentManager {
         }
 
         String instruction = asString(args, "instruction");
-        if (instruction.isBlank()) {
+        if (P2SBackport.isBlank(instruction)) {
             instruction = "Continue from previous context and finish the task with actionable output.";
         }
 
@@ -250,28 +252,85 @@ public final class SubagentManager {
         }
     }
 
-    public record SubagentSummary(
-            String id,
-            String profileId,
-            String profileName,
-            String task,
-            String status,
-            String summary,
-            long startedAt,
-            long endedAt,
-            List<String> toolTrace
-    ) {
+    public static final class SubagentSummary {
+        private final String id;
+        private final String profileId;
+        private final String profileName;
+        private final String task;
+        private final String status;
+        private final String summary;
+        private final long startedAt;
+        private final long endedAt;
+        private final List<String> toolTrace;
+
+        public SubagentSummary(
+                String id,
+                String profileId,
+                String profileName,
+                String task,
+                String status,
+                String summary,
+                long startedAt,
+                long endedAt,
+                List<String> toolTrace
+        ) {
+            this.id = id;
+            this.profileId = profileId;
+            this.profileName = profileName;
+            this.task = task;
+            this.status = status;
+            this.summary = summary;
+            this.startedAt = startedAt;
+            this.endedAt = endedAt;
+            this.toolTrace = toolTrace;
+        }
+
+        public String id() { return id; }
+        public String profileId() { return profileId; }
+        public String profileName() { return profileName; }
+        public String task() { return task; }
+        public String status() { return status; }
+        public String summary() { return summary; }
+        public long startedAt() { return startedAt; }
+        public long endedAt() { return endedAt; }
+        public List<String> toolTrace() { return toolTrace; }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SubagentSummary)) return false;
+            SubagentSummary other = (SubagentSummary) o;
+            return startedAt == other.startedAt
+                    && endedAt == other.endedAt
+                    && Objects.equals(id, other.id)
+                    && Objects.equals(profileId, other.profileId)
+                    && Objects.equals(profileName, other.profileName)
+                    && Objects.equals(task, other.task)
+                    && Objects.equals(status, other.status)
+                    && Objects.equals(summary, other.summary)
+                    && Objects.equals(toolTrace, other.toolTrace);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(id, profileId, profileName, task, status, summary, startedAt, endedAt, toolTrace);
+        }
+
+        @Override
+        public String toString() {
+            return "SubagentSummary[id=" + id + ", status=" + status + "]";
+        }
     }
 
     public static List<SubagentSummary> listSubagentSummaries(String sessionId) {
         String sid = sessionKey(sessionId);
         List<String> ids = SESSION_INDEX.get(sid);
         if (ids == null || ids.isEmpty()) {
-            return List.of();
+            return Collections.emptyList();
         }
         List<SubagentSummary> out = new ArrayList<>();
         for (String id : ids) {
-            if (id == null || id.isBlank()) {
+            if (id == null || P2SBackport.isBlank(id)) {
                 continue;
             }
             SubagentTask task = TASKS.get(id);
@@ -291,10 +350,10 @@ public final class SubagentManager {
                     snap.summary,
                     snap.startedAt,
                     snap.endedAt,
-                    snap.toolTrace == null ? List.of() : List.copyOf(snap.toolTrace)
+                    snap.toolTrace == null ? Collections.emptyList() : P2SBackport.listCopyOf(snap.toolTrace)
             ));
         }
-        return List.copyOf(out);
+        return P2SBackport.listCopyOf(out);
     }
 
     public static JsonObject listSubagents(String sessionId, boolean includeDeleted) {
@@ -302,7 +361,7 @@ public final class SubagentManager {
         List<String> ids = SESSION_INDEX.getOrDefault(sid, new CopyOnWriteArrayList<>());
         JsonArray items = new JsonArray();
         for (String id : ids) {
-            if (id == null || id.isBlank()) {
+            if (id == null || P2SBackport.isBlank(id)) {
                 continue;
             }
             SubagentTask task = TASKS.get(id);
@@ -324,7 +383,7 @@ public final class SubagentManager {
             item.addProperty("attempt_count", snapshot.attemptCount);
             item.addProperty("can_continue", canContinue(snapshot.status));
             item.addProperty("summary", snapshot.summary);
-            if (!snapshot.error.isBlank()) {
+            if (!P2SBackport.isBlank(snapshot.error)) {
                 item.addProperty("error", snapshot.error);
             }
             addCapabilities(item, task);
@@ -358,7 +417,7 @@ public final class SubagentManager {
         payload.addProperty("can_continue", canContinue(snapshot.status));
         payload.addProperty("summary", snapshot.summary);
         payload.addProperty("response", snapshot.response);
-        if (!snapshot.error.isBlank()) {
+        if (!P2SBackport.isBlank(snapshot.error)) {
             payload.addProperty("error", snapshot.error);
         }
         if (snapshot.metadata != null) {
@@ -406,7 +465,7 @@ public final class SubagentManager {
     static boolean awaitCompletion(Object monitor, java.util.function.BooleanSupplier active, int timeoutMs,
                                    AbortSignal signal) throws InterruptedException, AbortSignal.AbortedException {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(clamp(timeoutMs, 1, 30_000));
-        try (var registration = signal.onAbort(() -> {
+        try (com.p2s.agent.core.AbortSignal.Registration registration = signal.onAbort(() -> {
             synchronized (monitor) {
                 monitor.notifyAll();
             }
@@ -435,7 +494,7 @@ public final class SubagentManager {
         if (!task.projectId.equals(ClientSessionState.getProjectId())) throw new VfsException("Task belongs to another project");
         task.v2 = P2SClientConfig.isToolsetV2();
         Set<String> allowed = new LinkedHashSet<>(profile.allowedTools());
-        var bundle = task.v2 ? AgentToolsV2.create(v2Host(task), v2AllowedTools(allowed)) : null;
+        AgentToolsV2.Bundle bundle = task.v2 ? AgentToolsV2.create(v2Host(task), v2AllowedTools(allowed)) : null;
         ToolRegistry registry = bundle == null ? createToolRegistry(task, allowed) : bundle.registry();
         List<AgentTool> tools = bundle == null ? RegistryTools.from(registry, () -> isTaskActive(task), null)
                 : bundle.agentTools(() -> isTaskActive(task), null);
@@ -446,13 +505,13 @@ public final class SubagentManager {
         }
         CLAIMS.reserve(task.projectId, task.id, task.ownedPaths);
         task.tools = tools;
-        task.effectiveTools = tools.stream().map(AgentTool::name).toList();
+        task.effectiveTools = P2SBackport.toList(tools.stream().map(AgentTool::name));
     }
 
     /** Caller holds task's monitor. Reservations end before a terminal state can be observed. */
     private static void finishStatus(SubagentTask task, SubagentStatus status) {
         task.status = status;
-        task.tools = List.of();
+        task.tools = P2SBackport.listOf();
         CLAIMS.release(task.projectId, task.id, task.ownedPaths);
         task.notifyAll();
     }
@@ -473,7 +532,7 @@ public final class SubagentManager {
                 }
                 finishStatus(task, SubagentStatus.DELETED);
                 task.summary = "Deleted";
-                if (task.error == null || task.error.isBlank()) {
+                if (task.error == null || P2SBackport.isBlank(task.error)) {
                     task.error = "Deleted by parent agent";
                 }
                 if (task.endedAt <= 0) {
@@ -520,7 +579,7 @@ public final class SubagentManager {
         payload.addProperty("description", profile.description());
         payload.addProperty("system_prompt", profile.systemPrompt());
         payload.add("allowed_tools", toJsonArray(profile.allowedTools()));
-        payload.add("effective_tools", toJsonArray(List.copyOf(v2AllowedTools(new LinkedHashSet<>(profile.allowedTools())))));
+        payload.add("effective_tools", toJsonArray(P2SBackport.listCopyOf(v2AllowedTools(new LinkedHashSet<>(profile.allowedTools())))));
         payload.addProperty("max_loops", profile.maxLoops());
         payload.addProperty("timeout_seconds", profile.timeoutSeconds());
         payload.addProperty("enabled", profile.enabled());
@@ -620,7 +679,8 @@ public final class SubagentManager {
                 .build();
         Agent agent = new Agent(config, decoded.systemPrompt(), task.tools, decoded.messages());
         agent.subscribe(event -> {
-            if (event instanceof AgentEvent.ToolExecutionEnd end) {
+            if (event instanceof AgentEvent.ToolExecutionEnd) {
+                AgentEvent.ToolExecutionEnd end = (AgentEvent.ToolExecutionEnd) event;
                 appendTrace(task, end.toolCall().name(), end.result().content());
                 if (P2SMod.DEBUG) {
                     P2SMod.LOGGER.info("[DEBUG] Subagent {} tool: name={}, args={}, result={}", task.id,
@@ -657,7 +717,9 @@ public final class SubagentManager {
             return;
         }
         switch (outcome.reason()) {
-            case COMPLETED, PAUSED -> {
+            case COMPLETED:
+            case PAUSED:
+                {
                 String text = lastAssistantText(outcome.newMessages());
                 if (P2SMod.DEBUG) {
                     P2SMod.LOGGER.info("[DEBUG] Subagent {} completed -> durationMs={}, responseLen={}", task.id,
@@ -665,12 +727,19 @@ public final class SubagentManager {
                 }
                 complete(task, text);
             }
-            case STOPPED_BY_POLICY -> {
+                break;
+            case STOPPED_BY_POLICY:
+                {
                 fail(task, "Reached max subagent loops (" + maxLoops + ")");
                 P2SMod.LOGGER.warn("Subagent {} reached max loops ({})", task.id, maxLoops);
             }
-            case ERROR -> fail(task, agent.errorMessage().isBlank() ? "Request failed" : agent.errorMessage());
-            case ABORTED -> fail(task, "Cancelled");
+                break;
+            case ERROR:
+                fail(task, P2SBackport.isBlank(agent.errorMessage()) ? "Request failed" : agent.errorMessage());
+                break;
+            case ABORTED:
+                fail(task, "Cancelled");
+                break;
         }
         notifyParent(task);
     }
@@ -681,7 +750,7 @@ public final class SubagentManager {
         for (String name : allowed) {
             tools.addAll(com.p2s.agent.tool.ToolCatalogV2.fromLegacy(name));
         }
-        tools.removeAll(Set.of("ask_user", "task", "task_cancel"));
+        tools.removeAll(P2SBackport.setOf("ask_user", "task", "task_cancel"));
         tools.removeIf(name -> com.p2s.agent.tool.ToolCatalogV2.find(name) == null);
         return tools;
     }
@@ -696,7 +765,7 @@ public final class SubagentManager {
             @Override
             public JsonObject onClient(java.util.function.Supplier<JsonObject> action) {
                 net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                return mc == null ? action.get() : mc.submit(action).join();
+                return com.p2s.compat.P2SClientLifecycleCompat.submitAndJoin(mc, action);
             }
 
             @Override
@@ -725,8 +794,11 @@ public final class SubagentManager {
 
     private static String lastAssistantText(List<AgentMessage> messages) {
         for (int i = messages.size() - 1; i >= 0; i--) {
-            if (messages.get(i) instanceof AgentMessage.Assistant assistant && !assistant.failed()) {
-                return assistant.text();
+            if (messages.get(i) instanceof AgentMessage.Assistant) {
+                AgentMessage.Assistant assistant = (AgentMessage.Assistant) messages.get(i);
+                if (!assistant.failed()) {
+                    return assistant.text();
+                }
             }
         }
         return "";
@@ -744,7 +816,7 @@ public final class SubagentManager {
         }
         String notice = "[subagent_notice] Subagent " + snapshot.id + " (profile " + snapshot.profileId + ") finished with status "
                 + statusName(snapshot.status) + ". Summary: " + truncateText(
-                snapshot.status == SubagentStatus.FAILED && !snapshot.error.isBlank() ? snapshot.error : snapshot.summary,
+                snapshot.status == SubagentStatus.FAILED && !P2SBackport.isBlank(snapshot.error) ? snapshot.error : snapshot.summary,
                 MAX_SUMMARY_CHARS)
                 + " Call " + (task.v2 ? "task_status" : "get_subagent") + " with id \"" + snapshot.id + "\" for the full response.";
         ClientAgentManager.onSubagentFinished(sessionId, snapshot.id, notice);
@@ -784,7 +856,7 @@ public final class SubagentManager {
             }
             JsonObject obj = element.getAsJsonObject();
             String step = asString(obj, "step");
-            if (step.isBlank()) {
+            if (P2SBackport.isBlank(step)) {
                 continue;
             }
             items.add(new ClientSessionState.PlanItem(step.trim(), normalizePlanStatus(asString(obj, "status"))));
@@ -825,14 +897,14 @@ public final class SubagentManager {
         String id = asString(args, "id");
         Set<String> scope = scopedSkillSet(task);
 
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             if (!task.skillIds.isEmpty()) {
                 id = task.skillIds.get(0);
             } else {
                 id = SkillStore.activeSkillId();
             }
         }
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("read_skill", "No skill id available");
         }
         if (!scope.isEmpty() && !scope.contains(id)) {
@@ -866,20 +938,20 @@ public final class SubagentManager {
         String path = asString(args, "path");
         Set<String> scope = scopedSkillSet(task);
 
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             if (!task.skillIds.isEmpty()) {
                 id = task.skillIds.get(0);
             } else {
                 id = SkillStore.activeSkillId();
             }
         }
-        if (id.isBlank()) {
+        if (P2SBackport.isBlank(id)) {
             return toolError("read_subdoc", "No skill id available");
         }
         if (!scope.isEmpty() && !scope.contains(id)) {
             return toolError("read_subdoc", "Skill not allowed for this subagent: " + id);
         }
-        if (path.isBlank()) {
+        if (P2SBackport.isBlank(path)) {
             return toolError("read_subdoc", "Missing path");
         }
 
@@ -900,13 +972,13 @@ public final class SubagentManager {
         String id = asString(args, "id");
         String query = asString(args, "query");
         int limit = asInt(args, "limit", 10, 1, 50);
-        if (query.isBlank()) {
+        if (P2SBackport.isBlank(query)) {
             return toolError("search_skill", "Missing query");
         }
 
         Set<String> scope = scopedSkillSet(task);
         List<SkillStore.SearchHit> hits = new ArrayList<>();
-        if (!id.isBlank()) {
+        if (!P2SBackport.isBlank(id)) {
             if (!scope.isEmpty() && !scope.contains(id)) {
                 return toolError("search_skill", "Skill not allowed for this subagent: " + id);
             }
@@ -942,7 +1014,7 @@ public final class SubagentManager {
         }
         payload.add("matches", arr);
         payload.addProperty("count", arr.size());
-        if (arr.isEmpty()) {
+        if (arr.size() == 0) {
             payload.addProperty("warning", "No matches");
         }
         return payload;
@@ -979,7 +1051,7 @@ public final class SubagentManager {
             sb.append("Assigned workspace files: ").append(String.join(", ", task.ownedPaths)).append('\n');
         }
         sb.append("Profile: ").append(profile.id()).append(" / ").append(profile.name()).append('\n');
-        if (profile.systemPrompt() != null && !profile.systemPrompt().isBlank()) {
+        if (profile.systemPrompt() != null && !P2SBackport.isBlank(profile.systemPrompt())) {
             sb.append(profile.systemPrompt().trim()).append('\n');
         }
         if (task.skillIds != null && !task.skillIds.isEmpty()) {
@@ -995,7 +1067,7 @@ public final class SubagentManager {
         }
 
         if (!hasExplicitSkillIds || requested.isEmpty()) {
-            return new ResolveSkillResult(List.of(), List.of());
+            return new ResolveSkillResult(P2SBackport.listOf(), P2SBackport.listOf());
         }
 
         LinkedHashSet<String> chosen = new LinkedHashSet<>();
@@ -1014,13 +1086,13 @@ public final class SubagentManager {
 
     private static Set<String> scopedSkillSet(SubagentTask task) {
         if (task == null || task.skillIds == null || task.skillIds.isEmpty()) {
-            return Set.of();
+            return P2SBackport.setOf();
         }
         return new LinkedHashSet<>(task.skillIds);
     }
 
     private static SubagentTask getBySession(String sessionId, String subagentId) {
-        if (subagentId == null || subagentId.isBlank()) {
+        if (subagentId == null || P2SBackport.isBlank(subagentId)) {
             return null;
         }
         SubagentTask task = TASKS.get(subagentId);
@@ -1182,10 +1254,10 @@ public final class SubagentManager {
             JsonElement parsed = argsElem;
             if (argsElem.isJsonPrimitive() && argsElem.getAsJsonPrimitive().isString()) {
                 String raw = argsElem.getAsString();
-                if (raw == null || raw.isBlank()) {
+                if (raw == null || P2SBackport.isBlank(raw)) {
                     return new JsonObject();
                 }
-                parsed = JsonParser.parseString(raw);
+                parsed = P2SJson.parse(raw);
             }
             if (parsed.isJsonObject()) {
                 return parsed.getAsJsonObject();
@@ -1199,7 +1271,7 @@ public final class SubagentManager {
     private static List<String> parseStringArray(JsonElement element) {
         LinkedHashSet<String> values = new LinkedHashSet<>();
         if (element == null || !element.isJsonArray()) {
-            return List.of();
+            return P2SBackport.listOf();
         }
         for (JsonElement item : element.getAsJsonArray()) {
             if (!item.isJsonPrimitive()) {
@@ -1211,7 +1283,7 @@ public final class SubagentManager {
             } catch (Exception ignored) {
                 continue;
             }
-            if (value == null || value.isBlank()) {
+            if (value == null || P2SBackport.isBlank(value)) {
                 continue;
             }
             values.add(value.trim());
@@ -1250,15 +1322,19 @@ public final class SubagentManager {
     }
 
     private static String normalizePlanStatus(String raw) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null || P2SBackport.isBlank(raw)) {
             return "pending";
         }
-        return switch (raw.trim().toLowerCase()) {
-            case "completed" -> "completed";
-            case "in_progress" -> "in_progress";
-            case "pending" -> "pending";
-            default -> "pending";
-        };
+        switch (raw.trim().toLowerCase()) {
+            case "completed":
+                return "completed";
+            case "in_progress":
+                return "in_progress";
+            case "pending":
+                return "pending";
+            default:
+                return "pending";
+        }
     }
 
     private static String statusName(SubagentStatus status) {
@@ -1269,7 +1345,7 @@ public final class SubagentManager {
     }
 
     private static String sessionKey(String sessionId) {
-        if (sessionId == null || sessionId.isBlank()) {
+        if (sessionId == null || P2SBackport.isBlank(sessionId)) {
             return "default";
         }
         return sessionId;
@@ -1321,7 +1397,7 @@ public final class SubagentManager {
 
     private static String summarize(String response) {
         String text = response == null ? "" : response.trim();
-        if (text.isBlank()) {
+        if (P2SBackport.isBlank(text)) {
             return "Completed";
         }
         return truncateText(text, MAX_SUMMARY_CHARS);
@@ -1349,10 +1425,10 @@ public final class SubagentManager {
             return "Timed out";
         }
         String message = cause == null ? null : cause.getMessage();
-        if (message == null || message.isBlank()) {
+        if (message == null || P2SBackport.isBlank(message)) {
             message = ex == null ? "" : ex.getMessage();
         }
-        return message == null || message.isBlank() ? "Unknown error" : message;
+        return message == null || P2SBackport.isBlank(message) ? "Unknown error" : message;
     }
 
     private enum SubagentStatus {
@@ -1371,9 +1447,9 @@ public final class SubagentManager {
         String profileName;
         String projectId = "";
         boolean v2;
-        List<AgentTool> tools = List.of();
-        List<String> effectiveTools = List.of();
-        List<String> ownedPaths = List.of();
+        List<AgentTool> tools = P2SBackport.listOf();
+        List<String> effectiveTools = P2SBackport.listOf();
+        List<String> ownedPaths = P2SBackport.listOf();
         String task;
         SubagentStatus status = SubagentStatus.QUEUED;
         String summary = "";
@@ -1397,41 +1473,231 @@ public final class SubagentManager {
         final java.util.Map<String, JsonElement> scriptStore = new ConcurrentHashMap<>();
     }
 
-    private record TaskSnapshot(
-            String id,
-            String profileId,
-            String profileName,
-            String task,
-            SubagentStatus status,
-            String summary,
-            String response,
-            String error,
-            List<String> skillIds,
-            JsonObject metadata,
-            List<String> toolTrace,
-            int attempt,
-            int attemptCount,
-            List<AttemptRecord> attempts,
-            long createdAt,
-            long startedAt,
-            long endedAt
-    ) {
+    private static final class TaskSnapshot {
+        private final String id;
+        private final String profileId;
+        private final String profileName;
+        private final String task;
+        private final SubagentStatus status;
+        private final String summary;
+        private final String response;
+        private final String error;
+        private final List<String> skillIds;
+        private final JsonObject metadata;
+        private final List<String> toolTrace;
+        private final int attempt;
+        private final int attemptCount;
+        private final List<AttemptRecord> attempts;
+        private final long createdAt;
+        private final long startedAt;
+        private final long endedAt;
+
+        private TaskSnapshot(String id, String profileId, String profileName, String task, SubagentStatus status, String summary, String response, String error, List<String> skillIds, JsonObject metadata, List<String> toolTrace, int attempt, int attemptCount, List<AttemptRecord> attempts, long createdAt, long startedAt, long endedAt) {
+            this.id = id;
+            this.profileId = profileId;
+            this.profileName = profileName;
+            this.task = task;
+            this.status = status;
+            this.summary = summary;
+            this.response = response;
+            this.error = error;
+            this.skillIds = skillIds;
+            this.metadata = metadata;
+            this.toolTrace = toolTrace;
+            this.attempt = attempt;
+            this.attemptCount = attemptCount;
+            this.attempts = attempts;
+            this.createdAt = createdAt;
+            this.startedAt = startedAt;
+            this.endedAt = endedAt;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String profileId() {
+            return profileId;
+        }
+
+        public String profileName() {
+            return profileName;
+        }
+
+        public String task() {
+            return task;
+        }
+
+        public SubagentStatus status() {
+            return status;
+        }
+
+        public String summary() {
+            return summary;
+        }
+
+        public String response() {
+            return response;
+        }
+
+        public String error() {
+            return error;
+        }
+
+        public List<String> skillIds() {
+            return skillIds;
+        }
+
+        public JsonObject metadata() {
+            return metadata;
+        }
+
+        public List<String> toolTrace() {
+            return toolTrace;
+        }
+
+        public int attempt() {
+            return attempt;
+        }
+
+        public int attemptCount() {
+            return attemptCount;
+        }
+
+        public List<AttemptRecord> attempts() {
+            return attempts;
+        }
+
+        public long createdAt() {
+            return createdAt;
+        }
+
+        public long startedAt() {
+            return startedAt;
+        }
+
+        public long endedAt() {
+            return endedAt;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof TaskSnapshot)) return false;
+            TaskSnapshot other = (TaskSnapshot) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.profileId, other.profileId) && java.util.Objects.equals(this.profileName, other.profileName) && java.util.Objects.equals(this.task, other.task) && java.util.Objects.equals(this.status, other.status) && java.util.Objects.equals(this.summary, other.summary) && java.util.Objects.equals(this.response, other.response) && java.util.Objects.equals(this.error, other.error) && java.util.Objects.equals(this.skillIds, other.skillIds) && java.util.Objects.equals(this.metadata, other.metadata) && java.util.Objects.equals(this.toolTrace, other.toolTrace) && this.attempt == other.attempt && this.attemptCount == other.attemptCount && java.util.Objects.equals(this.attempts, other.attempts) && this.createdAt == other.createdAt && this.startedAt == other.startedAt && this.endedAt == other.endedAt;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, profileId, profileName, task, status, summary, response, error, skillIds, metadata, toolTrace, attempt, attemptCount, attempts, createdAt, startedAt, endedAt);
+        }
+
+        @Override
+        public String toString() {
+            return "TaskSnapshot[id=" + this.id + ", profileId=" + this.profileId + ", profileName=" + this.profileName + ", task=" + this.task + ", status=" + this.status + ", summary=" + this.summary + ", response=" + this.response + ", error=" + this.error + ", skillIds=" + this.skillIds + ", metadata=" + this.metadata + ", toolTrace=" + this.toolTrace + ", attempt=" + this.attempt + ", attemptCount=" + this.attemptCount + ", attempts=" + this.attempts + ", createdAt=" + this.createdAt + ", startedAt=" + this.startedAt + ", endedAt=" + this.endedAt + "]";
+        }
     }
 
-    private record AttemptRecord(
-            int attempt,
-            SubagentStatus status,
-            String summary,
-            String response,
-            String error,
-            long startedAt,
-            long endedAt
-    ) {
+    private static final class AttemptRecord {
+        private final int attempt;
+        private final SubagentStatus status;
+        private final String summary;
+        private final String response;
+        private final String error;
+        private final long startedAt;
+        private final long endedAt;
+
+        private AttemptRecord(int attempt, SubagentStatus status, String summary, String response, String error, long startedAt, long endedAt) {
+            this.attempt = attempt;
+            this.status = status;
+            this.summary = summary;
+            this.response = response;
+            this.error = error;
+            this.startedAt = startedAt;
+            this.endedAt = endedAt;
+        }
+
+        public int attempt() {
+            return attempt;
+        }
+
+        public SubagentStatus status() {
+            return status;
+        }
+
+        public String summary() {
+            return summary;
+        }
+
+        public String response() {
+            return response;
+        }
+
+        public String error() {
+            return error;
+        }
+
+        public long startedAt() {
+            return startedAt;
+        }
+
+        public long endedAt() {
+            return endedAt;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof AttemptRecord)) return false;
+            AttemptRecord other = (AttemptRecord) o;
+            return this.attempt == other.attempt && java.util.Objects.equals(this.status, other.status) && java.util.Objects.equals(this.summary, other.summary) && java.util.Objects.equals(this.response, other.response) && java.util.Objects.equals(this.error, other.error) && this.startedAt == other.startedAt && this.endedAt == other.endedAt;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(attempt, status, summary, response, error, startedAt, endedAt);
+        }
+
+        @Override
+        public String toString() {
+            return "AttemptRecord[attempt=" + this.attempt + ", status=" + this.status + ", summary=" + this.summary + ", response=" + this.response + ", error=" + this.error + ", startedAt=" + this.startedAt + ", endedAt=" + this.endedAt + "]";
+        }
     }
 
-    private record ResolveSkillResult(
-            List<String> skillIds,
-            List<String> warnings
-    ) {
+    private static final class ResolveSkillResult {
+        private final List<String> skillIds;
+        private final List<String> warnings;
+
+        private ResolveSkillResult(List<String> skillIds, List<String> warnings) {
+            this.skillIds = skillIds;
+            this.warnings = warnings;
+        }
+
+        public List<String> skillIds() {
+            return skillIds;
+        }
+
+        public List<String> warnings() {
+            return warnings;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ResolveSkillResult)) return false;
+            ResolveSkillResult other = (ResolveSkillResult) o;
+            return java.util.Objects.equals(this.skillIds, other.skillIds) && java.util.Objects.equals(this.warnings, other.warnings);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(skillIds, warnings);
+        }
+
+        @Override
+        public String toString() {
+            return "ResolveSkillResult[skillIds=" + this.skillIds + ", warnings=" + this.warnings + "]";
+        }
     }
 }

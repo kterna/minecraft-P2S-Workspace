@@ -39,7 +39,7 @@ class ScriptSandboxTest {
 
             @Override
             public JsonObject declaration() {
-                return JsonParser.parseString("{\"type\":\"function\",\"function\":{\"name\":\"" + name
+                return com.p2s.P2SJson.parse("{\"type\":\"function\",\"function\":{\"name\":\"" + name
                         + "\",\"description\":\"test tool\"}}").getAsJsonObject();
             }
 
@@ -56,8 +56,7 @@ class ScriptSandboxTest {
     }
 
     private List<AgentTool> tools() {
-        return List.of(
-                tool("read", AgentTool.ExecutionMode.PARALLEL, args -> {
+        return com.p2s.P2SBackport.listOf(tool("read", AgentTool.ExecutionMode.PARALLEL, args -> {
                     threads.add(Thread.currentThread().getName());
                     try {
                         Thread.sleep(150);
@@ -68,8 +67,7 @@ class ScriptSandboxTest {
                     payload.addProperty("ok", true);
                     payload.addProperty("text", "T:" + args.get("path").getAsString());
                     return AgentToolResult.of(payload);
-                }),
-                tool("fail", AgentTool.ExecutionMode.SEQUENTIAL, args -> {
+                }), tool("fail", AgentTool.ExecutionMode.SEQUENTIAL, args -> {
                     JsonObject payload = new JsonObject();
                     payload.addProperty("ok", false);
                     payload.addProperty("error", "boom");
@@ -87,7 +85,7 @@ class ScriptSandboxTest {
 
     @Test
     void returnsTextAndCallsTools() {
-        var result = run("text('a'); return tools.read({path: 'x'}).text");
+        ScriptSandbox.Result result = run("text('a'); return tools.read({path: 'x'}).text");
         assertTrue(result.ok(), result.error());
         assertEquals("a\nT:x", result.output());
         assertEquals(1, result.calls().size());
@@ -95,17 +93,17 @@ class ScriptSandboxTest {
 
     @Test
     void toolFailuresAreCatchableErrors() {
-        var caught = run("try { tools.fail({}) } catch (e) { return 'caught: ' + e.message }");
+        ScriptSandbox.Result caught = run("try { tools.fail({}) } catch (e) { return 'caught: ' + e.message }");
         assertEquals("caught: fail: boom", caught.output());
-        var uncaught = run("tools.fail({})");
+        ScriptSandbox.Result uncaught = run("tools.fail({})");
         assertFalse(uncaught.ok());
         assertTrue(uncaught.error().contains("boom"));
-        assertFalse(uncaught.calls().getFirst().ok());
+        assertFalse(uncaught.calls().get(0).ok());
     }
 
     @Test
     void batchRunsReadOnlyCallsConcurrently() {
-        var result = run("const t = Date.now(); const r = batch([{tool:'read',args:{path:'a'}},{tool:'read',args:{path:'b'}},"
+        ScriptSandbox.Result result = run("const t = Date.now(); const r = batch([{tool:'read',args:{path:'a'}},{tool:'read',args:{path:'b'}},"
                 + "{tool:'read',args:{path:'c'}},{tool:'nope',args:{}}]); return r.map(x => x.ok ? x.result.text : 'E').join(',')"
                 + " + ' fast=' + ((Date.now() - t) < 400)");
         assertEquals("T:a,T:b,T:c,E fast=true", result.output());
@@ -119,7 +117,7 @@ class ScriptSandboxTest {
 
     @Test
     void timeoutCannotBeCaughtByTheScript() {
-        var result = run("// @options: {\"timeout_ms\": 1000}\ntry { while (true) {} } catch (e) { return 'caught' }");
+        ScriptSandbox.Result result = run("// @options: {\"timeout_ms\": 1000}\ntry { while (true) {} } catch (e) { return 'caught' }");
         assertFalse(result.ok());
         assertEquals("Script timed out", result.error());
     }
@@ -135,7 +133,7 @@ class ScriptSandboxTest {
             }
             signal.abort("Stopped by user");
         });
-        var result = run("fs.write('workspace/house.toml', fs.read('workspace/house.toml')); while (true) {}", new HashMap<>(), signal);
+        ScriptSandbox.Result result = run("fs.write('workspace/house.toml', fs.read('workspace/house.toml')); while (true) {}", new HashMap<>(), signal);
         assertFalse(result.ok());
         assertEquals("Stopped by user", result.error());
         assertTrue(fs.log.isEmpty());
@@ -143,16 +141,16 @@ class ScriptSandboxTest {
 
     @Test
     void fileWritesAreOneTransaction() {
-        var failed = run("const d = ws.load('workspace/house.toml'); d.parts = []; ws.save('workspace/house.toml', d); throw new Error('nope')");
+        ScriptSandbox.Result failed = run("const d = ws.load('workspace/house.toml'); d.parts = []; ws.save('workspace/house.toml', d); throw new Error('nope')");
         assertFalse(failed.ok());
         assertTrue(fs.log.isEmpty(), "a failing script must not stage anything");
 
-        var ok = run("const d = ws.load('workspace/house.toml');"
+        ScriptSandbox.Result ok = run("const d = ws.load('workspace/house.toml');"
                 + " d.parts.push({name: 'dome', priority: 2, actions: geo.dome({center: [2, 5, 2], radius: 3, block: 'minecraft:glass'})});"
                 + " ws.save('workspace/house.toml', d); return d.parts.length");
         assertTrue(ok.ok(), ok.error());
         assertEquals("3", ok.output());
-        assertEquals(List.of("write workspace/house.toml"), fs.log);
+        assertEquals(com.p2s.P2SBackport.listOf("write workspace/house.toml"), fs.log);
         assertTrue(fs.files.get("workspace/house.toml").contains("name = \"dome\""));
     }
 
@@ -166,10 +164,10 @@ class ScriptSandboxTest {
     @Test
     void storeIsKeptOnlyForSuccessfulScripts() {
         Map<String, com.google.gson.JsonElement> store = new HashMap<>();
-        var saved = run("store('k', {a: 1}); return load('k').a", store, AbortSignal.create());
+        ScriptSandbox.Result saved = run("store('k', {a: 1}); return load('k').a", store, AbortSignal.create());
         assertEquals("1", saved.output());
         assertEquals(1, saved.storeUpdates().get("k").getAsJsonObject().get("a").getAsInt());
-        var failed = run("store('k2', 1); throw new Error('x')", store, AbortSignal.create());
+        ScriptSandbox.Result failed = run("store('k2', 1); throw new Error('x')", store, AbortSignal.create());
         assertTrue(failed.storeUpdates().isEmpty());
     }
 
@@ -180,7 +178,7 @@ class ScriptSandboxTest {
 
     @Test
     void exitEndsSuccessfully() {
-        var result = run("text('before'); exit(); text('after')");
+        ScriptSandbox.Result result = run("text('before'); exit(); text('after')");
         assertTrue(result.ok());
         assertEquals("before", result.output());
     }

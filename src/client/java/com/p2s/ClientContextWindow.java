@@ -24,7 +24,53 @@ final class ClientContextWindow implements StreamFunction {
     private volatile ClientHistoryCompactor.Checkpoint checkpoint = ClientHistoryCompactor.Checkpoint.EMPTY;
     private int lastChecked = -1;
 
-    record Settings(boolean automatic, int window, int recent, String instructions) {}
+    static final class Settings {
+        private final boolean automatic;
+        private final int window;
+        private final int recent;
+        private final String instructions;
+
+        public Settings(boolean automatic, int window, int recent, String instructions) {
+            this.automatic = automatic;
+            this.window = window;
+            this.recent = recent;
+            this.instructions = instructions;
+        }
+
+        public boolean automatic() {
+            return automatic;
+        }
+
+        public int window() {
+            return window;
+        }
+
+        public int recent() {
+            return recent;
+        }
+
+        public String instructions() {
+            return instructions;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Settings)) return false;
+            Settings other = (Settings) o;
+            return this.automatic == other.automatic && this.window == other.window && this.recent == other.recent && java.util.Objects.equals(this.instructions, other.instructions);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(automatic, window, recent, instructions);
+        }
+
+        @Override
+        public String toString() {
+            return "Settings[automatic=" + this.automatic + ", window=" + this.window + ", recent=" + this.recent + ", instructions=" + this.instructions + "]";
+        }
+    }
 
     @FunctionalInterface
     interface SummaryRequest {
@@ -109,7 +155,7 @@ final class ClientContextWindow implements StreamFunction {
 
     private boolean compact(Context raw, AbortSignal signal, Settings cfg, ClientHistoryCompactor.Trigger trigger) {
         try {
-            var candidate = ClientHistoryCompactor.compact(raw.messages(), checkpoint, cfg.window(), cfg.recent(),
+            ClientHistoryCompactor.Checkpoint candidate = ClientHistoryCompactor.compact(raw.messages(), checkpoint, cfg.window(), cfg.recent(),
                     trigger, cfg.instructions(), signal, messages -> summarizer.request(messages, signal));
             if (candidate == null || signal.isAborted()) {
                 return false;

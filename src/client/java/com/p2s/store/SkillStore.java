@@ -1,5 +1,6 @@
 package com.p2s.store;
 
+import com.p2s.P2SBackport;
 import com.p2s.P2SMod;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -27,87 +28,7 @@ public final class SkillStore {
     private static final Pattern FRONTMATTER_PATTERN = Pattern.compile("(?s)^---\\s*\\R(.*?)\\R---\\s*\\R?(.*)$");
     private static final String SKILL_FILE_NAME = "SKILL.md";
     private static final String ACTIVE_FILE_NAME = "active.json";
-    private static final List<DefaultSkillTemplate> DEFAULT_SKILL_TEMPLATES = List.of(
-            new DefaultSkillTemplate("default-builder", List.of(
-                    new TemplateFile("SKILL.md", "/p2s_default_skills/default-builder/SKILL.md")
-            )),
-            new DefaultSkillTemplate("size-planner", List.of(
-                    new TemplateFile("SKILL.md", "/p2s_default_skills/size-planner/SKILL.md"),
-                    new TemplateFile("subdocs/footprint-presets.md", "/p2s_default_skills/size-planner/subdocs/footprint-presets.md"),
-                    new TemplateFile("subdocs/floor-height.md", "/p2s_default_skills/size-planner/subdocs/floor-height.md"),
-                    new TemplateFile("subdocs/proportion-rules.md", "/p2s_default_skills/size-planner/subdocs/proportion-rules.md"),
-                    new TemplateFile("subdocs/zoning-grids.md", "/p2s_default_skills/size-planner/subdocs/zoning-grids.md"),
-                    new TemplateFile("subdocs/scaling-and-fit.md", "/p2s_default_skills/size-planner/subdocs/scaling-and-fit.md"),
-                    new TemplateFile("subdocs/quick-size-recipes.md", "/p2s_default_skills/size-planner/subdocs/quick-size-recipes.md")
-            )),
-            new DefaultSkillTemplate("style-knowledge", List.of(
-                    new TemplateFile("SKILL.md", "/p2s_default_skills/style-knowledge/SKILL.md"),
-                    new TemplateFile("subdocs/modern-minimalist.md", "/p2s_default_skills/style-knowledge/subdocs/modern-minimalist.md"),
-                    new TemplateFile("subdocs/modern-skyscraper.md", "/p2s_default_skills/style-knowledge/subdocs/modern-skyscraper.md"),
-                    new TemplateFile("subdocs/modern-eco.md", "/p2s_default_skills/style-knowledge/subdocs/modern-eco.md"),
-                    new TemplateFile("subdocs/medieval-castle.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-castle.md"),
-                    new TemplateFile("subdocs/medieval-rustic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-rustic.md"),
-                    new TemplateFile("subdocs/medieval-gothic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-gothic.md"),
-                    new TemplateFile("subdocs/japanese-general.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-general.md"),
-                    new TemplateFile("subdocs/japanese-shrine.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-shrine.md"),
-                    new TemplateFile("subdocs/japanese-castle.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-castle.md"),
-                    new TemplateFile("subdocs/japanese-vernacular.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-vernacular.md"),
-                    new TemplateFile("subdocs/chinese-royal.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-royal.md"),
-                    new TemplateFile("subdocs/chinese-garden.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-garden.md"),
-                    new TemplateFile("subdocs/classical-roman.md", "/p2s_default_skills/style-knowledge/subdocs/classical-roman.md"),
-                    new TemplateFile("subdocs/nordic-viking.md", "/p2s_default_skills/style-knowledge/subdocs/nordic-viking.md"),
-                    new TemplateFile("subdocs/cyberpunk.md", "/p2s_default_skills/style-knowledge/subdocs/cyberpunk.md"),
-                    new TemplateFile("subdocs/steampunk-industrial.md", "/p2s_default_skills/style-knowledge/subdocs/steampunk-industrial.md"),
-                    new TemplateFile("subdocs/desert-egyptian.md", "/p2s_default_skills/style-knowledge/subdocs/desert-egyptian.md"),
-                    new TemplateFile("subdocs/rustic-farmhouse.md", "/p2s_default_skills/style-knowledge/subdocs/rustic-farmhouse.md"),
-                    new TemplateFile("subdocs/gothic-noir.md", "/p2s_default_skills/style-knowledge/subdocs/gothic-noir.md"),
-                    new TemplateFile("subdocs/fantasy-floating.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-floating.md"),
-                    new TemplateFile("subdocs/fantasy-magic.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-magic.md"),
-                    new TemplateFile("subdocs/fantasy-nature.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-nature.md"),
-                    new TemplateFile("subdocs/underwater-atlantis.md", "/p2s_default_skills/style-knowledge/subdocs/underwater-atlantis.md"),
-                    new TemplateFile("subdocs/type-landscape.md", "/p2s_default_skills/style-knowledge/subdocs/type-landscape.md"),
-                    new TemplateFile("subdocs/type-statue.md", "/p2s_default_skills/style-knowledge/subdocs/type-statue.md"),
-                    new TemplateFile("subdocs/type-vehicle.md", "/p2s_default_skills/style-knowledge/subdocs/type-vehicle.md")
-            )),
-            new DefaultSkillTemplate("interior-furniture", List.of(
-                    new TemplateFile("SKILL.md", "/p2s_default_skills/interior-furniture/SKILL.md"),
-                    new TemplateFile("subdocs/table.md", "/p2s_default_skills/interior-furniture/subdocs/table.md"),
-                    new TemplateFile("subdocs/chair.md", "/p2s_default_skills/interior-furniture/subdocs/chair.md"),
-                    new TemplateFile("subdocs/bed.md", "/p2s_default_skills/interior-furniture/subdocs/bed.md"),
-                    new TemplateFile("subdocs/sofa.md", "/p2s_default_skills/interior-furniture/subdocs/sofa.md"),
-                    new TemplateFile("subdocs/storage.md", "/p2s_default_skills/interior-furniture/subdocs/storage.md"),
-                    new TemplateFile("subdocs/kitchen.md", "/p2s_default_skills/interior-furniture/subdocs/kitchen.md"),
-                    new TemplateFile("subdocs/bathroom.md", "/p2s_default_skills/interior-furniture/subdocs/bathroom.md"),
-                    new TemplateFile("subdocs/lighting.md", "/p2s_default_skills/interior-furniture/subdocs/lighting.md"),
-                    new TemplateFile("subdocs/outdoor.md", "/p2s_default_skills/interior-furniture/subdocs/outdoor.md")
-            )),
-            new DefaultSkillTemplate("component-library", List.of(
-                    new TemplateFile("SKILL.md", "/p2s_default_skills/component-library/SKILL.md"),
-                    new TemplateFile("subdocs/box-modes.md", "/p2s_default_skills/component-library/subdocs/box-modes.md"),
-                    new TemplateFile("subdocs/plane-modes.md", "/p2s_default_skills/component-library/subdocs/plane-modes.md"),
-                    new TemplateFile("subdocs/line-and-points.md", "/p2s_default_skills/component-library/subdocs/line-and-points.md"),
-                    new TemplateFile("subdocs/hollow-frame.md", "/p2s_default_skills/component-library/subdocs/hollow-frame.md"),
-                    new TemplateFile("subdocs/solid-frame.md", "/p2s_default_skills/component-library/subdocs/solid-frame.md"),
-                    new TemplateFile("subdocs/window-module.md", "/p2s_default_skills/component-library/subdocs/window-module.md"),
-                    new TemplateFile("subdocs/door-module.md", "/p2s_default_skills/component-library/subdocs/door-module.md"),
-                    new TemplateFile("subdocs/roof-gable.md", "/p2s_default_skills/component-library/subdocs/roof-gable.md"),
-                    new TemplateFile("subdocs/roof-hip.md", "/p2s_default_skills/component-library/subdocs/roof-hip.md"),
-                    new TemplateFile("subdocs/stairs-spiral.md", "/p2s_default_skills/component-library/subdocs/stairs-spiral.md"),
-                    new TemplateFile("subdocs/geometry-cylinder.md", "/p2s_default_skills/component-library/subdocs/geometry-cylinder.md"),
-                    new TemplateFile("subdocs/geometry-sphere.md", "/p2s_default_skills/component-library/subdocs/geometry-sphere.md"),
-                    new TemplateFile("subdocs/geometry-pyramid.md", "/p2s_default_skills/component-library/subdocs/geometry-pyramid.md"),
-                    new TemplateFile("subdocs/geometry-polygon.md", "/p2s_default_skills/component-library/subdocs/geometry-polygon.md"),
-                    new TemplateFile("subdocs/geometry-torus.md", "/p2s_default_skills/component-library/subdocs/geometry-torus.md"),
-                    new TemplateFile("subdocs/curve-bezier.md", "/p2s_default_skills/component-library/subdocs/curve-bezier.md"),
-                    new TemplateFile("subdocs/scatter-patterns.md", "/p2s_default_skills/component-library/subdocs/scatter-patterns.md"),
-                    new TemplateFile("subdocs/geometry-ellipsoid.md", "/p2s_default_skills/component-library/subdocs/geometry-ellipsoid.md"),
-                    new TemplateFile("subdocs/hanging-decor.md", "/p2s_default_skills/component-library/subdocs/hanging-decor.md"),
-                    new TemplateFile("subdocs/roof-poly.md", "/p2s_default_skills/component-library/subdocs/roof-poly.md")
-            )),
-            new DefaultSkillTemplate("subagent-orchestrator", List.of(
-                    new TemplateFile("SKILL.md", "/p2s_default_skills/subagent-orchestrator/SKILL.md")
-            ))
-    );
+    private static final List<DefaultSkillTemplate> DEFAULT_SKILL_TEMPLATES = com.p2s.P2SBackport.listOf(new DefaultSkillTemplate("default-builder", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/default-builder/SKILL.md"))), new DefaultSkillTemplate("size-planner", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/size-planner/SKILL.md"), new TemplateFile("subdocs/footprint-presets.md", "/p2s_default_skills/size-planner/subdocs/footprint-presets.md"), new TemplateFile("subdocs/floor-height.md", "/p2s_default_skills/size-planner/subdocs/floor-height.md"), new TemplateFile("subdocs/proportion-rules.md", "/p2s_default_skills/size-planner/subdocs/proportion-rules.md"), new TemplateFile("subdocs/zoning-grids.md", "/p2s_default_skills/size-planner/subdocs/zoning-grids.md"), new TemplateFile("subdocs/scaling-and-fit.md", "/p2s_default_skills/size-planner/subdocs/scaling-and-fit.md"), new TemplateFile("subdocs/quick-size-recipes.md", "/p2s_default_skills/size-planner/subdocs/quick-size-recipes.md"))), new DefaultSkillTemplate("style-knowledge", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/style-knowledge/SKILL.md"), new TemplateFile("subdocs/modern-minimalist.md", "/p2s_default_skills/style-knowledge/subdocs/modern-minimalist.md"), new TemplateFile("subdocs/modern-skyscraper.md", "/p2s_default_skills/style-knowledge/subdocs/modern-skyscraper.md"), new TemplateFile("subdocs/modern-eco.md", "/p2s_default_skills/style-knowledge/subdocs/modern-eco.md"), new TemplateFile("subdocs/medieval-castle.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-castle.md"), new TemplateFile("subdocs/medieval-rustic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-rustic.md"), new TemplateFile("subdocs/medieval-gothic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-gothic.md"), new TemplateFile("subdocs/japanese-general.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-general.md"), new TemplateFile("subdocs/japanese-shrine.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-shrine.md"), new TemplateFile("subdocs/japanese-castle.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-castle.md"), new TemplateFile("subdocs/japanese-vernacular.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-vernacular.md"), new TemplateFile("subdocs/chinese-royal.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-royal.md"), new TemplateFile("subdocs/chinese-garden.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-garden.md"), new TemplateFile("subdocs/classical-roman.md", "/p2s_default_skills/style-knowledge/subdocs/classical-roman.md"), new TemplateFile("subdocs/nordic-viking.md", "/p2s_default_skills/style-knowledge/subdocs/nordic-viking.md"), new TemplateFile("subdocs/cyberpunk.md", "/p2s_default_skills/style-knowledge/subdocs/cyberpunk.md"), new TemplateFile("subdocs/steampunk-industrial.md", "/p2s_default_skills/style-knowledge/subdocs/steampunk-industrial.md"), new TemplateFile("subdocs/desert-egyptian.md", "/p2s_default_skills/style-knowledge/subdocs/desert-egyptian.md"), new TemplateFile("subdocs/rustic-farmhouse.md", "/p2s_default_skills/style-knowledge/subdocs/rustic-farmhouse.md"), new TemplateFile("subdocs/gothic-noir.md", "/p2s_default_skills/style-knowledge/subdocs/gothic-noir.md"), new TemplateFile("subdocs/fantasy-floating.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-floating.md"), new TemplateFile("subdocs/fantasy-magic.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-magic.md"), new TemplateFile("subdocs/fantasy-nature.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-nature.md"), new TemplateFile("subdocs/underwater-atlantis.md", "/p2s_default_skills/style-knowledge/subdocs/underwater-atlantis.md"), new TemplateFile("subdocs/type-landscape.md", "/p2s_default_skills/style-knowledge/subdocs/type-landscape.md"), new TemplateFile("subdocs/type-statue.md", "/p2s_default_skills/style-knowledge/subdocs/type-statue.md"), new TemplateFile("subdocs/type-vehicle.md", "/p2s_default_skills/style-knowledge/subdocs/type-vehicle.md"))), new DefaultSkillTemplate("interior-furniture", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/interior-furniture/SKILL.md"), new TemplateFile("subdocs/table.md", "/p2s_default_skills/interior-furniture/subdocs/table.md"), new TemplateFile("subdocs/chair.md", "/p2s_default_skills/interior-furniture/subdocs/chair.md"), new TemplateFile("subdocs/bed.md", "/p2s_default_skills/interior-furniture/subdocs/bed.md"), new TemplateFile("subdocs/sofa.md", "/p2s_default_skills/interior-furniture/subdocs/sofa.md"), new TemplateFile("subdocs/storage.md", "/p2s_default_skills/interior-furniture/subdocs/storage.md"), new TemplateFile("subdocs/kitchen.md", "/p2s_default_skills/interior-furniture/subdocs/kitchen.md"), new TemplateFile("subdocs/bathroom.md", "/p2s_default_skills/interior-furniture/subdocs/bathroom.md"), new TemplateFile("subdocs/lighting.md", "/p2s_default_skills/interior-furniture/subdocs/lighting.md"), new TemplateFile("subdocs/outdoor.md", "/p2s_default_skills/interior-furniture/subdocs/outdoor.md"))), new DefaultSkillTemplate("component-library", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/component-library/SKILL.md"), new TemplateFile("subdocs/box-modes.md", "/p2s_default_skills/component-library/subdocs/box-modes.md"), new TemplateFile("subdocs/plane-modes.md", "/p2s_default_skills/component-library/subdocs/plane-modes.md"), new TemplateFile("subdocs/line-and-points.md", "/p2s_default_skills/component-library/subdocs/line-and-points.md"), new TemplateFile("subdocs/hollow-frame.md", "/p2s_default_skills/component-library/subdocs/hollow-frame.md"), new TemplateFile("subdocs/solid-frame.md", "/p2s_default_skills/component-library/subdocs/solid-frame.md"), new TemplateFile("subdocs/window-module.md", "/p2s_default_skills/component-library/subdocs/window-module.md"), new TemplateFile("subdocs/door-module.md", "/p2s_default_skills/component-library/subdocs/door-module.md"), new TemplateFile("subdocs/roof-gable.md", "/p2s_default_skills/component-library/subdocs/roof-gable.md"), new TemplateFile("subdocs/roof-hip.md", "/p2s_default_skills/component-library/subdocs/roof-hip.md"), new TemplateFile("subdocs/stairs-spiral.md", "/p2s_default_skills/component-library/subdocs/stairs-spiral.md"), new TemplateFile("subdocs/geometry-cylinder.md", "/p2s_default_skills/component-library/subdocs/geometry-cylinder.md"), new TemplateFile("subdocs/geometry-sphere.md", "/p2s_default_skills/component-library/subdocs/geometry-sphere.md"), new TemplateFile("subdocs/geometry-pyramid.md", "/p2s_default_skills/component-library/subdocs/geometry-pyramid.md"), new TemplateFile("subdocs/geometry-polygon.md", "/p2s_default_skills/component-library/subdocs/geometry-polygon.md"), new TemplateFile("subdocs/geometry-torus.md", "/p2s_default_skills/component-library/subdocs/geometry-torus.md"), new TemplateFile("subdocs/curve-bezier.md", "/p2s_default_skills/component-library/subdocs/curve-bezier.md"), new TemplateFile("subdocs/scatter-patterns.md", "/p2s_default_skills/component-library/subdocs/scatter-patterns.md"), new TemplateFile("subdocs/geometry-ellipsoid.md", "/p2s_default_skills/component-library/subdocs/geometry-ellipsoid.md"), new TemplateFile("subdocs/hanging-decor.md", "/p2s_default_skills/component-library/subdocs/hanging-decor.md"), new TemplateFile("subdocs/roof-poly.md", "/p2s_default_skills/component-library/subdocs/roof-poly.md"))), new DefaultSkillTemplate("subagent-orchestrator", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/subagent-orchestrator/SKILL.md"))));
     // Client-global root, split into dedicated subfolders for easier local development.
     private static final Path ROOT = FabricLoader.getInstance().getConfigDir().resolve("p2s_skills");
     private static final Path SKILLS_ROOT = ROOT.resolve("skills");
@@ -137,7 +58,7 @@ public final class SkillStore {
     }
 
     public static synchronized SkillDocument readSkill(String id) {
-        if (id == null || id.isBlank()) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
             return null;
         }
         return readSkillInternal(id.trim(), true);
@@ -145,12 +66,12 @@ public final class SkillStore {
 
     public static synchronized List<SubdocMeta> listSubdocs(String id) {
         ensureBootstrap();
-        if (id == null || id.isBlank()) {
-            return List.of();
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
+            return com.p2s.P2SBackport.listOf();
         }
         String skillId = id.trim();
         if (!existsSkill(skillId)) {
-            return List.of();
+            return com.p2s.P2SBackport.listOf();
         }
         Path root = skillDir(skillId);
         List<SubdocMeta> result = new ArrayList<>();
@@ -165,7 +86,7 @@ public final class SkillStore {
             }
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed listing subdocs for skill {}: {}", skillId, e.getMessage());
-            return List.of();
+            return com.p2s.P2SBackport.listOf();
         }
         result.sort(Comparator.comparing(SubdocMeta::path));
         return result;
@@ -173,7 +94,7 @@ public final class SkillStore {
 
     public static synchronized SubdocDocument readSubdoc(String id, String path) {
         ensureBootstrap();
-        if (id == null || id.isBlank() || path == null || path.isBlank()) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id) || path == null || com.p2s.P2SBackport.isBlank(path)) {
             return null;
         }
         String skillId = id.trim();
@@ -190,7 +111,7 @@ public final class SkillStore {
             return null;
         }
         try {
-            String body = Files.readString(resolved);
+            String body = com.p2s.P2SBackport.readString(resolved);
             long updatedAt = Files.getLastModifiedTime(resolved).toMillis();
             return new SubdocDocument(skillId, rel, body, updatedAt);
         } catch (Exception e) {
@@ -201,7 +122,7 @@ public final class SkillStore {
 
     public static synchronized SubdocDocument saveSubdoc(String id, String path, String body) {
         ensureBootstrap();
-        if (id == null || id.isBlank() || path == null || path.isBlank()) {
+        if (P2SBackport.isBlank(id) || P2SBackport.isBlank(path)) {
             return null;
         }
         String skillId = id.trim();
@@ -227,7 +148,7 @@ public final class SkillStore {
             if (!content.endsWith("\n")) {
                 content = content + "\n";
             }
-            Files.writeString(resolved, content, StandardCharsets.UTF_8);
+            P2SBackport.writeString(resolved, content);
             long updatedAt = Files.getLastModifiedTime(resolved).toMillis();
             return new SubdocDocument(skillId, rel, content, updatedAt);
         } catch (Exception e) {
@@ -238,7 +159,7 @@ public final class SkillStore {
 
     public static synchronized boolean deleteSubdoc(String id, String path) {
         ensureBootstrap();
-        if (id == null || id.isBlank() || path == null || path.isBlank()) {
+        if (P2SBackport.isBlank(id) || P2SBackport.isBlank(path)) {
             return false;
         }
         String skillId = id.trim();
@@ -270,7 +191,7 @@ public final class SkillStore {
         while (cleaned.startsWith("/")) {
             cleaned = cleaned.substring(1);
         }
-        if (cleaned.isBlank()) {
+        if (P2SBackport.isBlank(cleaned)) {
             return null;
         }
         if (!cleaned.toLowerCase(Locale.ROOT).endsWith(".md")) {
@@ -287,7 +208,7 @@ public final class SkillStore {
 
     public static synchronized SkillDocument readActiveSkill() {
         String active = activeSkillId();
-        if (active == null || active.isBlank()) {
+        if (active == null || com.p2s.P2SBackport.isBlank(active)) {
             return null;
         }
         return readSkill(active);
@@ -296,7 +217,7 @@ public final class SkillStore {
     public static synchronized String activeSkillId() {
         ensureBootstrap();
         ActiveIndex idx = readActiveIndex();
-        if (idx.activeSkillId == null || idx.activeSkillId.isBlank()) {
+        if (idx.activeSkillId == null || com.p2s.P2SBackport.isBlank(idx.activeSkillId)) {
             return "";
         }
         if (!existsSkill(idx.activeSkillId)) {
@@ -306,7 +227,7 @@ public final class SkillStore {
     }
 
     public static synchronized boolean setActiveSkill(String id) {
-        if (id == null || id.isBlank() || !existsSkill(id)) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id) || !existsSkill(id)) {
             return false;
         }
         ActiveIndex idx = new ActiveIndex();
@@ -318,7 +239,7 @@ public final class SkillStore {
 
     public static synchronized SkillDocument createSkill(String name, String description, String body) {
         String slug = uniqueSlug(slugify(name == null ? "" : name), "");
-        if (slug.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(slug)) {
             slug = uniqueSlug("skill", "");
         }
 
@@ -331,14 +252,14 @@ public final class SkillStore {
         writeSkillFile(dir.resolve(SKILL_FILE_NAME), finalName, finalDesc, finalBody);
 
         String active = activeSkillId();
-        if (active.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(active)) {
             setActiveSkill(slug);
         }
         return readSkill(slug);
     }
 
     public static synchronized SkillDocument updateSkill(String id, String name, String description, String body) {
-        if (id == null || id.isBlank()) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
             return null;
         }
         String skillId = id.trim();
@@ -354,7 +275,7 @@ public final class SkillStore {
     }
 
     public static synchronized SkillDocument renameSkill(String id, String newName) {
-        if (id == null || id.isBlank() || !existsSkill(id)) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id) || !existsSkill(id)) {
             return null;
         }
         String activeBefore = activeSkillId();
@@ -364,7 +285,7 @@ public final class SkillStore {
         }
         String targetSlugBase = slugify(newName == null ? "" : newName);
         String targetSlug = uniqueSlug(targetSlugBase, id);
-        if (targetSlug.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(targetSlug)) {
             targetSlug = uniqueSlug("skill", id);
         }
         if (targetSlug.equals(id)) {
@@ -389,7 +310,7 @@ public final class SkillStore {
     }
 
     public static synchronized boolean deleteSkill(String id) {
-        if (id == null || id.isBlank() || !existsSkill(id)) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id) || !existsSkill(id)) {
             return false;
         }
         String activeBefore = activeSkillId();
@@ -427,20 +348,20 @@ public final class SkillStore {
 
     public static synchronized List<SearchHit> searchSkill(String id, String query, int limit) {
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (q.isBlank()) {
-            return List.of();
+        if (com.p2s.P2SBackport.isBlank(q)) {
+            return com.p2s.P2SBackport.listOf();
         }
         int max = Math.max(1, Math.min(limit <= 0 ? 10 : limit, 50));
 
         List<SkillDocument> docs = new ArrayList<>();
-        if (id != null && !id.isBlank()) {
+        if (id != null && !com.p2s.P2SBackport.isBlank(id)) {
             SkillDocument doc = readSkill(id);
             if (doc != null) {
                 docs.add(doc);
             }
         } else {
             String active = activeSkillId();
-            if (!active.isBlank()) {
+            if (!com.p2s.P2SBackport.isBlank(active)) {
                 SkillDocument doc = readSkill(active);
                 if (doc != null) {
                     docs.add(doc);
@@ -517,11 +438,11 @@ public final class SkillStore {
     }
 
     private static boolean isSubdocPath(String relativePath) {
-        if (relativePath == null || relativePath.isBlank()) {
+        if (relativePath == null || com.p2s.P2SBackport.isBlank(relativePath)) {
             return false;
         }
         String normalized = relativePath.replace('\\', '/').trim();
-        if (normalized.isBlank()) {
+        if (com.p2s.P2SBackport.isBlank(normalized)) {
             return false;
         }
         if (SKILL_FILE_NAME.equalsIgnoreCase(normalized)) {
@@ -531,12 +452,12 @@ public final class SkillStore {
     }
 
     private static Path resolveSubdocPath(Path root, String rawPath) {
-        if (root == null || rawPath == null || rawPath.isBlank()) {
+        if (root == null || rawPath == null || com.p2s.P2SBackport.isBlank(rawPath)) {
             return null;
         }
         String cleaned = rawPath.trim().replace('\\', '/');
         try {
-            Path rel = Path.of(cleaned).normalize();
+            Path rel = java.nio.file.Paths.get(cleaned).normalize();
             if (rel.isAbsolute()) {
                 return null;
             }
@@ -560,7 +481,7 @@ public final class SkillStore {
             return null;
         }
         try {
-            String text = Files.readString(file);
+            String text = com.p2s.P2SBackport.readString(file);
             long updatedAt = Files.getLastModifiedTime(file).toMillis();
             return parseSkillMarkdown(id, text, updatedAt);
         } catch (Exception e) {
@@ -583,7 +504,7 @@ public final class SkillStore {
             body = matcher.group(2) == null ? "" : matcher.group(2);
             String[] lines = front.split("\\R");
             for (String line : lines) {
-                if (line == null || line.isBlank() || !line.contains(":")) {
+                if (line == null || com.p2s.P2SBackport.isBlank(line) || !line.contains(":")) {
                     continue;
                 }
                 int idx = line.indexOf(':');
@@ -616,7 +537,7 @@ public final class SkillStore {
             if (sb.length() == 0 || sb.charAt(sb.length() - 1) != '\n') {
                 sb.append('\n');
             }
-            Files.writeString(file, sb.toString());
+            com.p2s.P2SBackport.writeString(file, sb.toString());
         } catch (Exception e) {
             throw new IllegalStateException("Failed writing skill file: " + e.getMessage(), e);
         }
@@ -628,7 +549,7 @@ public final class SkillStore {
             return new ActiveIndex();
         }
         try {
-            JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            JsonObject root = com.p2s.P2SJson.parse(com.p2s.P2SBackport.readString(file)).getAsJsonObject();
             ActiveIndex idx = new ActiveIndex();
             idx.activeSkillId = root.has("activeSkillId") ? root.get("activeSkillId").getAsString() : "";
             idx.updatedAt = root.has("updatedAt") ? root.get("updatedAt").getAsLong() : 0L;
@@ -646,14 +567,14 @@ public final class SkillStore {
             JsonObject root = new JsonObject();
             root.addProperty("activeSkillId", idx.activeSkillId == null ? "" : idx.activeSkillId);
             root.addProperty("updatedAt", idx.updatedAt);
-            Files.writeString(file, GSON.toJson(root));
+            com.p2s.P2SBackport.writeString(file, GSON.toJson(root));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing active skill index: {}", e.getMessage());
         }
     }
 
     private static String normalizeLabel(String value, String fallback) {
-        if (value == null || value.isBlank()) {
+        if (value == null || com.p2s.P2SBackport.isBlank(value)) {
             return fallback == null ? "" : fallback;
         }
         return value.trim();
@@ -688,7 +609,7 @@ public final class SkillStore {
     }
 
     private static String uniqueSlug(String base, String keepId) {
-        String normalized = base == null || base.isBlank() ? "skill" : base;
+        String normalized = base == null || com.p2s.P2SBackport.isBlank(base) ? "skill" : base;
         String candidate = normalized;
         int suffix = 2;
         while (true) {
@@ -701,7 +622,7 @@ public final class SkillStore {
     }
 
     private static boolean existsSkill(String id) {
-        if (id == null || id.isBlank()) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
             return false;
         }
         return Files.exists(skillDir(id).resolve(SKILL_FILE_NAME));
@@ -738,7 +659,7 @@ public final class SkillStore {
                     if (!content.endsWith("\n")) {
                         content = content + "\n";
                     }
-                    Files.writeString(targetFile, content);
+                    com.p2s.P2SBackport.writeString(targetFile, content);
                 } catch (Exception e) {
                     throw new IllegalStateException("Failed writing default skill template (" + template.id() + "/" + templateFile.relativePath() + "): " + e.getMessage(), e);
                 }
@@ -749,7 +670,7 @@ public final class SkillStore {
     private static String loadTemplate(String resourcePath) {
         try (InputStream in = SkillStore.class.getResourceAsStream(resourcePath)) {
             if (in != null) {
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                return new String(com.p2s.P2SBackport.readAllBytes(in), StandardCharsets.UTF_8);
             }
             throw new IllegalStateException("Missing default skill template resource: " + resourcePath);
         } catch (Exception e) {
@@ -775,24 +696,291 @@ public final class SkillStore {
         long updatedAt = 0L;
     }
 
-    private record DefaultSkillTemplate(String id, List<TemplateFile> files) {
+    private static final class DefaultSkillTemplate {
+        private final String id;
+        private final List<TemplateFile> files;
+
+        private DefaultSkillTemplate(String id, List<TemplateFile> files) {
+            this.id = id;
+            this.files = files;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public List<TemplateFile> files() {
+            return files;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof DefaultSkillTemplate)) return false;
+            DefaultSkillTemplate other = (DefaultSkillTemplate) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.files, other.files);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, files);
+        }
+
+        @Override
+        public String toString() {
+            return "DefaultSkillTemplate[id=" + this.id + ", files=" + this.files + "]";
+        }
     }
 
-    private record TemplateFile(String relativePath, String resourcePath) {
+    private static final class TemplateFile {
+        private final String relativePath;
+        private final String resourcePath;
+
+        private TemplateFile(String relativePath, String resourcePath) {
+            this.relativePath = relativePath;
+            this.resourcePath = resourcePath;
+        }
+
+        public String relativePath() {
+            return relativePath;
+        }
+
+        public String resourcePath() {
+            return resourcePath;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof TemplateFile)) return false;
+            TemplateFile other = (TemplateFile) o;
+            return java.util.Objects.equals(this.relativePath, other.relativePath) && java.util.Objects.equals(this.resourcePath, other.resourcePath);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(relativePath, resourcePath);
+        }
+
+        @Override
+        public String toString() {
+            return "TemplateFile[relativePath=" + this.relativePath + ", resourcePath=" + this.resourcePath + "]";
+        }
     }
 
-    public record SkillMeta(String id, String name, String description, long updatedAt) {
+    public static final class SkillMeta {
+        private final String id;
+        private final String name;
+        private final String description;
+        private final long updatedAt;
+
+        public SkillMeta(String id, String name, String description, long updatedAt) {
+            this.id = id;
+            this.name = name;
+            this.description = description;
+            this.updatedAt = updatedAt;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String description() {
+            return description;
+        }
+
+        public long updatedAt() {
+            return updatedAt;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SkillMeta)) return false;
+            SkillMeta other = (SkillMeta) o;
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.name, other.name) && java.util.Objects.equals(this.description, other.description) && this.updatedAt == other.updatedAt;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, name, description, updatedAt);
+        }
+
+        @Override
+        public String toString() {
+            return "SkillMeta[id=" + this.id + ", name=" + this.name + ", description=" + this.description + ", updatedAt=" + this.updatedAt + "]";
+        }
     }
 
-    public record SkillDocument(SkillMeta meta, String body) {
+    public static final class SkillDocument {
+        private final SkillMeta meta;
+        private final String body;
+
+        public SkillDocument(SkillMeta meta, String body) {
+            this.meta = meta;
+            this.body = body;
+        }
+
+        public SkillMeta meta() {
+            return meta;
+        }
+
+        public String body() {
+            return body;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SkillDocument)) return false;
+            SkillDocument other = (SkillDocument) o;
+            return java.util.Objects.equals(this.meta, other.meta) && java.util.Objects.equals(this.body, other.body);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(meta, body);
+        }
+
+        @Override
+        public String toString() {
+            return "SkillDocument[meta=" + this.meta + ", body=" + this.body + "]";
+        }
     }
 
-    public record SubdocMeta(String skillId, String path, long updatedAt) {
+    public static final class SubdocMeta {
+        private final String skillId;
+        private final String path;
+        private final long updatedAt;
+
+        public SubdocMeta(String skillId, String path, long updatedAt) {
+            this.skillId = skillId;
+            this.path = path;
+            this.updatedAt = updatedAt;
+        }
+
+        public String skillId() {
+            return skillId;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public long updatedAt() {
+            return updatedAt;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SubdocMeta)) return false;
+            SubdocMeta other = (SubdocMeta) o;
+            return java.util.Objects.equals(this.skillId, other.skillId) && java.util.Objects.equals(this.path, other.path) && this.updatedAt == other.updatedAt;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(skillId, path, updatedAt);
+        }
+
+        @Override
+        public String toString() {
+            return "SubdocMeta[skillId=" + this.skillId + ", path=" + this.path + ", updatedAt=" + this.updatedAt + "]";
+        }
     }
 
-    public record SubdocDocument(String skillId, String path, String body, long updatedAt) {
+    public static final class SubdocDocument {
+        private final String skillId;
+        private final String path;
+        private final String body;
+        private final long updatedAt;
+
+        public SubdocDocument(String skillId, String path, String body, long updatedAt) {
+            this.skillId = skillId;
+            this.path = path;
+            this.body = body;
+            this.updatedAt = updatedAt;
+        }
+
+        public String skillId() {
+            return skillId;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public String body() {
+            return body;
+        }
+
+        public long updatedAt() {
+            return updatedAt;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SubdocDocument)) return false;
+            SubdocDocument other = (SubdocDocument) o;
+            return java.util.Objects.equals(this.skillId, other.skillId) && java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.body, other.body) && this.updatedAt == other.updatedAt;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(skillId, path, body, updatedAt);
+        }
+
+        @Override
+        public String toString() {
+            return "SubdocDocument[skillId=" + this.skillId + ", path=" + this.path + ", body=" + this.body + ", updatedAt=" + this.updatedAt + "]";
+        }
     }
 
-    public record SearchHit(String skillId, int line, String text) {
+    public static final class SearchHit {
+        private final String skillId;
+        private final int line;
+        private final String text;
+
+        public SearchHit(String skillId, int line, String text) {
+            this.skillId = skillId;
+            this.line = line;
+            this.text = text;
+        }
+
+        public String skillId() {
+            return skillId;
+        }
+
+        public int line() {
+            return line;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SearchHit)) return false;
+            SearchHit other = (SearchHit) o;
+            return java.util.Objects.equals(this.skillId, other.skillId) && this.line == other.line && java.util.Objects.equals(this.text, other.text);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(skillId, line, text);
+        }
+
+        @Override
+        public String toString() {
+            return "SearchHit[skillId=" + this.skillId + ", line=" + this.line + ", text=" + this.text + "]";
+        }
     }
 }

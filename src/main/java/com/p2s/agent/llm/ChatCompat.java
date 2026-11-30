@@ -13,30 +13,54 @@ import java.util.Locale;
  * @param echoReasoning           auto (same model only) | always | never
  * @param mistral                 Mistral wire quirks: 9-character tool ids, thinking as content chunks, tool result name
  */
-public record ChatCompat(
-        String preset,
-        String maxTokensField,
-        String thinkingFormat,
-        boolean usageInStreaming,
-        boolean requiresReasoningContent,
-        boolean supportsTemperature,
-        String echoReasoning,
-        boolean mistral
-) {
+public final class ChatCompat {
+    private final String preset;
+    private final String maxTokensField;
+    private final String thinkingFormat;
+    private final boolean usageInStreaming;
+    private final boolean requiresReasoningContent;
+    private final boolean supportsTemperature;
+    private final String echoReasoning;
+    private final boolean mistral;
+
+    public ChatCompat(String preset, String maxTokensField, String thinkingFormat, boolean usageInStreaming, boolean requiresReasoningContent, boolean supportsTemperature, String echoReasoning, boolean mistral) {
+        this.preset = preset;
+        this.maxTokensField = maxTokensField;
+        this.thinkingFormat = thinkingFormat;
+        this.usageInStreaming = usageInStreaming;
+        this.requiresReasoningContent = requiresReasoningContent;
+        this.supportsTemperature = supportsTemperature;
+        this.echoReasoning = echoReasoning;
+        this.mistral = mistral;
+    }
+
     public static ChatCompat resolve(LlmRequestConfig cfg) {
         String preset = cfg.compatString("preset");
         if (preset == null || "auto".equalsIgnoreCase(preset)) {
             preset = detectPreset(cfg);
         }
         preset = preset.toLowerCase(Locale.ROOT);
-        ChatCompat base = switch (preset) {
-            case "openai" -> new ChatCompat("openai", "max_completion_tokens", "openai", true, false, true, "auto", false);
-            case "deepseek" -> new ChatCompat("deepseek", "max_tokens", "deepseek", true, true, true, "auto", false);
-            case "openrouter" -> new ChatCompat("openrouter", "max_tokens", "openrouter", true, false, true, "auto", false);
-            case "anthropic-via-gateway" -> new ChatCompat("anthropic-via-gateway", "max_tokens", "none", false, false, false, "auto", false);
-            case "mistral" -> new ChatCompat("mistral", "max_tokens", "mistral", false, false, true, "auto", true);
-            default -> new ChatCompat("generic", "max_tokens", "openai", false, false, true, "auto", false);
-        };
+        ChatCompat base;
+        switch (preset) {
+            case "openai":
+                base = new ChatCompat("openai", "max_completion_tokens", "openai", true, false, true, "auto", false);
+                break;
+            case "deepseek":
+                base = new ChatCompat("deepseek", "max_tokens", "deepseek", true, true, true, "auto", false);
+                break;
+            case "openrouter":
+                base = new ChatCompat("openrouter", "max_tokens", "openrouter", true, false, true, "auto", false);
+                break;
+            case "anthropic-via-gateway":
+                base = new ChatCompat("anthropic-via-gateway", "max_tokens", "none", false, false, false, "auto", false);
+                break;
+            case "mistral":
+                base = new ChatCompat("mistral", "max_tokens", "mistral", false, false, true, "auto", true);
+                break;
+            default:
+                base = new ChatCompat("generic", "max_tokens", "openai", false, false, true, "auto", false);
+                break;
+        }
         return new ChatCompat(
                 base.preset,
                 or(cfg.compatString("maxTokensField"), base.maxTokensField),
@@ -74,5 +98,55 @@ public record ChatCompat(
 
     private static boolean or(Boolean value, boolean fallback) {
         return value == null ? fallback : value;
+    }
+
+    public String preset() {
+        return preset;
+    }
+
+    public String maxTokensField() {
+        return maxTokensField;
+    }
+
+    public String thinkingFormat() {
+        return thinkingFormat;
+    }
+
+    public boolean usageInStreaming() {
+        return usageInStreaming;
+    }
+
+    public boolean requiresReasoningContent() {
+        return requiresReasoningContent;
+    }
+
+    public boolean supportsTemperature() {
+        return supportsTemperature;
+    }
+
+    public String echoReasoning() {
+        return echoReasoning;
+    }
+
+    public boolean mistral() {
+        return mistral;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof ChatCompat)) return false;
+        ChatCompat other = (ChatCompat) o;
+        return java.util.Objects.equals(this.preset, other.preset) && java.util.Objects.equals(this.maxTokensField, other.maxTokensField) && java.util.Objects.equals(this.thinkingFormat, other.thinkingFormat) && this.usageInStreaming == other.usageInStreaming && this.requiresReasoningContent == other.requiresReasoningContent && this.supportsTemperature == other.supportsTemperature && java.util.Objects.equals(this.echoReasoning, other.echoReasoning) && this.mistral == other.mistral;
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(preset, maxTokensField, thinkingFormat, usageInStreaming, requiresReasoningContent, supportsTemperature, echoReasoning, mistral);
+    }
+
+    @Override
+    public String toString() {
+        return "ChatCompat[preset=" + this.preset + ", maxTokensField=" + this.maxTokensField + ", thinkingFormat=" + this.thinkingFormat + ", usageInStreaming=" + this.usageInStreaming + ", requiresReasoningContent=" + this.requiresReasoningContent + ", supportsTemperature=" + this.supportsTemperature + ", echoReasoning=" + this.echoReasoning + ", mistral=" + this.mistral + "]";
     }
 }

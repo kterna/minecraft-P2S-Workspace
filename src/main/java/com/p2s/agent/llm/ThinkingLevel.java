@@ -45,13 +45,22 @@ public enum ThinkingLevel {
 
     /** Default token budgets for budget-based APIs (pi: DEFAULT_THINKING_BUDGETS). xhigh/max clamp to high. */
     public int defaultBudget() {
-        return switch (this) {
-            case OFF -> 0;
-            case MINIMAL -> 1024;
-            case LOW -> 2048;
-            case MEDIUM -> 8192;
-            case HIGH, XHIGH, MAX -> 16384;
-        };
+        switch (this) {
+            case OFF:
+                return 0;
+            case MINIMAL:
+                return 1024;
+            case LOW:
+                return 2048;
+            case MEDIUM:
+                return 8192;
+            case HIGH:
+            case XHIGH:
+            case MAX:
+                return 16384;
+            default:
+                throw new AssertionError("Unreachable switch branch");
+        }
     }
 
     /** Cycles unset -> off -> minimal -> ... -> max -> unset (for the config screen). */

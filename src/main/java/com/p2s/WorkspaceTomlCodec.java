@@ -40,13 +40,13 @@ public final class WorkspaceTomlCodec {
         sb.append('\n');
 
         sb.append("[workspace]\n");
-        if (normalized.workspace.name != null && !normalized.workspace.name.isBlank()) {
+        if (normalized.workspace.name != null && !P2SBackport.isBlank(normalized.workspace.name)) {
             sb.append("name = ").append(stringValue(normalized.workspace.name)).append('\n');
         }
-        if (normalized.workspace.type != null && !normalized.workspace.type.isBlank()) {
+        if (normalized.workspace.type != null && !P2SBackport.isBlank(normalized.workspace.type)) {
             sb.append("type = ").append(stringValue(normalized.workspace.type)).append('\n');
         }
-        if (normalized.workspace.areaTag != null && !normalized.workspace.areaTag.isBlank()) {
+        if (normalized.workspace.areaTag != null && !P2SBackport.isBlank(normalized.workspace.areaTag)) {
             sb.append("area_tag = ").append(stringValue(normalized.workspace.areaTag)).append('\n');
         }
         if (normalized.workspace.origin != null) {
@@ -60,7 +60,7 @@ public final class WorkspaceTomlCodec {
         sb.append("[palette]\n");
         for (Map.Entry<String, String> entry : normalized.palette.entrySet()) {
             String key = entry.getKey() == null ? "" : entry.getKey().trim();
-            if (key.isBlank()) {
+            if (P2SBackport.isBlank(key)) {
                 continue;
             }
             sb.append(key).append(" = ").append(stringValue(entry.getValue() == null ? "" : entry.getValue())).append('\n');
@@ -83,10 +83,10 @@ public final class WorkspaceTomlCodec {
                 }
                 sb.append('\n');
                 sb.append("[[part.action]]\n");
-                if (action.type != null && !action.type.isBlank()) {
+                if (action.type != null && !P2SBackport.isBlank(action.type)) {
                     sb.append("type = ").append(stringValue(action.type)).append('\n');
                 }
-                if (action.block != null && !action.block.isBlank()) {
+                if (action.block != null && !P2SBackport.isBlank(action.block)) {
                     sb.append("block = ").append(stringValue(action.block)).append('\n');
                 }
                 if (action.from != null) {
@@ -98,13 +98,13 @@ public final class WorkspaceTomlCodec {
                 if (action.at != null && !action.at.isEmpty()) {
                     sb.append("at = ").append(nestedIntArray(action.at)).append('\n');
                 }
-                if (action.mode != null && !action.mode.isBlank()) {
+                if (action.mode != null && !P2SBackport.isBlank(action.mode)) {
                     sb.append("mode = ").append(stringValue(action.mode)).append('\n');
                 }
-                if (action.axis != null && !action.axis.isBlank()) {
+                if (action.axis != null && !P2SBackport.isBlank(action.axis)) {
                     sb.append("axis = ").append(stringValue(action.axis)).append('\n');
                 }
-                if (action.facing != null && !action.facing.isBlank()) {
+                if (action.facing != null && !P2SBackport.isBlank(action.facing)) {
                     sb.append("facing = ").append(stringValue(action.facing)).append('\n');
                 }
             }
@@ -205,14 +205,14 @@ public final class WorkspaceTomlCodec {
         }
         WorkspaceHeader header = document == null ? null : document.workspace;
         if (header == null) {
-            if (workspace.name == null || workspace.name.isBlank()) {
+            if (workspace.name == null || P2SBackport.isBlank(workspace.name)) {
                 workspace.name = ProjectPersistence.leafName(workspace.path);
             }
             workspace.type = ProjectPersistence.normalizeWorkspaceType(workspace.type);
             workspace.areaTag = blankToEmpty(workspace.areaTag);
             return;
         }
-        workspace.name = header.name == null || header.name.isBlank() ? ProjectPersistence.leafName(workspace.path) : header.name.trim();
+        workspace.name = header.name == null || P2SBackport.isBlank(header.name) ? ProjectPersistence.leafName(workspace.path) : header.name.trim();
         workspace.type = normalizeWorkspaceTypeOrThrow(header.type);
         workspace.areaTag = blankToEmpty(header.areaTag);
         workspace.origin = toVec3Data(header.origin);
@@ -222,13 +222,13 @@ public final class WorkspaceTomlCodec {
     /** Validate the effective box using the same project fallbacks as workspaceOrigin/workspaceSize. */
     static void validateNewFileBounds(ProjectPersistence.WorkspaceFileRecord workspace,
                                       ProjectPersistence.ProjectRecord project) {
-        var origin = workspace.origin;
-        var size = workspace.size;
+        ProjectPersistence.Vec3Data origin = workspace.origin;
+        ProjectPersistence.Vec3Data size = workspace.size;
         if (origin == null && size == null) {
             return;
         }
-        var min = project.boundsOrigin;
-        var extent = project.boundsSize;
+        ProjectPersistence.Vec3Data min = project.boundsOrigin;
+        ProjectPersistence.Vec3Data extent = project.boundsSize;
         if (origin == null) origin = min;
         if (size == null) size = extent;
         if (min == null || extent == null
@@ -267,7 +267,7 @@ public final class WorkspaceTomlCodec {
 
     private static String normalizeWorkspaceTypeOrThrow(String raw) {
         String value = blankToEmpty(raw);
-        if (value.isBlank()) {
+        if (P2SBackport.isBlank(value)) {
             return "manual";
         }
         String normalized = normalizeType(value);
@@ -283,10 +283,19 @@ public final class WorkspaceTomlCodec {
      */
     public static String normalizeType(String type) {
         String value = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
-        return switch (value) {
-            case "layout", "floor", "facade", "component", "semantic", "generated", "manual", "shared" -> value;
-            default -> "manual";
-        };
+        switch (value) {
+            case "layout":
+            case "floor":
+            case "facade":
+            case "component":
+            case "semantic":
+            case "generated":
+            case "manual":
+            case "shared":
+                return value;
+            default:
+                return "manual";
+        }
     }
 
     private static List<Integer> vec3(ProjectPersistence.Vec3Data value) {
@@ -444,11 +453,16 @@ public final class WorkspaceTomlCodec {
                 if (line.startsWith("[") && line.endsWith("]")) {
                     String name = line.substring(1, line.length() - 1).trim();
                     currentAction = null;
-                    section = switch (name) {
-                        case "workspace" -> Section.WORKSPACE;
-                        case "palette" -> Section.PALETTE;
-                        default -> throw error(lineNumber, "Unknown table: " + name);
-                    };
+                    switch (name) {
+                        case "workspace":
+                            section = Section.WORKSPACE;
+                            break;
+                        case "palette":
+                            section = Section.PALETTE;
+                            break;
+                        default:
+                            throw error(lineNumber, "Unknown table: " + name);
+                    }
                     continue;
                 }
 
@@ -458,17 +472,27 @@ public final class WorkspaceTomlCodec {
                 }
                 String key = line.substring(0, assignment).trim();
                 String rawValue = line.substring(assignment + 1).trim();
-                if (key.isBlank()) {
+                if (P2SBackport.isBlank(key)) {
                     fail(lineNumber, "Missing key before '='");
                 }
                 Object value = parseValue(rawValue, lineNumber);
 
                 switch (section) {
-                    case ROOT -> applyRoot(document, key, value, lineNumber);
-                    case WORKSPACE -> applyWorkspace(document.workspace, key, value, lineNumber);
-                    case PALETTE -> applyPalette(document.palette, key, value, lineNumber);
-                    case PART -> applyPart(currentPart, key, value, lineNumber);
-                    case ACTION -> applyAction(currentAction, key, value, lineNumber);
+                    case ROOT:
+                        applyRoot(document, key, value, lineNumber);
+                        break;
+                    case WORKSPACE:
+                        applyWorkspace(document.workspace, key, value, lineNumber);
+                        break;
+                    case PALETTE:
+                        applyPalette(document.palette, key, value, lineNumber);
+                        break;
+                    case PART:
+                        applyPart(currentPart, key, value, lineNumber);
+                        break;
+                    case ACTION:
+                        applyAction(currentAction, key, value, lineNumber);
+                        break;
                 }
             }
 
@@ -488,12 +512,24 @@ public final class WorkspaceTomlCodec {
 
         private void applyWorkspace(WorkspaceHeader workspace, String key, Object value, int lineNumber) {
             switch (key) {
-                case "name" -> workspace.name = requireString(value, lineNumber, "workspace.name");
-                case "type" -> workspace.type = normalizeWorkspaceTypeOrThrow(requireString(value, lineNumber, "workspace.type"));
-                case "area_tag" -> workspace.areaTag = requireString(value, lineNumber, "workspace.area_tag");
-                case "origin" -> workspace.origin = requireIntArray(value, lineNumber, "workspace.origin");
-                case "size" -> workspace.size = requireIntArray(value, lineNumber, "workspace.size");
-                default -> fail(lineNumber, "Unknown workspace key: " + key);
+                case "name":
+                    workspace.name = requireString(value, lineNumber, "workspace.name");
+                    break;
+                case "type":
+                    workspace.type = normalizeWorkspaceTypeOrThrow(requireString(value, lineNumber, "workspace.type"));
+                    break;
+                case "area_tag":
+                    workspace.areaTag = requireString(value, lineNumber, "workspace.area_tag");
+                    break;
+                case "origin":
+                    workspace.origin = requireIntArray(value, lineNumber, "workspace.origin");
+                    break;
+                case "size":
+                    workspace.size = requireIntArray(value, lineNumber, "workspace.size");
+                    break;
+                default:
+                    fail(lineNumber, "Unknown workspace key: " + key);
+                    break;
             }
         }
 
@@ -506,9 +542,15 @@ public final class WorkspaceTomlCodec {
                 fail(lineNumber, "Part properties require [[part]]");
             }
             switch (key) {
-                case "name" -> part.name = requireString(value, lineNumber, "part.name");
-                case "priority" -> part.priority = requireInt(value, lineNumber, "part.priority");
-                default -> fail(lineNumber, "Unknown part key: " + key);
+                case "name":
+                    part.name = requireString(value, lineNumber, "part.name");
+                    break;
+                case "priority":
+                    part.priority = requireInt(value, lineNumber, "part.priority");
+                    break;
+                default:
+                    fail(lineNumber, "Unknown part key: " + key);
+                    break;
             }
         }
 
@@ -517,15 +559,33 @@ public final class WorkspaceTomlCodec {
                 fail(lineNumber, "Action properties require [[part.action]]");
             }
             switch (key) {
-                case "type" -> action.type = requireString(value, lineNumber, "part.action.type");
-                case "block" -> action.block = requireString(value, lineNumber, "part.action.block");
-                case "from" -> action.from = requireIntArray(value, lineNumber, "part.action.from");
-                case "to" -> action.to = requireIntArray(value, lineNumber, "part.action.to");
-                case "at" -> action.at = requireNestedIntArray(value, lineNumber, "part.action.at");
-                case "mode" -> action.mode = requireString(value, lineNumber, "part.action.mode");
-                case "axis" -> action.axis = requireString(value, lineNumber, "part.action.axis");
-                case "facing" -> action.facing = requireString(value, lineNumber, "part.action.facing");
-                default -> fail(lineNumber, "Unknown action key: " + key);
+                case "type":
+                    action.type = requireString(value, lineNumber, "part.action.type");
+                    break;
+                case "block":
+                    action.block = requireString(value, lineNumber, "part.action.block");
+                    break;
+                case "from":
+                    action.from = requireIntArray(value, lineNumber, "part.action.from");
+                    break;
+                case "to":
+                    action.to = requireIntArray(value, lineNumber, "part.action.to");
+                    break;
+                case "at":
+                    action.at = requireNestedIntArray(value, lineNumber, "part.action.at");
+                    break;
+                case "mode":
+                    action.mode = requireString(value, lineNumber, "part.action.mode");
+                    break;
+                case "axis":
+                    action.axis = requireString(value, lineNumber, "part.action.axis");
+                    break;
+                case "facing":
+                    action.facing = requireString(value, lineNumber, "part.action.facing");
+                    break;
+                default:
+                    fail(lineNumber, "Unknown action key: " + key);
+                    break;
             }
         }
 
@@ -551,7 +611,7 @@ public final class WorkspaceTomlCodec {
                     continue;
                 }
                 String partName = blankToEmpty(part.name);
-                if (partName.isBlank()) {
+                if (P2SBackport.isBlank(partName)) {
                     throw new IllegalArgumentException("part[" + partIndex + "] missing 'name'");
                 }
                 if (!partNames.add(partName)) {
@@ -573,22 +633,25 @@ public final class WorkspaceTomlCodec {
         private void validateAction(WorkspaceAction action, int partIndex, int actionIndex) {
             String prefix = "part[" + partIndex + "].action[" + actionIndex + "]";
             String type = blankToEmpty(action.type).toLowerCase(Locale.ROOT);
-            if (type.isBlank()) {
+            if (P2SBackport.isBlank(type)) {
                 throw new IllegalArgumentException(prefix + " missing 'type'");
             }
-            if (blankToEmpty(action.block).isBlank()) {
+            if (P2SBackport.isBlank(blankToEmpty(action.block))) {
                 throw new IllegalArgumentException(prefix + " missing 'block'");
             }
             switch (type) {
-                case "box" -> {
+                case "box":
+                    {
                     requireVec3Field(action.from, prefix + " requires from");
                     requireVec3Field(action.to, prefix + " requires to");
                     String mode = blankToEmpty(action.mode).toLowerCase(Locale.ROOT);
-                    if (!mode.isBlank() && !mode.equals("solid") && !mode.equals("shell") && !mode.equals("walls")) {
+                    if (!P2SBackport.isBlank(mode) && !mode.equals("solid") && !mode.equals("shell") && !mode.equals("walls")) {
                         throw new IllegalArgumentException(prefix + " has unsupported box mode '" + action.mode + "'");
                     }
                 }
-                case "plane" -> {
+                    break;
+                case "plane":
+                    {
                     List<Integer> from = requireVec3Field(action.from, prefix + " requires from");
                     List<Integer> to = requireVec3Field(action.to, prefix + " requires to");
                     String axis = blankToEmpty(action.axis).toLowerCase(Locale.ROOT);
@@ -600,15 +663,19 @@ public final class WorkspaceTomlCodec {
                         throw new IllegalArgumentException(prefix + " requires from/to with matching coordinate on axis=" + axis);
                     }
                     String mode = blankToEmpty(action.mode).toLowerCase(Locale.ROOT);
-                    if (!mode.isBlank() && !mode.equals("solid") && !mode.equals("outline")) {
+                    if (!P2SBackport.isBlank(mode) && !mode.equals("solid") && !mode.equals("outline")) {
                         throw new IllegalArgumentException(prefix + " has unsupported plane mode '" + action.mode + "'");
                     }
                 }
-                case "line" -> {
+                    break;
+                case "line":
+                    {
                     requireVec3Field(action.from, prefix + " requires from");
                     requireVec3Field(action.to, prefix + " requires to");
                 }
-                case "points" -> {
+                    break;
+                case "points":
+                    {
                     if (action.at == null || action.at.isEmpty()) {
                         throw new IllegalArgumentException(prefix + " requires at");
                     }
@@ -616,11 +683,13 @@ public final class WorkspaceTomlCodec {
                         requireVec3Field(action.at.get(i), prefix + ".at[" + i + "] must contain 3 integers");
                     }
                 }
-                default -> throw new IllegalArgumentException(prefix + " has unsupported type '" + action.type + "'");
+                    break;
+                default:
+                    throw new IllegalArgumentException(prefix + " has unsupported type '" + action.type + "'");
             }
 
             String facing = blankToEmpty(action.facing).toLowerCase(Locale.ROOT);
-            if (!facing.isBlank() && !List.of("north", "south", "east", "west", "up", "down").contains(facing)) {
+            if (!P2SBackport.isBlank(facing) && !P2SBackport.listOf("north", "south", "east", "west", "up", "down").contains(facing)) {
                 throw new IllegalArgumentException(prefix + " has unsupported facing '" + action.facing + "'");
             }
         }
@@ -633,28 +702,28 @@ public final class WorkspaceTomlCodec {
         }
 
         private String requireString(Object value, int lineNumber, String label) {
-            if (value instanceof String stringValue) {
-                return stringValue;
+            if (value instanceof String) {
+                return (String) value;
             }
             fail(lineNumber, label + " must be a string");
             return "";
         }
 
         private int requireInt(Object value, int lineNumber, String label) {
-            if (value instanceof Integer integer) {
-                return integer;
+            if (value instanceof Integer) {
+                return (Integer) value;
             }
             fail(lineNumber, label + " must be an integer");
             return 0;
         }
 
         private List<Integer> requireIntArray(Object value, int lineNumber, String label) {
-            if (!(value instanceof List<?> listValue)) {
+            if (!(value instanceof List<?>)) {
                 fail(lineNumber, label + " must be an array of 3 integers");
             }
             List<Integer> result = new ArrayList<>();
             for (Object entry : (List<?>) value) {
-                if (!(entry instanceof Integer integerValue)) {
+                if (!(entry instanceof Integer)) {
                     fail(lineNumber, label + " must contain only integers");
                 }
                 result.add((Integer) entry);
@@ -790,12 +859,23 @@ public final class WorkspaceTomlCodec {
                     }
                     char escaped = text.charAt(index++);
                     switch (escaped) {
-                        case '"' -> sb.append('"');
-                        case '\\' -> sb.append('\\');
-                        case 'n' -> sb.append('\n');
-                        case 'r' -> sb.append('\r');
-                        case 't' -> sb.append('\t');
-                        default -> throw error("Unsupported escape sequence '\\" + escaped + "'");
+                        case '"':
+                            sb.append('"');
+                            break;
+                        case '\\':
+                            sb.append('\\');
+                            break;
+                        case 'n':
+                            sb.append('\n');
+                            break;
+                        case 'r':
+                            sb.append('\r');
+                            break;
+                        case 't':
+                            sb.append('\t');
+                            break;
+                        default:
+                            throw error("Unsupported escape sequence '\\" + escaped + "'");
                     }
                     continue;
                 }

@@ -10,17 +10,19 @@ import com.p2s.ClientServerBridge;
 import com.google.gson.JsonObject;
 import com.p2s.ClientSessionState;
 import com.p2s.P2SI18n;
-import net.minecraft.client.gui.GuiGraphics;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2SWidgetCompat;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
+import com.p2s.compat.P2SInputCompat;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public class P2SCheckpointListScreen extends Screen {
+public class P2SCheckpointListScreen extends P2SScreenBase {
     private static final int ROW_HEIGHT = 22;
     private static final int ROW_GAP = 2;
     private static final int BUTTON_HEIGHT = 20;
@@ -43,7 +45,7 @@ public class P2SCheckpointListScreen extends Screen {
     private Button renameButton;
     private Button rollbackButton;
     private Button modeButton;
-    private Component statusText = Component.empty();
+    private Component statusText = P2SI18n.empty();
     private String statusColor = "muted";
     private String lastSignature = "";
 
@@ -57,7 +59,7 @@ public class P2SCheckpointListScreen extends Screen {
         super.init();
         String nameDraft = checkpointNameInput == null ? currentCheckpointLabel() : checkpointNameInput.getValue();
 
-        clearWidgets();
+        p2sClearWidgets();
         rowButtons.clear();
 
         int panelWidth = Math.min(760, this.width - 40);
@@ -79,42 +81,42 @@ public class P2SCheckpointListScreen extends Screen {
         checkpointNameInput = new P2SThemedEditBox(this.font, left, top, panelWidth, 20, P2SI18n.tr("screen.p2s.chat.checkpoint.name_hint"));
         checkpointNameInput.setMaxLength(120);
         checkpointNameInput.setValue(nameDraft == null ? "" : nameDraft);
-        checkpointNameInput.setHint(P2SI18n.tr("screen.p2s.chat.checkpoint.name_hint"));
-        addRenderableWidget(checkpointNameInput);
+        P2SWidgetCompat.setHint(checkpointNameInput, P2SI18n.tr("screen.p2s.chat.checkpoint.name_hint"));
+        p2sAddRenderableWidget(checkpointNameInput);
 
         for (int i = 0; i < visibleRows; i++) {
             int rowY = listTop + i * rowStep;
             final int row = i;
-            Button rowBtn = P2SFlatButton.themed(Component.empty(), btn -> selectCheckpoint(row))
+            Button rowBtn = P2SFlatButton.themed(P2SI18n.empty(), btn -> selectCheckpoint(row))
                     .bounds(left, rowY, panelWidth, ROW_HEIGHT)
                     .build();
             rowButtons.add(rowBtn);
-            addRenderableWidget(rowBtn);
+            p2sAddRenderableWidget(rowBtn);
         }
 
-        scrollUpButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> scrollBy(-1))
+        scrollUpButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.up"), btn -> scrollBy(-1))
                 .bounds(left, bottomY, 50, BUTTON_HEIGHT).build());
 
-        scrollDownButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> scrollBy(1))
+        scrollDownButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.down"), btn -> scrollBy(1))
                 .bounds(left + 56, bottomY, 60, BUTTON_HEIGHT).build());
 
-        createButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.create_short"), btn -> createCheckpoint())
+        createButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.create_short"), btn -> createCheckpoint())
                 .bounds(left + 124, bottomY, 60, BUTTON_HEIGHT).build());
 
-        renameButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rename_short"), btn -> renameCheckpoint())
+        renameButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rename_short"), btn -> renameCheckpoint())
                 .bounds(left + 190, bottomY, 70, BUTTON_HEIGHT).build());
 
-        rollbackButton = addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rollback_short"), btn -> rollbackCheckpoint())
+        rollbackButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.checkpoint.rollback_short"), btn -> rollbackCheckpoint())
                 .bounds(left + 266, bottomY, 70, BUTTON_HEIGHT).build());
 
-        modeButton = addRenderableWidget(P2SFlatButton.themed(modeLabel(), btn -> {
+        modeButton = p2sAddRenderableWidget(P2SFlatButton.themed(modeLabel(), btn -> {
             ClientSessionState.toggleRollbackMode();
-            btn.setMessage(modeLabel());
+            P2SWidgetCompat.setMessage(btn, modeLabel());
             refreshRows();
             refreshControls();
         }).bounds(left + 342, bottomY, 120, BUTTON_HEIGHT).build());
 
-        addRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
+        p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(left + panelWidth - 60, bottomY, 60, BUTTON_HEIGHT).build());
 
         refreshRows();
@@ -146,16 +148,16 @@ public class P2SCheckpointListScreen extends Screen {
             Button rowBtn = rowButtons.get(i);
             if (idx >= 0 && idx < checkpoints.size()) {
                 ClientSessionState.CheckpointInfo checkpoint = checkpoints.get(idx);
-                String label = checkpoint.label() == null || checkpoint.label().isBlank() ? checkpoint.id() : checkpoint.label();
-                String revision = checkpoint.revision() == null || checkpoint.revision().isBlank() ? "-" : shortRevision(checkpoint.revision());
+                String label = checkpoint.label() == null || com.p2s.P2SBackport.isBlank(checkpoint.label()) ? checkpoint.id() : checkpoint.label();
+                String revision = checkpoint.revision() == null || com.p2s.P2SBackport.isBlank(checkpoint.revision()) ? "-" : shortRevision(checkpoint.revision());
                 boolean isSelected = checkpoint.id() != null && checkpoint.id().equals(selectedId);
                 P2SFlatButton.setSelected(rowBtn, isSelected);
                 String prefix = isSelected ? "› " : "  ";
-                rowBtn.setMessage(Component.literal(prefix + label + "  [" + revision + "]"));
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.lit(prefix + label + "  [" + revision + "]"));
                 rowBtn.visible = true;
                 rowBtn.active = !isSelected;
             } else {
-                rowBtn.setMessage(Component.empty());
+                P2SWidgetCompat.setMessage(rowBtn, P2SI18n.empty());
                 rowBtn.visible = false;
                 rowBtn.active = false;
             }
@@ -182,7 +184,7 @@ public class P2SCheckpointListScreen extends Screen {
         }
         if (modeButton != null) {
             modeButton.active = hasSelected;
-            modeButton.setMessage(modeLabel());
+            P2SWidgetCompat.setMessage(modeButton, modeLabel());
         }
     }
 
@@ -229,7 +231,7 @@ public class P2SCheckpointListScreen extends Screen {
             targetIndex = Math.max(0, Math.min(checkpoints.size() - 1, selectedIndex + delta));
         }
         ClientSessionState.CheckpointInfo checkpoint = checkpoints.get(targetIndex);
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         ClientSessionState.selectCheckpointById(checkpoint.id());
@@ -248,7 +250,7 @@ public class P2SCheckpointListScreen extends Screen {
             return;
         }
         ClientSessionState.CheckpointInfo checkpoint = checkpoints.get(idx);
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         ClientSessionState.selectCheckpointById(checkpoint.id());
@@ -272,7 +274,7 @@ public class P2SCheckpointListScreen extends Screen {
 
     private void renameCheckpoint() {
         ClientSessionState.CheckpointInfo checkpoint = ClientSessionState.getSelectedCheckpoint();
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         String label = checkpointNameInput == null ? "" : checkpointNameInput.getValue().trim();
@@ -291,7 +293,7 @@ public class P2SCheckpointListScreen extends Screen {
 
     private void rollbackCheckpoint() {
         ClientSessionState.CheckpointInfo checkpoint = ClientSessionState.getSelectedCheckpoint();
-        if (checkpoint == null || checkpoint.id() == null || checkpoint.id().isBlank()) {
+        if (checkpoint == null || checkpoint.id() == null || com.p2s.P2SBackport.isBlank(checkpoint.id())) {
             return;
         }
         JsonObject payload = new JsonObject();
@@ -339,7 +341,7 @@ public class P2SCheckpointListScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float delta) {
+    public void p2sRenderBackground(P2SGfx gfx, int mouseX, int mouseY, float delta) {
         gfx.fill(0, 0, this.width, this.height, color("backdrop"));
         int panelWidth = Math.min(760, this.width - 40);
         int left = (this.width - panelWidth) / 2;
@@ -356,46 +358,46 @@ public class P2SCheckpointListScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float delta) {
+    public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float delta) {
         refreshFromStateIfNeeded();
 
-        super.render(gfx, mouseX, mouseY, delta);
+        p2sSuperRender(gfx, mouseX, mouseY, delta);
         int left = (this.width - Math.min(760, this.width - 40)) / 2;
 
         String fileName = ClientSessionState.getSelectedWorkspaceLabel();
-        if (fileName == null || fileName.isBlank()) {
+        if (fileName == null || com.p2s.P2SBackport.isBlank(fileName)) {
             fileName = P2SI18n.tr("screen.p2s.workspace.unnamed").getString();
         }
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.checkpoints.header", fileName, ClientSessionState.getCheckpoints().size()), left, 24, color("text"), true);
 
-        if (statusText != null && !statusText.getString().isBlank()) {
+        if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left, this.height - 20, color(statusColor), false);
         }
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+    public boolean p2sKeyPressed(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == P2SInputCompat.KEY_ESCAPE) {
             onClose();
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_UP && (checkpointNameInput == null || !checkpointNameInput.isFocused())) {
+        if (keyCode == P2SInputCompat.KEY_UP && (checkpointNameInput == null || !checkpointNameInput.isFocused())) {
             moveSelection(-1);
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_DOWN && (checkpointNameInput == null || !checkpointNameInput.isFocused())) {
+        if (keyCode == P2SInputCompat.KEY_DOWN && (checkpointNameInput == null || !checkpointNameInput.isFocused())) {
             moveSelection(1);
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_PAGE_UP) {
+        if (keyCode == P2SInputCompat.KEY_PAGE_UP) {
             moveSelection(-Math.max(1, visibleRows - 1));
             return true;
         }
-        if (keyCode == GLFW.GLFW_KEY_PAGE_DOWN) {
+        if (keyCode == P2SInputCompat.KEY_PAGE_DOWN) {
             moveSelection(Math.max(1, visibleRows - 1));
             return true;
         }
-        if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) && checkpointNameInput != null && checkpointNameInput.isFocused()) {
+        if ((keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) && checkpointNameInput != null && checkpointNameInput.isFocused()) {
             if (ClientSessionState.getSelectedCheckpoint() != null) {
                 renameCheckpoint();
             } else {
@@ -403,11 +405,11 @@ public class P2SCheckpointListScreen extends Screen {
             }
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+    public boolean p2sMouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (mouseX >= listLeft && mouseX <= listRight && mouseY >= listTop && mouseY <= listBottom) {
             if (verticalAmount > 0) {
                 scrollBy(-1);
@@ -416,13 +418,13 @@ public class P2SCheckpointListScreen extends Screen {
             }
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        return p2sSuperMouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
     public void onClose() {
         if (this.minecraft != null) {
-            this.minecraft.setScreen(parent);
+            com.p2s.compat.P2SClientLifecycleCompat.setScreen(this.minecraft, parent);
         }
     }
 

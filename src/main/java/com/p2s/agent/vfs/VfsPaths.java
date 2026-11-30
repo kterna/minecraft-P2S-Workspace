@@ -9,7 +9,7 @@ public final class VfsPaths {
     public static final String WORKSPACE = "workspace";
     public static final String SKILLS = "skills";
     public static final String AGENTS = "agents";
-    public static final Set<String> ROOTS = Set.of(WORKSPACE, SKILLS, AGENTS);
+    public static final Set<String> ROOTS = com.p2s.P2SBackport.setOf(WORKSPACE, SKILLS, AGENTS);
 
     private VfsPaths() {
     }
@@ -40,8 +40,8 @@ public final class VfsPaths {
             }
             throw new VfsException("Path is required");
         }
-        if (!ROOTS.contains(parts.getFirst())) {
-            throw new VfsException("Unknown root '" + parts.getFirst() + "'. Paths start with workspace/, skills/ or agents/");
+        if (!ROOTS.contains(parts.get(0))) {
+            throw new VfsException("Unknown root '" + parts.get(0) + "'. Paths start with workspace/, skills/ or agents/");
         }
         return normalized;
     }

@@ -1,11 +1,12 @@
 package com.p2s;
 
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SHudCompat;
+import com.p2s.compat.P2STextLine;
 import com.p2s.workbench.WbIcons;
 import com.p2s.workbench.WbUi;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 
 /**
@@ -17,9 +18,9 @@ public final class HudOverlay {
     }
 
     public static void register() {
-        HudRenderCallback.EVENT.register((drawContext, tickDelta) -> {
+        P2SHudCompat.register(gfx -> {
             Minecraft client = Minecraft.getInstance();
-            if (client.player == null || client.options.hideGui || client.screen != null) {
+            if (client.player == null) {
                 return;
             }
             boolean hasProject = ClientSessionState.hasProject();
@@ -29,12 +30,12 @@ public final class HudOverlay {
             if (!hasProject && !ClientSessionState.isActive() && !running && pendingCount == 0 && !holdingWand) {
                 return;
             }
-            renderCapsule(drawContext, client, hasProject, running, pendingCount, holdingWand);
+            renderCapsule(gfx, client, hasProject, running, pendingCount, holdingWand);
         });
     }
 
     private static void renderCapsule(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             Minecraft client,
             boolean hasProject,
             boolean running,
@@ -42,7 +43,7 @@ public final class HudOverlay {
             boolean holdingWand
     ) {
         Font font = client.font;
-        int screenW = client.getWindow().getGuiScaledWidth();
+        int screenW = P2SGfx.guiScaledWidth(client);
 
         String statusLabel;
         String accentField;
@@ -75,11 +76,11 @@ public final class HudOverlay {
                 int sx = Math.abs(p1.getX() - p2.getX()) + 1;
                 int sy = Math.abs(p1.getY() - p2.getY()) + 1;
                 int sz = Math.abs(p1.getZ() - p2.getZ()) + 1;
-                subLeft = sx + "×" + sy + "×" + sz;
+                subLeft = sx + "\u00D7" + sy + "\u00D7" + sz;
             } else {
                 subLeft = P2SI18n.tr("screen.p2s.wb.hud.select_hint").getString();
             }
-        } else if (hasProject && !ClientSessionState.getProjectName().isBlank()) {
+        } else if (hasProject && !P2SBackport.isBlank(ClientSessionState.getProjectName())) {
             subLeft = ClientSessionState.getProjectName();
         } else {
             subLeft = "P2S Studio";

@@ -231,6 +231,45 @@ public final class OverlayFs implements VirtualFs {
         return "OverlayFs" + changes.keySet();
     }
 
-    public record CommitResult(String path, String message, boolean ok) {
+    public static final class CommitResult {
+        private final String path;
+        private final String message;
+        private final boolean ok;
+
+        public CommitResult(String path, String message, boolean ok) {
+            this.path = path;
+            this.message = message;
+            this.ok = ok;
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public String message() {
+            return message;
+        }
+
+        public boolean ok() {
+            return ok;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof CommitResult)) return false;
+            CommitResult other = (CommitResult) o;
+            return java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.message, other.message) && this.ok == other.ok;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, message, ok);
+        }
+
+        @Override
+        public String toString() {
+            return "CommitResult[path=" + this.path + ", message=" + this.message + ", ok=" + this.ok + "]";
+        }
     }
 }

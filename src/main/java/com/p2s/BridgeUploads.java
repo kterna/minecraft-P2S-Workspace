@@ -39,7 +39,7 @@ final class BridgeUploads {
     static void accept(UUID player, String chunkJson) {
         JsonObject chunk;
         try {
-            chunk = JsonParser.parseString(chunkJson == null ? "" : chunkJson).getAsJsonObject();
+            chunk = P2SJson.parse(chunkJson == null ? "" : chunkJson).getAsJsonObject();
         } catch (RuntimeException ex) {
             return;
         }
@@ -47,7 +47,7 @@ final class BridgeUploads {
         int index = chunk.has("index") ? chunk.get("index").getAsInt() : -1;
         int total = chunk.has("total") ? chunk.get("total").getAsInt() : 0;
         String data = chunk.has("data") ? chunk.get("data").getAsString() : "";
-        if (id.isBlank() || total <= 0 || total > 256 || index < 0 || index >= total) {
+        if (P2SBackport.isBlank(id) || total <= 0 || total > 256 || index < 0 || index >= total) {
             return;
         }
         Map<String, Upload> uploads = UPLOADS.computeIfAbsent(player, ignored -> new ConcurrentHashMap<>());

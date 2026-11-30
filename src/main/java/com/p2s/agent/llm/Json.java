@@ -50,7 +50,7 @@ final class Json {
 
     static JsonObject parseObject(String text) {
         try {
-            JsonElement parsed = com.google.gson.JsonParser.parseString(text);
+            JsonElement parsed = com.p2s.P2SJson.parse(text);
             return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
         } catch (RuntimeException ex) {
             return null;

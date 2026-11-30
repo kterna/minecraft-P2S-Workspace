@@ -1,29 +1,66 @@
 package com.p2s.network;
 
-import com.p2s.P2SNetworkConstants;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+public final class S2CBuildProgressPayload implements P2SPacket {
+    private final String phase;
+    private final String currentPart;
+    private final int progress;
+    private final int blocksPlaced;
 
-public record S2CBuildProgressPayload(String phase, String currentPart, int progress, int blocksPlaced) implements CustomPacketPayload {
-    public static final Type<S2CBuildProgressPayload> TYPE = new Type<>(P2SNetworkConstants.S2C_BUILD_PROGRESS_ID);
-    public static final StreamCodec<FriendlyByteBuf, S2CBuildProgressPayload> CODEC = StreamCodec.of(
-            (buf, payload) -> {
-                buf.writeUtf(payload.phase == null ? "" : payload.phase, 32);
-                buf.writeUtf(payload.currentPart == null ? "" : payload.currentPart, 64);
-                buf.writeVarInt(payload.progress);
-                buf.writeVarInt(payload.blocksPlaced);
-            },
-            buf -> new S2CBuildProgressPayload(
-                    buf.readUtf(32),
-                    buf.readUtf(64),
-                    buf.readVarInt(),
-                    buf.readVarInt()
-            )
-    );
+    public S2CBuildProgressPayload(String phase, String currentPart, int progress, int blocksPlaced) {
+        this.phase = phase;
+        this.currentPart = currentPart;
+        this.progress = progress;
+        this.blocksPlaced = blocksPlaced;
+    }
 
     @Override
-    public Type<? extends CustomPacketPayload> type() {
-        return TYPE;
+    public void write(P2SPacketBuf buf) {
+        buf.writeUtf(phase == null ? "" : phase, 32);
+        buf.writeUtf(currentPart == null ? "" : currentPart, 64);
+        buf.writeVarInt(progress);
+        buf.writeVarInt(blocksPlaced);
+    }
+
+    public static S2CBuildProgressPayload read(P2SPacketBuf buf) {
+        return new S2CBuildProgressPayload(
+                buf.readUtf(32),
+                buf.readUtf(64),
+                buf.readVarInt(),
+                buf.readVarInt()
+        );
+    }
+
+    public String phase() {
+        return phase;
+    }
+
+    public String currentPart() {
+        return currentPart;
+    }
+
+    public int progress() {
+        return progress;
+    }
+
+    public int blocksPlaced() {
+        return blocksPlaced;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof S2CBuildProgressPayload)) return false;
+        S2CBuildProgressPayload other = (S2CBuildProgressPayload) o;
+        return java.util.Objects.equals(this.phase, other.phase) && java.util.Objects.equals(this.currentPart, other.currentPart) && this.progress == other.progress && this.blocksPlaced == other.blocksPlaced;
+    }
+
+    @Override
+    public int hashCode() {
+        return java.util.Objects.hash(phase, currentPart, progress, blocksPlaced);
+    }
+
+    @Override
+    public String toString() {
+        return "S2CBuildProgressPayload[phase=" + this.phase + ", currentPart=" + this.currentPart + ", progress=" + this.progress + ", blocksPlaced=" + this.blocksPlaced + "]";
     }
 }

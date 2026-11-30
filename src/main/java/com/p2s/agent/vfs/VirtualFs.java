@@ -33,27 +33,66 @@ public interface VirtualFs {
     /** All files below a directory, depth first, in listing order. */
     default List<String> walk(String dir) throws VfsException {
         List<String> files = new ArrayList<>();
-        walkInto(VfsPaths.normalize(dir, true), files, 0);
+        Helpers.walkInto(this, VfsPaths.normalize(dir, true), files, 0);
         return files;
     }
 
-    private void walkInto(String dir, List<String> out, int depth) throws VfsException {
-        if (depth > 32) {
-            return;
+    final class Helpers {
+        private Helpers() {
         }
-        for (Entry entry : list(dir)) {
-            if (entry.directory()) {
-                walkInto(entry.path(), out, depth + 1);
-            } else {
-                out.add(entry.path());
+
+        private static void walkInto(VirtualFs fs, String dir, List<String> out, int depth) throws VfsException {
+            if (depth > 32) {
+                return;
+            }
+            for (Entry entry : fs.list(dir)) {
+                if (entry.directory()) {
+                    walkInto(fs, entry.path(), out, depth + 1);
+                } else {
+                    out.add(entry.path());
+                }
             }
         }
     }
 
-    record Entry(String path, boolean directory) {
+    public final class Entry {
+        private final String path;
+        private final boolean directory;
+
+        public Entry(String path, boolean directory) {
+            this.path = path;
+            this.directory = directory;
+        }
+
         public String name() {
             int slash = path.lastIndexOf('/');
             return slash < 0 ? path : path.substring(slash + 1);
+        }
+
+        public String path() {
+            return path;
+        }
+
+        public boolean directory() {
+            return directory;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof Entry)) return false;
+            Entry other = (Entry) o;
+            return java.util.Objects.equals(this.path, other.path) && this.directory == other.directory;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(path, directory);
+        }
+
+        @Override
+        public String toString() {
+            return "Entry[path=" + this.path + ", directory=" + this.directory + "]";
         }
     }
 }

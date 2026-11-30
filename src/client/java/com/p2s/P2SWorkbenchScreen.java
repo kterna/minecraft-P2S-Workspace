@@ -1,6 +1,12 @@
 package com.p2s;
 
 import com.google.gson.JsonObject;
+import com.p2s.compat.P2SClientLifecycleCompat;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SScreenBase;
+import com.p2s.compat.P2STextLine;
+import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.preview.OrbitCamera;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.SkillStore;
@@ -14,11 +20,9 @@ import com.p2s.workbench.WbReviewView;
 import com.p2s.workbench.WbSessionsView;
 import com.p2s.workbench.WbSettingsView;
 import com.p2s.workbench.WbUi;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +33,7 @@ import java.util.List;
  * Sessions & Checkpoints, and Unified Settings (with visual theme swatches & inline Skills editor),
  * paired with a bounded right-side architectural preview viewport.
  */
-public class P2SWorkbenchScreen extends Screen {
+public class P2SWorkbenchScreen extends P2SScreenBase {
     public enum Stage {
         CHAT("screen.p2s.wb.nav.chat", WbIcons.Icon.CHAT, true),
         REVIEW("screen.p2s.wb.nav.review", WbIcons.Icon.REVIEW, true),
@@ -67,6 +71,8 @@ public class P2SWorkbenchScreen extends Screen {
     private int splitterTop;
     private int splitterBot;
     private long lastSplitterClickMs;
+    /** Vanilla hideGui before this screen hid the hotbar, crosshair and hand; null when untouched. */
+    private Boolean previousHideGui;
 
     private WbChatView chatView;
     private WbReviewView reviewView;
@@ -88,6 +94,10 @@ public class P2SWorkbenchScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        if (previousHideGui == null && minecraft != null) {
+            previousHideGui = P2SClientLifecycleCompat.isHideGui(minecraft);
+            P2SClientLifecycleCompat.setHideGui(minecraft, true);
+        }
         if (chatView == null) {
             chatView = new WbChatView(this.font);
             reviewView = new WbReviewView(this.font);
@@ -105,10 +115,10 @@ public class P2SWorkbenchScreen extends Screen {
         } else {
             settingsView.syncFromConfig();
         }
-        clearWidgets();
+        p2sClearWidgets();
         for (P2SThemedEditBox box : allEditBoxes) {
-            box.setVisible(false);
-            addWidget(box);
+            P2SWidgetCompat.setVisible(box, false);
+            p2sAddWidget(box);
         }
         if (stage == Stage.CHAT) {
             chatView.focusInput();
@@ -131,7 +141,7 @@ public class P2SWorkbenchScreen extends Screen {
         double vpHFrac = (previewWindow.vy2() - previewWindow.vy1()) / Math.max(1.0, (double) this.height);
         double aspect = (double) this.width / Math.max(1.0, this.height);
         double fovY = previewWindow.isUserPreferPlayerView()
-                ? (this.minecraft == null ? 70.0 : this.minecraft.options.fov().get())
+                ? P2SClientLifecycleCompat.fovDegrees(this.minecraft)
                 : OrbitCamera.PREVIEW_FOV_DEG;
         OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
         OrbitCamera.syncPreviewRegion(previewWindow.isUserPreferPlayerView());
@@ -164,7 +174,7 @@ public class P2SWorkbenchScreen extends Screen {
         themePopoverOpen = false;
         blurAllEditBoxes();
         for (P2SThemedEditBox box : allEditBoxes) {
-            box.setVisible(false);
+            P2SWidgetCompat.setVisible(box, false);
         }
         if (next == Stage.PROJECTS && projectsView != null) {
             projectsView.onActivated();
@@ -179,15 +189,15 @@ public class P2SWorkbenchScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
-        // Rendered inside render() around the bounded preview viewport so raw gameplay stays masked.
+    public void p2sRenderBackground(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
+        // Rendered inside p2sRender() around the bounded preview viewport so raw gameplay stays masked.
     }
 
     @Override
-    public void render(GuiGraphics gfx, int mouseX, int mouseY, float partialTick) {
+    public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
         regions.clear();
         for (P2SThemedEditBox box : allEditBoxes) {
-            box.setVisible(false);
+            P2SWidgetCompat.setVisible(box, false);
         }
 
         int railW = this.width < 680 ? 102 : 130;
@@ -221,20 +231,32 @@ public class P2SWorkbenchScreen extends Screen {
         // Active center stage view (hidden when preview is fullscreen)
         if (!previewFullscreen) {
             switch (stage) {
-                case CHAT -> chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                        () -> switchStage(Stage.REVIEW), () -> switchStage(Stage.PROJECTS));
-                case REVIEW -> reviewView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                        () -> switchStage(Stage.CHAT), path -> {
-                            filesView.openPath(path);
-                            switchStage(Stage.FILES);
-                        });
-                case FILES -> filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                        () -> switchStage(Stage.REVIEW));
-                case PROJECTS -> projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                        () -> switchStage(Stage.CHAT));
-                case SESSIONS -> sessionsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                        () -> switchStage(Stage.CHAT));
-                case SETTINGS -> settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+                case CHAT:
+                    chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                            () -> switchStage(Stage.REVIEW), () -> switchStage(Stage.PROJECTS));
+                    break;
+                case REVIEW:
+                    reviewView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                            () -> switchStage(Stage.CHAT), path -> {
+                                filesView.openPath(path);
+                                switchStage(Stage.FILES);
+                            });
+                    break;
+                case FILES:
+                    filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                            () -> switchStage(Stage.REVIEW));
+                    break;
+                case PROJECTS:
+                    projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                            () -> switchStage(Stage.CHAT));
+                    break;
+                case SESSIONS:
+                    sessionsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                            () -> switchStage(Stage.CHAT));
+                    break;
+                case SETTINGS:
+                    settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+                    break;
             }
 
             renderLeftRail(gfx, railW, bodyY, bodyH, mouseX, mouseY);
@@ -272,11 +294,37 @@ public class P2SWorkbenchScreen extends Screen {
 
         Component tip = regions.hoveredTooltip(mouseX, mouseY);
         if (tip != null && !tip.getString().isEmpty()) {
-            gfx.renderTooltip(this.font, tip, mouseX, mouseY);
+            renderThemedTooltip(gfx, tip, mouseX, mouseY);
         }
     }
 
-    private void renderTopBar(GuiGraphics gfx, boolean previewAllowed, double mx, double my) {
+    private void renderThemedTooltip(P2SGfx gfx, Component tip, int mouseX, int mouseY) {
+        int maxTipW = Math.min(260, Math.max(80, this.width - 20));
+        List<P2STextLine> lines = P2STextLine.split(this.font, tip, maxTipW);
+        if (lines.isEmpty()) {
+            return;
+        }
+        int contentW = 0;
+        for (P2STextLine line : lines) {
+            contentW = Math.max(contentW, P2STextLine.width(this.font, line));
+        }
+        int lineStep = this.font.lineHeight + 2;
+        int boxW = contentW + 10;
+        int boxH = lines.size() * lineStep + 6;
+        int tx = Math.max(4, Math.min(this.width - boxW - 4, mouseX + 10));
+        int ty = mouseY - boxH - 6;
+        if (ty < 4) {
+            ty = Math.min(this.height - boxH - 4, mouseY + 14);
+        }
+        gfx.pushPopupLayer();
+        WbUi.box(gfx, tx, ty, boxW, boxH, WbUi.c("panel"), WbUi.c("accent"));
+        for (int i = 0; i < lines.size(); i++) {
+            gfx.drawString(this.font, lines.get(i), tx + 5, ty + 4 + i * lineStep, WbUi.c("text"), false);
+        }
+        gfx.popPopupLayer();
+    }
+
+    private void renderTopBar(P2SGfx gfx, boolean previewAllowed, double mx, double my) {
         WbUi.rect(gfx, 0, 0, this.width, TOP_BAR_H, WbUi.c("panel"));
         gfx.fill(0, TOP_BAR_H - 1, this.width, TOP_BAR_H, WbUi.c("line"));
 
@@ -376,7 +424,7 @@ public class P2SWorkbenchScreen extends Screen {
         // Remaining center-left space for Project + Session + Bounds pills
         int availLeft = Math.max(0, rx - cx);
         if (availLeft >= 64) {
-            String projName = ClientSessionState.hasProject() && !ClientSessionState.getProjectName().isBlank()
+            String projName = ClientSessionState.hasProject() && !P2SBackport.isBlank(ClientSessionState.getProjectName())
                     ? ClientSessionState.getProjectName()
                     : P2SI18n.tr("screen.p2s.wb.top.no_project").getString();
             int pMaxW = Math.min(130, availLeft);
@@ -414,7 +462,7 @@ public class P2SWorkbenchScreen extends Screen {
         }
     }
 
-    private void renderLeftRail(GuiGraphics gfx, int railW, int bodyY, int bodyH, double mx, double my) {
+    private void renderLeftRail(P2SGfx gfx, int railW, int bodyY, int bodyH, double mx, double my) {
         WbUi.rect(gfx, 0, bodyY, railW, bodyH, WbUi.c("inset"));
         gfx.fill(railW - 1, bodyY, railW, bodyY + bodyH, WbUi.c("line"));
 
@@ -462,10 +510,14 @@ public class P2SWorkbenchScreen extends Screen {
             int fy = bodyY + bodyH - footH - 6;
             WbUi.card(gfx, pad, fy, itemW, footH, "panel", "line");
             String model = P2SClientConfig.getModel();
-            if (model == null || model.isBlank()) model = "model";
+            if (model == null || P2SBackport.isBlank(model)) {
+                model = "model";
+            }
             String proto = P2SClientConfig.protocol().label();
             String skill = SkillStore.activeSkillId();
-            if (skill == null || skill.isBlank()) skill = "-";
+            if (skill == null || P2SBackport.isBlank(skill)) {
+                skill = "-";
+            }
 
             gfx.drawString(this.font, WbUi.clip(this.font, model, itemW - 10), pad + 5, fy + 6, WbUi.c("text"), false);
             gfx.drawString(this.font, WbUi.clip(this.font, proto, itemW - 10), pad + 5, fy + 18, WbUi.c("faint"), false);
@@ -478,7 +530,7 @@ public class P2SWorkbenchScreen extends Screen {
     }
 
     private void renderNavItem(
-            GuiGraphics gfx,
+            P2SGfx gfx,
             int x,
             int y,
             int w,
@@ -515,7 +567,7 @@ public class P2SWorkbenchScreen extends Screen {
         regions.addClick(x, y, w, h, () -> switchStage(item));
     }
 
-    private void renderBottomBar(GuiGraphics gfx) {
+    private void renderBottomBar(P2SGfx gfx) {
         int by = this.height - BOT_BAR_H;
         WbUi.rect(gfx, 0, by, this.width, BOT_BAR_H, WbUi.c("panel"));
         gfx.fill(0, by, this.width, by + 1, WbUi.c("line"));
@@ -556,7 +608,7 @@ public class P2SWorkbenchScreen extends Screen {
                 19, by + 6, WbUi.c("muted"), false);
     }
 
-    private void renderThemePopover(GuiGraphics gfx, double mx, double my) {
+    private void renderThemePopover(P2SGfx gfx, double mx, double my) {
         List<P2STheme> themes = P2STheme.available();
         themePopoverW = 190;
         int rowH = 21;
@@ -564,6 +616,7 @@ public class P2SWorkbenchScreen extends Screen {
         themePopoverX = Math.max(8, this.width - themePopoverW - 14);
         themePopoverY = TOP_BAR_H + 4;
 
+        gfx.pushPopupLayer();
         WbUi.card(gfx, themePopoverX, themePopoverY, themePopoverW, themePopoverH, "panel", "accent");
         gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.menu.appearance").getString(),
                 themePopoverX + 8, themePopoverY + 6, WbUi.c("accent"), false);
@@ -597,6 +650,7 @@ public class P2SWorkbenchScreen extends Screen {
                     settingsView.setActiveTab(WbSettingsView.SubTab.GENERAL);
                     switchStage(Stage.SETTINGS);
                 });
+        gfx.popPopupLayer();
     }
 
     private void setToast(String text) {
@@ -606,24 +660,32 @@ public class P2SWorkbenchScreen extends Screen {
 
     private void blurAllEditBoxes() {
         for (P2SThemedEditBox box : allEditBoxes) {
-            box.setFocused(false);
+            P2SWidgetCompat.setFocused(box, false);
         }
         setFocused(null);
     }
 
     private boolean hasAnyFocusedInput() {
-        return switch (stage) {
-            case CHAT -> chatView != null && chatView.hasFocusedInput();
-            case REVIEW -> reviewView != null && reviewView.hasFocusedInput();
-            case FILES -> filesView != null && filesView.hasFocusedInput();
-            case PROJECTS -> projectsView != null && projectsView.hasFocusedInput();
-            case SESSIONS -> sessionsView != null && sessionsView.hasFocusedInput();
-            case SETTINGS -> settingsView != null && settingsView.hasFocusedInput();
-        };
+        switch (stage) {
+            case CHAT:
+                return chatView != null && chatView.hasFocusedInput();
+            case REVIEW:
+                return reviewView != null && reviewView.hasFocusedInput();
+            case FILES:
+                return filesView != null && filesView.hasFocusedInput();
+            case PROJECTS:
+                return projectsView != null && projectsView.hasFocusedInput();
+            case SESSIONS:
+                return sessionsView != null && sessionsView.hasFocusedInput();
+            case SETTINGS:
+                return settingsView != null && settingsView.hasFocusedInput();
+            default:
+                return false;
+        }
     }
 
     @Override
-    public boolean mouseClicked(double mx, double my, int button) {
+    public boolean p2sMouseClicked(double mx, double my, int button) {
         if (themePopoverOpen) {
             if (regions.handleClick(mx, my, button)) {
                 return true;
@@ -635,7 +697,7 @@ public class P2SWorkbenchScreen extends Screen {
             }
         }
 
-        if (button == 0 && !previewFullscreen && stage.showsPreview && !previewWindow.isCollapsed()
+        if (button == P2SInputCompat.MOUSE_LEFT && !previewFullscreen && stage.showsPreview && !previewWindow.isCollapsed()
                 && splitterX > 0 && Math.abs(mx - splitterX) <= 4 && my >= splitterTop && my <= splitterBot) {
             long now = System.currentTimeMillis();
             if (now - lastSplitterClickMs < 350) {
@@ -659,11 +721,13 @@ public class P2SWorkbenchScreen extends Screen {
 
         // Let visible EditBoxes capture clicks directly
         for (P2SThemedEditBox box : allEditBoxes) {
-            if (box.isVisible() && box.mouseClicked(mx, my, button)) {
+            if (P2SWidgetCompat.isVisible(box) && P2SWidgetCompat.mouseClicked(box, mx, my, button)) {
                 for (P2SThemedEditBox other : allEditBoxes) {
-                    if (other != box) other.setFocused(false);
+                    if (other != box) {
+                        P2SWidgetCompat.setFocused(other, false);
+                    }
                 }
-                setFocused(box);
+                p2sFocusWidget(box);
                 return true;
             }
         }
@@ -675,12 +739,12 @@ public class P2SWorkbenchScreen extends Screen {
         if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseClicked(mx, my, button)) {
             return true;
         }
-        return super.mouseClicked(mx, my, button);
+        return p2sSuperMouseClicked(mx, my, button);
     }
 
     @Override
-    public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (resizingPreview && button == 0) {
+    public boolean p2sMouseDragged(double mx, double my, int button, double dx, double dy) {
+        if (resizingPreview && button == P2SInputCompat.MOUSE_LEFT) {
             int railW = this.width < 680 ? 102 : 130;
             int availW = Math.max(200, this.width - railW);
             int desiredW = (int) Math.round(this.width - mx);
@@ -691,75 +755,118 @@ public class P2SWorkbenchScreen extends Screen {
             ensureRegionPreviewActive();
             return true;
         }
-        if (stage == Stage.FILES && !previewFullscreen && filesView.mouseDragged(mx, my, button, dx, dy)) return true;
-        if (stage == Stage.SETTINGS && !previewFullscreen && settingsView.mouseDragged(mx, my, button, dx, dy)) return true;
-        if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseDragged(mx, my, button, dx, dy)) return true;
-        return super.mouseDragged(mx, my, button, dx, dy);
+        if (stage == Stage.FILES && !previewFullscreen && filesView.mouseDragged(mx, my, button, dx, dy)) {
+            return true;
+        }
+        if (stage == Stage.SETTINGS && !previewFullscreen && settingsView.mouseDragged(mx, my, button, dx, dy)) {
+            return true;
+        }
+        if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseDragged(mx, my, button, dx, dy)) {
+            return true;
+        }
+        return p2sSuperMouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
-    public boolean mouseReleased(double mx, double my, int button) {
-        if (resizingPreview && button == 0) {
+    public boolean p2sMouseReleased(double mx, double my, int button) {
+        if (resizingPreview && button == P2SInputCompat.MOUSE_LEFT) {
             resizingPreview = false;
             return true;
         }
-        if (stage == Stage.FILES && filesView.mouseReleased(mx, my, button)) return true;
-        if (stage == Stage.SETTINGS && settingsView.mouseReleased(mx, my, button)) return true;
-        if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseReleased(mx, my, button)) return true;
-        return super.mouseReleased(mx, my, button);
+        if (stage == Stage.FILES && filesView.mouseReleased(mx, my, button)) {
+            return true;
+        }
+        if (stage == Stage.SETTINGS && settingsView.mouseReleased(mx, my, button)) {
+            return true;
+        }
+        if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseReleased(mx, my, button)) {
+            return true;
+        }
+        return p2sSuperMouseReleased(mx, my, button);
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+    public boolean p2sMouseScrolled(double mx, double my, double scrollX, double scrollY) {
         if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseScrolled(mx, my, scrollY)) {
             return true;
         }
-        boolean handled = switch (stage) {
-            case CHAT -> chatView.mouseScrolled(mx, my, scrollY);
-            case REVIEW -> reviewView.mouseScrolled(mx, my, scrollY);
-            case FILES -> filesView.mouseScrolled(mx, my, scrollY);
-            case PROJECTS -> projectsView.mouseScrolled(mx, my, scrollY);
-            case SESSIONS -> sessionsView.mouseScrolled(mx, my, scrollY);
-            case SETTINGS -> settingsView.mouseScrolled(mx, my, scrollY);
-        };
-        return handled || super.mouseScrolled(mx, my, scrollX, scrollY);
+        boolean handled;
+        switch (stage) {
+            case CHAT:
+                handled = chatView.mouseScrolled(mx, my, scrollY);
+                break;
+            case REVIEW:
+                handled = reviewView.mouseScrolled(mx, my, scrollY);
+                break;
+            case FILES:
+                handled = filesView.mouseScrolled(mx, my, scrollY);
+                break;
+            case PROJECTS:
+                handled = projectsView.mouseScrolled(mx, my, scrollY);
+                break;
+            case SESSIONS:
+                handled = sessionsView.mouseScrolled(mx, my, scrollY);
+                break;
+            case SETTINGS:
+                handled = settingsView.mouseScrolled(mx, my, scrollY);
+                break;
+            default:
+                handled = false;
+                break;
+        }
+        return handled || p2sSuperMouseScrolled(mx, my, scrollX, scrollY);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean p2sKeyPressed(int keyCode, int scanCode, int modifiers) {
         // Alt + 1..6 quick stage switching
-        if ((modifiers & GLFW.GLFW_MOD_ALT) != 0) {
+        if ((modifiers & P2SInputCompat.MOD_ALT) != 0) {
             Stage[] values = Stage.values();
-            int idx = keyCode - GLFW.GLFW_KEY_1;
+            int idx = keyCode - P2SInputCompat.KEY_1;
             if (idx >= 0 && idx < values.length) {
                 switchStage(values[idx]);
                 return true;
             }
         }
-        if (keyCode == GLFW.GLFW_KEY_F11 && stage.showsPreview && !previewWindow.isCollapsed()) {
+        if (keyCode == P2SInputCompat.KEY_F11 && stage.showsPreview && !previewWindow.isCollapsed()) {
             previewFullscreen = !previewFullscreen;
             ensureRegionPreviewActive();
             return true;
         }
 
-        if (themePopoverOpen && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (themePopoverOpen && keyCode == P2SInputCompat.KEY_ESCAPE) {
             themePopoverOpen = false;
             return true;
         }
 
-        boolean viewHandled = !previewFullscreen && switch (stage) {
-            case CHAT -> chatView.keyPressed(keyCode, scanCode, modifiers);
-            case REVIEW -> reviewView.keyPressed(keyCode, scanCode, modifiers);
-            case FILES -> filesView.keyPressed(keyCode, scanCode, modifiers);
-            case PROJECTS -> projectsView.keyPressed(keyCode, scanCode, modifiers);
-            case SESSIONS -> sessionsView.keyPressed(keyCode, scanCode, modifiers);
-            case SETTINGS -> settingsView.keyPressed(keyCode, scanCode, modifiers);
-        };
+        boolean viewHandled = false;
+        if (!previewFullscreen) {
+            switch (stage) {
+                case CHAT:
+                    viewHandled = chatView.keyPressed(keyCode, scanCode, modifiers);
+                    break;
+                case REVIEW:
+                    viewHandled = reviewView.keyPressed(keyCode, scanCode, modifiers);
+                    break;
+                case FILES:
+                    viewHandled = filesView.keyPressed(keyCode, scanCode, modifiers);
+                    break;
+                case PROJECTS:
+                    viewHandled = projectsView.keyPressed(keyCode, scanCode, modifiers);
+                    break;
+                case SESSIONS:
+                    viewHandled = sessionsView.keyPressed(keyCode, scanCode, modifiers);
+                    break;
+                case SETTINGS:
+                    viewHandled = settingsView.keyPressed(keyCode, scanCode, modifiers);
+                    break;
+            }
+        }
         if (viewHandled) {
             return true;
         }
 
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+        if (keyCode == P2SInputCompat.KEY_ESCAPE) {
             if (hasAnyFocusedInput()) {
                 blurAllEditBoxes();
                 return true;
@@ -773,32 +880,48 @@ public class P2SWorkbenchScreen extends Screen {
             return true;
         }
 
-        if (!hasAnyFocusedInput() && (ModKeyBindings.OPEN_CHAT.matches(keyCode, scanCode) || keyCode == GLFW.GLFW_KEY_O)) {
+        if (!hasAnyFocusedInput()
+                && (P2SInputCompat.matchesKey(ModKeyBindings.OPEN_CHAT, keyCode, scanCode) || keyCode == P2SInputCompat.KEY_O)) {
             onClose();
             return true;
         }
 
-        GuiEventListener focused = getFocused();
-        if (focused != null && focused.keyPressed(keyCode, scanCode, modifiers)) {
+        if (p2sFocusedKeyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean charTyped(char codePoint, int modifiers) {
-        boolean viewHandled = switch (stage) {
-            case CHAT -> chatView.charTyped(codePoint, modifiers);
-            case REVIEW -> reviewView.charTyped(codePoint, modifiers);
-            case FILES -> filesView.charTyped(codePoint, modifiers);
-            case PROJECTS -> projectsView.charTyped(codePoint, modifiers);
-            case SESSIONS -> sessionsView.charTyped(codePoint, modifiers);
-            case SETTINGS -> settingsView.charTyped(codePoint, modifiers);
-        };
+    public boolean p2sCharTyped(char codePoint, int modifiers) {
+        boolean viewHandled;
+        switch (stage) {
+            case CHAT:
+                viewHandled = chatView.charTyped(codePoint, modifiers);
+                break;
+            case REVIEW:
+                viewHandled = reviewView.charTyped(codePoint, modifiers);
+                break;
+            case FILES:
+                viewHandled = filesView.charTyped(codePoint, modifiers);
+                break;
+            case PROJECTS:
+                viewHandled = projectsView.charTyped(codePoint, modifiers);
+                break;
+            case SESSIONS:
+                viewHandled = sessionsView.charTyped(codePoint, modifiers);
+                break;
+            case SETTINGS:
+                viewHandled = settingsView.charTyped(codePoint, modifiers);
+                break;
+            default:
+                viewHandled = false;
+                break;
+        }
         if (viewHandled) {
             return true;
         }
-        return super.charTyped(codePoint, modifiers);
+        return p2sSuperCharTyped(codePoint, modifiers);
     }
 
     /**
@@ -815,15 +938,16 @@ public class P2SWorkbenchScreen extends Screen {
         double ndcY = (this.height * 0.5 - vpCenterY) / (this.height * 0.5);
         double aspect = (double) this.width / Math.max(1.0, this.height);
         double fovY = previewWindow.isUserPreferPlayerView()
-                ? (this.minecraft == null ? 70.0 : this.minecraft.options.fov().get())
+                ? P2SClientLifecycleCompat.fovDegrees(this.minecraft)
                 : OrbitCamera.PREVIEW_FOV_DEG;
         return new double[]{ndcX, ndcY, aspect, fovY};
     }
 
     public static double[] activePreviewViewportParams() {
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        if (mc != null && mc.screen instanceof P2SWorkbenchScreen wb) {
-            return wb.previewViewportParams();
+        Minecraft mc = Minecraft.getInstance();
+        Screen current = P2SClientLifecycleCompat.currentScreen(mc);
+        if (current instanceof P2SWorkbenchScreen) {
+            return ((P2SWorkbenchScreen) current).previewViewportParams();
         }
         return null;
     }
@@ -838,7 +962,7 @@ public class P2SWorkbenchScreen extends Screen {
         double vpCenterX = (previewWindow.vx1() + previewWindow.vx2()) * 0.5;
         double ndcX = (vpCenterX - this.width * 0.5) / (this.width * 0.5);
         double aspect = (double) this.width / Math.max(1.0, this.height);
-        double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
+        double fovY = P2SClientLifecycleCompat.fovDegrees(this.minecraft);
         double halfTan = Math.tan(Math.toRadians(fovY * 0.5)) * aspect;
         return (float) Math.toDegrees(Math.atan(ndcX * halfTan));
     }
@@ -849,30 +973,47 @@ public class P2SWorkbenchScreen extends Screen {
         }
         double vpCenterY = (previewWindow.vy1() + previewWindow.vy2()) * 0.5;
         double ndcY = (this.height * 0.5 - vpCenterY) / (this.height * 0.5);
-        double fovY = this.minecraft == null ? 70.0 : this.minecraft.options.fov().get();
+        double fovY = P2SClientLifecycleCompat.fovDegrees(this.minecraft);
         double halfTanV = Math.tan(Math.toRadians(fovY * 0.5));
         return (float) Math.toDegrees(Math.atan(ndcY * halfTanV));
     }
 
     public static float activePreviewYawOffset() {
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        if (mc != null && mc.screen instanceof P2SWorkbenchScreen wb) {
-            return wb.previewYawOffsetDegrees();
+        Minecraft mc = Minecraft.getInstance();
+        Screen current = P2SClientLifecycleCompat.currentScreen(mc);
+        if (current instanceof P2SWorkbenchScreen) {
+            return ((P2SWorkbenchScreen) current).previewYawOffsetDegrees();
         }
         return 0f;
     }
 
     public static float activePreviewPitchOffset() {
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        if (mc != null && mc.screen instanceof P2SWorkbenchScreen wb) {
-            return wb.previewPitchOffsetDegrees();
+        Minecraft mc = Minecraft.getInstance();
+        Screen current = P2SClientLifecycleCompat.currentScreen(mc);
+        if (current instanceof P2SWorkbenchScreen) {
+            return ((P2SWorkbenchScreen) current).previewPitchOffsetDegrees();
         }
         return 0f;
+    }
+
+    private void restoreHideGui() {
+        if (previousHideGui != null && minecraft != null) {
+            P2SClientLifecycleCompat.setHideGui(minecraft, previousHideGui.booleanValue());
+            previousHideGui = null;
+        }
+    }
+
+    @Override
+    public void removed() {
+        OrbitCamera.stop();
+        restoreHideGui();
+        super.removed();
     }
 
     @Override
     public void onClose() {
         OrbitCamera.stop();
+        restoreHideGui();
         super.onClose();
     }
 
