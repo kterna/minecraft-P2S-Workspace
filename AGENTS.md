@@ -1,7 +1,7 @@
 # 仓库规范
 
 ## 项目结构与模块组织
-这个仓库是一个支持多版本的 Fabric 模组，当前目标版本由 `settings.json` 与 `versions/1.21`、`versions/1.21.1` 中各自的 `gradle.properties` 定义。
+这个仓库是一个支持多版本的 Fabric 模组，当前覆盖的 16 个 Minecraft 版本由 `settings.json` 与 `versions/<version>/gradle.properties` 定义（代码组织位于 `src/` 与 `compat/` 各兼容层）。
 
 - `src/main/java/com/p2s`：共享服务端 / 运行时代码，例如网络桥接、项目/工作区持久化、会话编排、Patch 校验与 LLM schema。
 - `src/client/java/com/p2s`：共享客户端代码，包含聊天 UI、选区、客户端 agent、工具桥接、屏幕组件与本地持久化。
@@ -13,7 +13,7 @@
 - `.github/workflows/`：CI 与 tag 发布工作流。
 - `build/` 和 `versions/*/build/`：构建产物，不要手动修改。
 
-当前主要用户入口是：**`O` 键聊天面板 + 选区物品 + 项目/工作区 UI**。
+当前主要用户入口是：**全屏 Studio 工作台（默认热键 `O`，`26.2+` 为 `K`） + 选区物品 + 项目/工作区 UI**（经典三栏聊天界面保留在工作台 `⋯` 菜单中）。
 
 ## 构建、测试与开发命令
 - `./gradlew build`：构建所有已配置的 Minecraft 版本，并将发布产物收集到 `build/libs`。
@@ -21,7 +21,7 @@
 - `./gradlew :1.21:runServer`：启动 1.21 开发服务器。
 - `./gradlew :1.21.1:runServer`：启动 1.21.1 开发服务器。
 
-GitHub Actions 中的 `build.yml` 会在 Java 21 环境下执行 `./gradlew build`；`release-on-tag.yml` 会在 tag 推送时上传 `build/libs/*.jar`。
+GitHub Actions 中的 `build.yml` 会安装 JDK `8` / `25` / `21` 并执行 `./gradlew build`；`release-on-tag.yml` 会在 `v*` tag 推送时执行相同全版本构建并上传 `build/libs/*.jar`。
 
 ## 代码风格与命名约定
 使用 Java 21，并将包名保持在 `com.p2s` 下。类名使用 `PascalCase`，方法和字段使用 `camelCase`，资源文件使用类似 `en_us.json` 的全小写命名。
