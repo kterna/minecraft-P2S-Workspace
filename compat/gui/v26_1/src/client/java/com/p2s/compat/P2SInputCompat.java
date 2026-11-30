@@ -19,6 +19,7 @@ public final class P2SInputCompat {
     public static final int KEY_BACKSPACE = GLFW.GLFW_KEY_BACKSPACE;
     public static final int KEY_DELETE = GLFW.GLFW_KEY_DELETE;
     public static final int KEY_TAB = GLFW.GLFW_KEY_TAB;
+    public static final int KEY_SPACE = GLFW.GLFW_KEY_SPACE;
     public static final int KEY_UP = GLFW.GLFW_KEY_UP;
     public static final int KEY_DOWN = GLFW.GLFW_KEY_DOWN;
     public static final int KEY_LEFT = GLFW.GLFW_KEY_LEFT;
@@ -28,15 +29,20 @@ public final class P2SInputCompat {
     public static final int KEY_PAGE_UP = GLFW.GLFW_KEY_PAGE_UP;
     public static final int KEY_PAGE_DOWN = GLFW.GLFW_KEY_PAGE_DOWN;
     public static final int KEY_F7 = GLFW.GLFW_KEY_F7;
+    public static final int KEY_F11 = GLFW.GLFW_KEY_F11;
     public static final int KEY_O = GLFW.GLFW_KEY_O;
     public static final int DEFAULT_OPEN_CHAT_KEY = GLFW.GLFW_KEY_O;
     public static final int KEY_1 = GLFW.GLFW_KEY_1;
     public static final int KEY_3 = GLFW.GLFW_KEY_3;
     public static final int KEY_A = GLFW.GLFW_KEY_A;
     public static final int KEY_C = GLFW.GLFW_KEY_C;
+    public static final int KEY_R = GLFW.GLFW_KEY_R;
     public static final int KEY_V = GLFW.GLFW_KEY_V;
     public static final int KEY_X = GLFW.GLFW_KEY_X;
     public static final int MOD_ALT = GLFW.GLFW_MOD_ALT;
+    public static final int MOUSE_LEFT = GLFW.GLFW_MOUSE_BUTTON_LEFT;
+    public static final int MOUSE_RIGHT = GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+    public static final int MOUSE_MIDDLE = GLFW.GLFW_MOUSE_BUTTON_MIDDLE;
 
     private P2SInputCompat() {
     }

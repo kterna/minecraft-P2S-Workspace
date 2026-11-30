@@ -68,4 +68,12 @@ public final class P2SGfx {
     public void popPopupLayer() {
         GlStateManager.popMatrix();
     }
+
+    public static int guiScaledWidth(Minecraft client) {
+        return client == null || client.window == null ? 0 : client.window.getGuiScaledWidth();
+    }
+
+    public static int guiScaledHeight(Minecraft client) {
+        return client == null || client.window == null ? 0 : client.window.getGuiScaledHeight();
+    }
 }

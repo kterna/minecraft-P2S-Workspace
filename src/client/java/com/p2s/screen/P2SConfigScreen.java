@@ -56,15 +56,19 @@ public class P2SConfigScreen extends P2SScreenBase {
     private EditBox riskAutoApplyThresholdInput;
     private EditBox contextWindowTokensInput;
     private EditBox compactKeepRecentTokensInput;
+    private EditBox persistentMemoryMaxGlobalEntriesInput;
+    private EditBox persistentMemoryMaxProjectEntriesInput;
     private P2SMultiLineTextEditor systemPromptEditor;
     private Button toolCallButton;
     private Button streamingButton;
     private Button autoApplyButton;
     private Button confirmRequiredButton;
+    private Button persistentMemoryButton;
     private boolean useToolCall;
     private boolean useStreaming;
     private boolean autoApplyPatch;
     private boolean confirmRequired;
+    private boolean persistentMemoryEnabled;
 
     // Skills tab
     private final List<Button> skillRowButtons = new ArrayList<>();
@@ -322,6 +326,23 @@ public class P2SConfigScreen extends P2SScreenBase {
         p2sAddRenderableWidget(compactKeepRecentTokensInput);
         y += 50 + compactHintHeight(panelWidth);
 
+        persistentMemoryEnabled = P2SClientConfig.isPersistentMemoryEnabled();
+        persistentMemoryButton = p2sAddRenderableWidget(P2SFlatButton.themed(persistentMemoryLabel(), btn -> {
+            persistentMemoryEnabled = !persistentMemoryEnabled;
+            P2SWidgetCompat.setMessage(btn, persistentMemoryLabel());
+        }).bounds(left + 10, y + 14, 220, 20).build());
+
+        persistentMemoryMaxGlobalEntriesInput = new P2SThemedEditBox(this.font, left + 250, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.max_global_memories"));
+        persistentMemoryMaxGlobalEntriesInput.setMaxLength(8);
+        persistentMemoryMaxGlobalEntriesInput.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxGlobalEntries()));
+        p2sAddRenderableWidget(persistentMemoryMaxGlobalEntriesInput);
+
+        persistentMemoryMaxProjectEntriesInput = new P2SThemedEditBox(this.font, left + 440, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.max_project_memories"));
+        persistentMemoryMaxProjectEntriesInput.setMaxLength(8);
+        persistentMemoryMaxProjectEntriesInput.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxProjectEntries()));
+        p2sAddRenderableWidget(persistentMemoryMaxProjectEntriesInput);
+        y += 50 + persistentMemoryHintHeight(panelWidth);
+
         int promptY = y + 14;
         systemPromptEditor = new P2SMultiLineTextEditor(this.font);
         systemPromptEditor.setMaxLength(2048);
@@ -361,6 +382,11 @@ public class P2SConfigScreen extends P2SScreenBase {
                 P2SI18n.tr(confirmRequired ? "screen.p2s.common.on" : "screen.p2s.common.off"));
     }
 
+    private Component persistentMemoryLabel() {
+        return P2SI18n.tr("screen.p2s.config.toggle.persistent_memory",
+                P2SI18n.tr(persistentMemoryEnabled ? "screen.p2s.common.on" : "screen.p2s.common.off"));
+    }
+
     private int llmPromptHeight(int promptY) {
         int available = this.height - promptY - 60;
         if (available <= 0) {
@@ -371,6 +397,10 @@ public class P2SConfigScreen extends P2SScreenBase {
 
     private int compactHintHeight(int panelWidth) {
         return Math.max(this.font.lineHeight, P2STextLine.split(this.font, P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20).size() * (this.font.lineHeight + 1));
+    }
+
+    private int persistentMemoryHintHeight(int panelWidth) {
+        return Math.max(this.font.lineHeight, P2STextLine.split(this.font, P2SI18n.tr("screen.p2s.config.llm.persistent_memory_hint"), panelWidth - 20).size() * (this.font.lineHeight + 1));
     }
 
     private void saveLlmConfig() {
@@ -393,6 +423,8 @@ public class P2SConfigScreen extends P2SScreenBase {
         Integer riskAutoApplyThreshold = parseInteger(riskAutoApplyThresholdInput == null ? "" : riskAutoApplyThresholdInput.getValue());
         Integer contextWindowTokens = parsePositiveInt(contextWindowTokensInput == null ? "" : contextWindowTokensInput.getValue());
         Integer compactKeepRecentTokens = parsePositiveInt(compactKeepRecentTokensInput == null ? "" : compactKeepRecentTokensInput.getValue());
+        Integer persistentMemoryMaxGlobalEntries = parsePositiveInt(persistentMemoryMaxGlobalEntriesInput == null ? "" : persistentMemoryMaxGlobalEntriesInput.getValue());
+        Integer persistentMemoryMaxProjectEntries = parsePositiveInt(persistentMemoryMaxProjectEntriesInput == null ? "" : persistentMemoryMaxProjectEntriesInput.getValue());
         boolean ok = P2SClientConfig.setLlmConfig(
                 apiUrlInput == null ? "" : apiUrlInput.getValue(),
                 apiKeyInput == null ? "" : apiKeyInput.getValue(),
@@ -406,6 +438,8 @@ public class P2SConfigScreen extends P2SScreenBase {
                 riskAutoApplyThreshold,
                 contextWindowTokens,
                 compactKeepRecentTokens,
+                persistentMemoryMaxGlobalEntries,
+                persistentMemoryMaxProjectEntries,
                 systemPromptEditor == null ? "" : systemPromptEditor.getText(),
                 false
         );
@@ -413,6 +447,7 @@ public class P2SConfigScreen extends P2SScreenBase {
             P2SClientConfig.setProtocolOptions(protocol, thinking, temperature);
             P2SClientConfig.setUseStreaming(useStreaming, false);
             P2SClientConfig.setAutoApplyPatch(autoApplyPatch, true);
+            P2SClientConfig.setPersistentMemoryEnabled(persistentMemoryEnabled, true);
             statusText = P2SI18n.tr("screen.p2s.status.saved");
             statusColor = "success";
         } else {
@@ -438,6 +473,8 @@ public class P2SConfigScreen extends P2SScreenBase {
         if (riskAutoApplyThresholdInput != null) riskAutoApplyThresholdInput.setValue(Integer.toString(P2SClientConfig.getRiskAutoApplyThreshold()));
         if (contextWindowTokensInput != null) contextWindowTokensInput.setValue(Integer.toString(P2SClientConfig.getContextWindowTokens()));
         if (compactKeepRecentTokensInput != null) compactKeepRecentTokensInput.setValue(Integer.toString(P2SClientConfig.getCompactKeepRecentTokens()));
+        if (persistentMemoryMaxGlobalEntriesInput != null) persistentMemoryMaxGlobalEntriesInput.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxGlobalEntries()));
+        if (persistentMemoryMaxProjectEntriesInput != null) persistentMemoryMaxProjectEntriesInput.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxProjectEntries()));
         if (systemPromptEditor != null) systemPromptEditor.setText(P2SClientConfig.getExtraInstructions());
         useToolCall = P2SClientConfig.isUseToolCall();
         if (toolCallButton != null) P2SWidgetCompat.setMessage(toolCallButton, toolCallLabel());
@@ -447,6 +484,8 @@ public class P2SConfigScreen extends P2SScreenBase {
         if (autoApplyButton != null) P2SWidgetCompat.setMessage(autoApplyButton, autoApplyLabel());
         confirmRequired = P2SClientConfig.getConfirmRequired();
         if (confirmRequiredButton != null) P2SWidgetCompat.setMessage(confirmRequiredButton, confirmRequiredLabel());
+        persistentMemoryEnabled = P2SClientConfig.isPersistentMemoryEnabled();
+        if (persistentMemoryButton != null) P2SWidgetCompat.setMessage(persistentMemoryButton, persistentMemoryLabel());
         statusText = P2SI18n.tr("screen.p2s.status.reset_to_defaults");
         statusColor = "success";
     }
@@ -683,16 +722,18 @@ public class P2SConfigScreen extends P2SScreenBase {
     @Override
     public boolean p2sMouseClicked(double mouseX, double mouseY, int button) {
         if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.mouseClicked(mouseX, mouseY, button)) {
-            com.p2s.compat.P2SWidgetCompat.setFocused(apiUrlInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(apiKeyInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(modelInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(timeoutInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(sessionTimeoutInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(maxPatchOpsInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(maxBlocksPerCommitInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(riskAutoApplyThresholdInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(contextWindowTokensInput, false);
-            com.p2s.compat.P2SWidgetCompat.setFocused(compactKeepRecentTokensInput, false);
+            P2SWidgetCompat.setFocused(apiUrlInput, false);
+            P2SWidgetCompat.setFocused(apiKeyInput, false);
+            P2SWidgetCompat.setFocused(modelInput, false);
+            P2SWidgetCompat.setFocused(timeoutInput, false);
+            P2SWidgetCompat.setFocused(sessionTimeoutInput, false);
+            P2SWidgetCompat.setFocused(maxPatchOpsInput, false);
+            P2SWidgetCompat.setFocused(maxBlocksPerCommitInput, false);
+            P2SWidgetCompat.setFocused(riskAutoApplyThresholdInput, false);
+            P2SWidgetCompat.setFocused(contextWindowTokensInput, false);
+            P2SWidgetCompat.setFocused(compactKeepRecentTokensInput, false);
+            P2SWidgetCompat.setFocused(persistentMemoryMaxGlobalEntriesInput, false);
+            P2SWidgetCompat.setFocused(persistentMemoryMaxProjectEntriesInput, false);
             return true;
         }
         if (button == 0 && systemPromptEditor != null) {
@@ -730,7 +771,7 @@ public class P2SConfigScreen extends P2SScreenBase {
             case GENERAL:
                 return selectionItemInput == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listOf(selectionItemInput);
             case LLM:
-                return com.p2s.P2SBackport.listOf(apiUrlInput, apiKeyInput, modelInput, temperatureInput, timeoutInput, sessionTimeoutInput, maxPatchOpsInput, maxBlocksPerCommitInput, riskAutoApplyThresholdInput, contextWindowTokensInput, compactKeepRecentTokensInput);
+                return com.p2s.P2SBackport.listOf(apiUrlInput, apiKeyInput, modelInput, temperatureInput, timeoutInput, sessionTimeoutInput, maxPatchOpsInput, maxBlocksPerCommitInput, riskAutoApplyThresholdInput, contextWindowTokensInput, compactKeepRecentTokensInput, persistentMemoryMaxGlobalEntriesInput, persistentMemoryMaxProjectEntriesInput);
             case SKILLS:
                 return com.p2s.P2SBackport.listOf();
             default:
@@ -817,6 +858,14 @@ public class P2SConfigScreen extends P2SScreenBase {
             hintY += this.font.lineHeight + 1;
         }
         y += 50 + compactHintHeight(panelWidth);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_global_memories"), left + 250, y, ThemePaint.color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_project_memories"), left + 440, y, ThemePaint.color("muted"), false);
+        hintY = y + 38;
+        for (P2STextLine line : P2STextLine.split(this.font, P2SI18n.tr("screen.p2s.config.llm.persistent_memory_hint"), panelWidth - 20)) {
+            ThemePaint.text(gfx, this.font, line, left + 10, hintY, ThemePaint.color("faint"), false);
+            hintY += this.font.lineHeight + 1;
+        }
+        y += 50 + persistentMemoryHintHeight(panelWidth);
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.system_prompt"), left + 10, y, ThemePaint.color("muted"), false);
         if (systemPromptEditor != null) {
             systemPromptEditor.render(gfx);

@@ -33,7 +33,8 @@ public abstract class CameraMixin {
         double feetY = entity.lastRenderY + (entity.y - entity.lastRenderY) * partialTick;
         double feetZ = entity.lastRenderZ + (entity.z - entity.lastRenderZ) * partialTick;
         Vec3 orbit = OrbitCamera.position();
-        GlStateManager.method_4445(OrbitCamera.pitch(), 1.0F, 0.0F, 0.0F);
+        float pitch = Math.max(-89.0F, Math.min(89.0F, OrbitCamera.pitch()));
+        GlStateManager.method_4445(pitch, 1.0F, 0.0F, 0.0F);
         GlStateManager.method_4445(OrbitCamera.yaw() + 180.0F, 0.0F, 1.0F, 0.0F);
         GlStateManager.method_4412(feetX - orbit.x, feetY - orbit.y, feetZ - orbit.z);
         info.cancel();

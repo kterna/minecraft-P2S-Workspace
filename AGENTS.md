@@ -39,6 +39,8 @@ Gradle 当前没有强制格式化器。较新的 Java 文件大多使用 4 空�
 
 如果一次编译或构建尝试失败，应立即停止继续重复尝试，并直接告知用户失败原因；不要在未获得用户明确要求的情况下自行连续重试。
 
+集成版与交付 JAR 的隔离实机验收、GUI 键鼠输入、服务端方块断言和截图导出见 [tools/acceptance/README.md](tools/acceptance/README.md)。
+
 ## 常用提权命令集合
 在 Codex CLI / 受限沙箱环境里，以下命令经常因为写入 Gradle 缓存、`.git/` 索引锁或只读目录而需要提权。优先申请**窄前缀**，不要申请过宽的规则。
 
@@ -91,6 +93,6 @@ Pull Request 应包含：
 - 相关 issue 链接，或后续待处理说明（如果有）。
 
 ## 配置与密钥
-运行时配置位于 `config/p2s_client.json`。项目 / 工作区 / 会话 / skills / profiles 还会写入 `config/p2s_projects_v2/`、`config/p2s_sessions_v2/`、`config/p2s_skills/` 等目录。
+运行时配置位于 `config/p2s_client.json`。项目 / 工作区 / 会话 / 长期记忆 / skills / profiles 还会写入 `config/p2s_projects_v2/`、`config/p2s_sessions_v2/`、`config/p2s_memories_v1/`、`config/p2s_skills/` 等目录。
 
 不要提交 API Key、本地配置，或自动生成的世界/项目数据。LLM 协议配置、会话签名回放和参数覆盖范围见 `docs/architecture/llm-transports.md`。协议测试用离线样例，不读取真实凭据。

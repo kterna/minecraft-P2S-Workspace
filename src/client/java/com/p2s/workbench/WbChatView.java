@@ -1,0 +1,996 @@
+package com.p2s.workbench;
+
+import com.p2s.ClientAgentManager;
+import com.p2s.ClientSessionState;
+import com.p2s.P2SBackport;
+import com.p2s.P2SI18n;
+import com.p2s.SubagentManager;
+import com.p2s.compat.P2SGameCompat;
+import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
+import com.p2s.compat.P2SWidgetCompat;
+import com.p2s.screen.widget.P2SThemedEditBox;
+import net.minecraft.client.gui.Font;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Studio Stage 1: Chat Build Workspace.
+ * Displays message turns, live/historical consolidated Tool Progress card (steps, thinking excerpt,
+ * embedded plan, nested script & subagent progress), interactive choice/pending banners, visible
+ * steering queue with Withdraw, @-file context attachment picker, and message composer.
+ */
+public final class WbChatView {
+    private final Font font;
+    private final P2SThemedEditBox inputBox;
+    private final P2SThemedEditBox customChoiceBox;
+    private final Set<String> expandedToolGroups = new HashSet<>();
+    private final List<String> attachedPaths = new ArrayList<>();
+
+    private boolean thinkingExpanded;
+    private boolean atPickerOpen;
+    private int scrollOffset;
+    private int maxScroll;
+    private boolean stickToBottom = true;
+    private int lastMessageCount;
+    private String lastStreamingLenSignature = "";
+
+    private int listX, listY, listW, listH;
+
+    public WbChatView(Font font) {
+        this.font = font;
+        this.inputBox = new P2SThemedEditBox(font, 0, 0, 100, 20, P2SI18n.tr("screen.p2s.wb.input.hint"));
+        this.inputBox.setMaxLength(4096);
+        P2SWidgetCompat.setHint(this.inputBox, P2SI18n.tr("screen.p2s.wb.chat.input_hint"));
+
+        this.customChoiceBox = new P2SThemedEditBox(font, 0, 0, 100, 18, P2SI18n.tr("screen.p2s.wb.chat.custom_choice_hint"));
+        this.customChoiceBox.setMaxLength(512);
+        P2SWidgetCompat.setHint(this.customChoiceBox, P2SI18n.tr("screen.p2s.wb.chat.custom_choice_hint"));
+    }
+
+    public List<P2SThemedEditBox> widgets() {
+        return P2SBackport.listOf(inputBox, customChoiceBox);
+    }
+
+    public void focusInput() {
+        P2SWidgetCompat.setFocused(inputBox, true);
+    }
+
+    public boolean hasFocusedInput() {
+        return P2SWidgetCompat.isFocused(inputBox) || P2SWidgetCompat.isFocused(customChoiceBox);
+    }
+
+    public void render(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            double mx,
+            double my,
+            Runnable onGoReview,
+            Runnable onGoProjects
+    ) {
+        P2SWidgetCompat.setVisible(inputBox, true);
+        P2SWidgetCompat.setVisible(customChoiceBox, false);
+
+        int topBarH = 26;
+        // Stage subheader bar
+        WbUi.rect(gfx, x, y, w, topBarH, WbUi.c("panel"));
+        gfx.fill(x, y + topBarH - 1, x + w, y + topBarH, WbUi.c("line"));
+
+        String titleText = ClientSessionState.hasProject()
+                ? ClientSessionState.getProjectName()
+                : P2SI18n.tr("screen.p2s.wb.chat.session_title").getString();
+        String sizeMeta = ClientSessionState.hasSize()
+                ? (" · " + ClientSessionState.getSizeX() + "×" + ClientSessionState.getSizeY() + "×" + ClientSessionState.getSizeZ())
+                : "";
+
+        int btnNewW = 54;
+        int btnCompW = 68;
+        int rightX = x + w - 8 - btnNewW;
+        WbUi.button(gfx, regions, font, mx, my, rightX, y + 4, btnNewW, 18,
+                P2SI18n.tr("screen.p2s.wb.menu.new_session").getString(),
+                WbIcons.Icon.PLUS, WbUi.ButtonStyle.GHOST,
+                ClientSessionState.hasProject(), false, null, ClientAgentManager::newSession);
+
+        rightX -= btnCompW + 4;
+        WbUi.button(gfx, regions, font, mx, my, rightX, y + 4, btnCompW, 18,
+                P2SI18n.tr("screen.p2s.wb.chat.compact_short").getString(),
+                WbIcons.Icon.COMPACT, WbUi.ButtonStyle.GHOST,
+                ClientAgentManager.canManualCompact(), false,
+                P2SI18n.tr("screen.p2s.wb.menu.compact"), ClientAgentManager::submitManualCompact);
+
+        int titleAvail = Math.max(40, rightX - (x + 10) - 6);
+        gfx.drawString(font, WbUi.clip(font, titleText + sizeMeta, titleAvail), x + 10, y + 9, WbUi.c("text"), false);
+
+        // Compute bottom areas (Queue bar + Attachments + Pending/Choice quick bar + Composer)
+        List<ClientSessionState.QueuedMessageInfo> queued = ClientSessionState.getQueuedMessages();
+        boolean running = ClientAgentManager.isAgentRunning();
+        boolean hasChoice = ClientSessionState.hasPendingChoice();
+        boolean hasPending = ClientSessionState.hasAnyPendingPatch();
+
+        int composerH = 50 + (attachedPaths.isEmpty() ? 0 : 18);
+        int queueH = queued.isEmpty() ? 0 : (16 + queued.size() * 18 + 6);
+        int pendingBannerH = (!running && hasPending) ? 26 : 0;
+        int choiceH = hasChoice ? estimateChoiceBannerH(w - 16) : 0;
+
+        int footerTop = y + h - composerH - queueH - pendingBannerH - choiceH;
+        listX = x + 8;
+        listY = y + topBarH + 4;
+        listW = Math.max(80, w - 16);
+        listH = Math.max(40, footerTop - listY - 4);
+
+        // Track message updates for auto-stick
+        List<ClientSessionState.ChatMessage> messages = ClientSessionState.getMessages();
+        String streamSig = ClientSessionState.isStreaming()
+                ? Integer.toString(ClientSessionState.getStreamingText().length())
+                : "idle";
+        if (messages.size() != lastMessageCount || !streamSig.equals(lastStreamingLenSignature)) {
+            lastMessageCount = messages.size();
+            lastStreamingLenSignature = streamSig;
+            if (stickToBottom) {
+                scrollOffset = Integer.MAX_VALUE;
+            }
+        }
+
+        renderTimeline(gfx, regions, messages, mx, my, onGoProjects);
+
+        int cursorY = listY + listH + 4;
+        if (hasChoice) {
+            renderChoiceBanner(gfx, regions, x + 8, cursorY, w - 16, choiceH - 4, mx, my);
+            cursorY += choiceH;
+        }
+        if (pendingBannerH > 0) {
+            renderPendingBanner(gfx, regions, x + 8, cursorY, w - 16, pendingBannerH - 4, mx, my, onGoReview);
+            cursorY += pendingBannerH;
+        }
+        if (!queued.isEmpty()) {
+            renderQueueBar(gfx, regions, x + 8, cursorY, w - 16, queueH - 4, queued, mx, my);
+            cursorY += queueH;
+        }
+        renderComposer(gfx, regions, x + 8, cursorY, w - 16, composerH - 6, running, mx, my);
+
+        if (atPickerOpen) {
+            renderAtPickerPopup(gfx, regions, x + 8, cursorY - 2, Math.min(260, w - 24), mx, my);
+        }
+    }
+
+    private void renderTimeline(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            List<ClientSessionState.ChatMessage> messages,
+            double mx,
+            double my,
+            Runnable onGoProjects
+    ) {
+        List<TimelineEntry> entries = buildTimelineEntries(messages);
+        boolean showLiveProgress = ClientAgentManager.isAgentRunning()
+                || !ClientSessionState.getRunToolSteps().isEmpty()
+                || !ClientSessionState.getPlanItems().isEmpty()
+                || ClientSessionState.getThinkingWordCount() > 0;
+
+        int innerW = listW - 10;
+        int totalH = 4;
+        if (entries.isEmpty() && !showLiveProgress && !ClientSessionState.isStreaming()) {
+            totalH += estimateWelcomeHeight(innerW);
+        } else {
+            for (TimelineEntry entry : entries) {
+                totalH += estimateEntryHeight(entry, innerW) + 6;
+            }
+            if (showLiveProgress) {
+                totalH += estimateProgressCardHeight(innerW) + 6;
+            }
+            if (ClientSessionState.isStreaming() && !ClientSessionState.getStreamingText().isEmpty()) {
+                totalH += estimateBubbleHeight(ClientSessionState.getStreamingText(), innerW) + 6;
+            }
+        }
+        totalH += 4;
+
+        maxScroll = Math.max(0, totalH - listH);
+        if (scrollOffset > maxScroll) {
+            scrollOffset = maxScroll;
+        }
+        if (scrollOffset < 0) {
+            scrollOffset = 0;
+        }
+        stickToBottom = (maxScroll == 0 || scrollOffset >= maxScroll - 6);
+
+        gfx.enableScissor(listX, listY, listX + listW, listY + listH);
+        int drawY = listY + 4 - scrollOffset;
+
+        if (entries.isEmpty() && !showLiveProgress && !ClientSessionState.isStreaming()) {
+            renderWelcomeCard(gfx, regions, listX + 4, drawY, innerW, mx, my, onGoProjects);
+        } else {
+            for (TimelineEntry entry : entries) {
+                int eh = estimateEntryHeight(entry, innerW);
+                if (drawY + eh >= listY && drawY <= listY + listH) {
+                    renderEntry(gfx, regions, entry, listX + 2, drawY, innerW, mx, my);
+                }
+                drawY += eh + 6;
+            }
+            if (showLiveProgress) {
+                int ph = estimateProgressCardHeight(innerW);
+                if (drawY + ph >= listY && drawY <= listY + listH) {
+                    renderProgressCard(gfx, regions, listX + 2, drawY, innerW, mx, my);
+                }
+                drawY += ph + 6;
+            }
+            if (ClientSessionState.isStreaming() && !ClientSessionState.getStreamingText().isEmpty()) {
+                int sh = estimateBubbleHeight(ClientSessionState.getStreamingText(), innerW);
+                if (drawY + sh >= listY && drawY <= listY + listH) {
+                    renderMessageBubble(gfx, "assistant", ClientSessionState.getStreamingText() + "▍", listX + 2, drawY, innerW, false);
+                }
+            }
+        }
+        gfx.disableScissor();
+        WbUi.drawScrollbar(gfx, listX + listW - 4, listY, listH, listH, totalH, scrollOffset);
+    }
+
+    private void renderWelcomeCard(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            double mx,
+            double my,
+            Runnable onGoProjects
+    ) {
+        int curY = y + 8;
+        WbIcons.drawLogo(gfx, x + 2, curY, 1);
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.welcome.title"), x + 24, curY + 4, WbUi.c("text"), false);
+        curY += 24;
+
+        String bodyKey = ClientSessionState.hasProject() ? "screen.p2s.wb.welcome.body" : "screen.p2s.wb.welcome.no_project";
+        List<String> lines = WbUi.wrapLines(font, P2SI18n.tr(bodyKey).getString(), w - 8);
+        for (String line : lines) {
+            gfx.drawString(font, line, x + 2, curY, WbUi.c("muted"), false);
+            curY += font.lineHeight + 2;
+        }
+        curY += 6;
+
+        if (!ClientSessionState.hasProject()) {
+            WbUi.button(gfx, regions, font, mx, my, x + 2, curY, 130, 20,
+                    P2SI18n.tr("screen.p2s.wb.nav.projects").getString(),
+                    WbIcons.Icon.PROJECTS, WbUi.ButtonStyle.PRIMARY, true, false, null, onGoProjects);
+            return;
+        }
+
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.welcome.try"), x + 2, curY, WbUi.c("faint"), false);
+        curY += font.lineHeight + 4;
+        for (int i = 1; i <= 3; i++) {
+            String ex = P2SI18n.tr("screen.p2s.wb.example." + i).getString();
+            List<String> exLines = WbUi.wrapLines(font, ex, w - 26);
+            int cardH = Math.max(20, exLines.size() * (font.lineHeight + 2) + 8);
+            boolean hov = WbUi.isHovered(mx, my, x + 2, curY, w - 4, cardH);
+            WbUi.card(gfx, x + 2, curY, w - 4, cardH, hov ? "raised" : "inset", hov ? "accent" : "line");
+            WbIcons.draw(gfx, WbIcons.Icon.SEND, x + 8, curY + (cardH - 9) / 2, WbUi.c("accent"));
+            int ly = curY + 4;
+            for (String el : exLines) {
+                gfx.drawString(font, el, x + 21, ly, WbUi.c("text"), false);
+                ly += font.lineHeight + 2;
+            }
+            regions.addClick(x + 2, curY, w - 4, cardH, () -> ClientAgentManager.submitUserMessage(ex, ex));
+            curY += cardH + 5;
+        }
+    }
+
+    private int estimateWelcomeHeight(int w) {
+        int h = 36;
+        String bodyKey = ClientSessionState.hasProject() ? "screen.p2s.wb.welcome.body" : "screen.p2s.wb.welcome.no_project";
+        h += WbUi.wrapLines(font, P2SI18n.tr(bodyKey).getString(), w - 8).size() * (font.lineHeight + 2) + 18;
+        if (ClientSessionState.hasProject()) {
+            h += 14;
+            for (int i = 1; i <= 3; i++) {
+                String ex = P2SI18n.tr("screen.p2s.wb.example." + i).getString();
+                h += Math.max(20, WbUi.wrapLines(font, ex, w - 26).size() * (font.lineHeight + 2) + 8) + 5;
+            }
+        } else {
+            h += 28;
+        }
+        return h;
+    }
+
+    private void renderEntry(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            TimelineEntry entry,
+            int x,
+            int y,
+            int w,
+            double mx,
+            double my
+    ) {
+        if (entry.toolGroup() != null) {
+            renderToolGroupCard(gfx, regions, entry.toolGroup(), x, y, w, mx, my);
+            return;
+        }
+        ClientSessionState.ChatMessage msg = entry.message();
+        boolean isUser = P2SI18n.isUserRole(msg.role());
+        boolean isSystem = !isUser && !P2SI18n.ROLE_ASSISTANT.equals(msg.role()) && !"assistant".equalsIgnoreCase(msg.role());
+        String roleKey = isUser ? "user" : (isSystem ? "system" : "assistant");
+        renderMessageBubble(gfx, roleKey, msg.text(), x, y, w, false);
+    }
+
+    private void renderMessageBubble(
+            P2SGfx gfx,
+            String role,
+            String text,
+            int x,
+            int y,
+            int w,
+            boolean error
+    ) {
+        int avatarSize = 18;
+        int boxX = x + avatarSize + 6;
+        int boxW = Math.max(40, w - avatarSize - 6);
+        List<String> lines = WbUi.wrapLines(font, text, boxW - 14);
+        int boxH = Math.max(22, lines.size() * (font.lineHeight + 2) + 10);
+
+        boolean isUser = "user".equals(role);
+        boolean isSystem = "system".equals(role);
+
+        // Avatar badge
+        int avBg = isUser ? WbUi.c("accent") : (isSystem ? WbUi.c("inset") : WbUi.c("panel"));
+        int avBd = isUser ? WbUi.c("accent") : WbUi.c("line");
+        WbUi.box(gfx, x, y + 1, avatarSize, avatarSize, avBg, avBd);
+        if (isUser) {
+            String u = P2SI18n.tr("screen.p2s.wb.chat.avatar_you").getString();
+            String uShort = u.isEmpty() ? "U" : u.substring(0, 1);
+            gfx.drawString(font, uShort, x + (avatarSize - font.width(uShort)) / 2, y + 5, WbUi.c("on-accent"), false);
+        } else if (isSystem) {
+            WbIcons.draw(gfx, WbIcons.Icon.WARNING, x + 4, y + 5, WbUi.c("muted"));
+        } else {
+            WbIcons.drawLogo(gfx, x + 1, y + 1, 1);
+        }
+
+        // Message card
+        String bgField = isUser ? "raised" : (isSystem ? "inset" : "panel");
+        String accentField = error ? "danger" : (isUser ? "accent" : (isSystem ? "line" : "info"));
+        WbUi.accentCard(gfx, boxX, y, boxW, boxH, bgField, accentField);
+
+        int ty = y + 5;
+        int ink = isSystem ? WbUi.c("muted") : WbUi.c("text");
+        for (String line : lines) {
+            gfx.drawString(font, line, boxX + 8, ty, ink, false);
+            ty += font.lineHeight + 2;
+        }
+    }
+
+    private int estimateBubbleHeight(String text, int w) {
+        int boxW = Math.max(40, w - 24);
+        List<String> lines = WbUi.wrapLines(font, text, boxW - 14);
+        return Math.max(22, lines.size() * (font.lineHeight + 2) + 10);
+    }
+
+    private void renderToolGroupCard(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            List<ClientSessionState.ChatMessage> group,
+            int x,
+            int y,
+            int w,
+            double mx,
+            double my
+    ) {
+        String key = group.get(0).id();
+        boolean expanded = expandedToolGroups.contains(key);
+        int errCount = 0;
+        for (ClientSessionState.ChatMessage m : group) {
+            if (ClientSessionState.MESSAGE_KIND_TOOL_ERROR.equals(m.kind())) {
+                errCount++;
+            }
+        }
+        int cardH = 20;
+        List<String> detailLines = new ArrayList<>();
+        if (expanded) {
+            for (ClientSessionState.ChatMessage m : group) {
+                detailLines.addAll(WbUi.wrapLines(font, "• " + m.text(), w - 20));
+            }
+            cardH += Math.min(160, detailLines.size() * (font.lineHeight + 2) + 8);
+        }
+
+        boolean hov = WbUi.isHovered(mx, my, x, y, w, 20);
+        WbUi.box(gfx, x, y, w, cardH, WbUi.c("inset"), hov ? WbUi.c("focus") : WbUi.c("line"));
+        int dotCol = errCount > 0 ? WbUi.c("tool-failed") : WbUi.c("tool-done");
+        WbUi.rect(gfx, x + 7, y + 7, 5, 5, dotCol);
+
+        String label = P2SI18n.tr("screen.p2s.wb.chat.tool_group", group.size(),
+                errCount > 0 ? (" (" + errCount + " " + P2SI18n.tr("screen.p2s.wb.chat.errors").getString() + ")") : "").getString();
+        gfx.drawString(font, WbUi.clip(font, label, w - 42), x + 17, y + 6, WbUi.c("muted"), false);
+        String toggle = expanded ? "[-]" : "[+]";
+        gfx.drawString(font, toggle, x + w - font.width(toggle) - 7, y + 6, WbUi.c("faint"), false);
+
+        regions.addClick(x, y, w, 20, () -> {
+            if (expanded) {
+                expandedToolGroups.remove(key);
+            } else {
+                expandedToolGroups.add(key);
+            }
+        });
+
+        if (expanded && !detailLines.isEmpty()) {
+            gfx.fill(x + 1, y + 20, x + w - 1, y + 21, WbUi.c("line"));
+            int ly = y + 24;
+            int limitY = y + cardH - font.lineHeight - 2;
+            for (String dl : detailLines) {
+                if (ly > limitY) {
+                    break;
+                }
+                gfx.drawString(font, dl, x + 10, ly, WbUi.c("faint"), false);
+                ly += font.lineHeight + 2;
+            }
+        }
+    }
+
+    private void renderProgressCard(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, double mx, double my) {
+        int cardH = estimateProgressCardHeight(w);
+        boolean running = ClientAgentManager.isAgentRunning();
+        List<ClientSessionState.RunToolStep> steps = ClientSessionState.getRunToolSteps();
+        List<ClientSessionState.PlanItem> plan = ClientSessionState.getPlanItems();
+        List<SubagentManager.SubagentSummary> subagents = SubagentManager.listSubagentSummaries(ClientSessionState.getSessionId());
+        int thinkWords = ClientSessionState.getThinkingWordCount();
+
+        WbUi.accentCard(gfx, x, y, w, cardH, "panel", running ? "tool-running" : "tool-done");
+
+        int curY = y + 6;
+        // Top header row: status + elapsed + Stop button + Thinking toggle
+        int dotCol = running ? WbUi.c("tool-running") : WbUi.c("tool-done");
+        WbUi.rect(gfx, x + 8, curY + 3, 6, 6, dotCol);
+
+        long startMs = ClientSessionState.getRunStartedAtMs();
+        long endMs = running || ClientSessionState.getRunEndedAtMs() == 0L ? System.currentTimeMillis() : ClientSessionState.getRunEndedAtMs();
+        String sec = startMs > 0L ? String.format("%.1fs", Math.max(0.0, (endMs - startMs) / 1000.0)) : "";
+        String header = P2SI18n.tr(running ? "screen.p2s.wb.chat.progress_running" : "screen.p2s.wb.chat.progress_done",
+                steps.size()).getString() + (sec.isEmpty() ? "" : " · " + sec);
+
+        int rightCursor = x + w - 8;
+        if (running) {
+            String stopTxt = P2SI18n.tr("screen.p2s.chat.stop").getString();
+            int stopW = Math.max(52, font.width(stopTxt) + 24);
+            rightCursor -= stopW;
+            WbUi.button(gfx, regions, font, mx, my, rightCursor, curY - 2, stopW, 15,
+                    stopTxt, WbIcons.Icon.STOP, WbUi.ButtonStyle.DANGER, true, false, null, ClientAgentManager::stopCurrentRun);
+            rightCursor -= 4;
+        }
+        if (thinkWords > 0) {
+            String thinkLabel = P2SI18n.tr("screen.p2s.wb.chat.thinking_words", thinkWords).getString();
+            int tw = Math.min(96, font.width(thinkLabel) + 18);
+            rightCursor -= tw;
+            WbUi.button(gfx, regions, font, mx, my, rightCursor, curY - 2, tw, 15,
+                    thinkLabel, WbIcons.Icon.THINKING, WbUi.ButtonStyle.GHOST, true, thinkingExpanded,
+                    null, () -> thinkingExpanded = !thinkingExpanded);
+            rightCursor -= 4;
+        }
+        gfx.drawString(font, WbUi.clip(font, header, Math.max(20, rightCursor - (x + 18))), x + 18, curY + 1, WbUi.c("text"), false);
+        curY += 16;
+
+        // Segmented progress bar across tool steps
+        if (!steps.isEmpty()) {
+            int barW = w - 16;
+            int barX = x + 8;
+            int count = Math.min(steps.size(), 18);
+            int gap = 2;
+            int segW = Math.max(4, (barW - gap * Math.max(0, count - 1)) / count);
+            for (int i = 0; i < count; i++) {
+                ClientSessionState.RunToolStep s = steps.get(steps.size() - count + i);
+                int col;
+                switch (s.state()) {
+                    case "running":
+                        col = WbUi.c("tool-running");
+                        break;
+                    case "error":
+                        col = WbUi.c("tool-failed");
+                        break;
+                    default:
+                        col = WbUi.c("tool-done");
+                        break;
+                }
+                WbUi.rect(gfx, barX + i * (segW + gap), curY, segW, 4, col);
+            }
+            curY += 8;
+        }
+
+        // Expanded Thinking excerpt
+        if (thinkingExpanded && thinkWords > 0) {
+            List<String> tLines = WbUi.wrapLines(font, ClientSessionState.getThinkingText(), w - 24);
+            int show = Math.min(4, tLines.size());
+            int th = show * (font.lineHeight + 1) + 6;
+            WbUi.card(gfx, x + 8, curY, w - 16, th, "inset", "line");
+            int ly = curY + 3;
+            for (int i = tLines.size() - show; i < tLines.size(); i++) {
+                gfx.drawString(font, tLines.get(i), x + 12, ly, WbUi.c("faint"), false);
+                ly += font.lineHeight + 1;
+            }
+            curY += th + 4;
+        }
+
+        // Embedded Plan Checklist
+        if (!plan.isEmpty()) {
+            gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.chat.plan_title").getString(), x + 8, curY, WbUi.c("accent"), false);
+            curY += font.lineHeight + 2;
+            for (ClientSessionState.PlanItem item : plan) {
+                int stCol;
+                String sym;
+                switch (item.status()) {
+                    case "completed":
+                        stCol = WbUi.c("tool-done");
+                        sym = "[✓]";
+                        break;
+                    case "in_progress":
+                        stCol = WbUi.c("tool-running");
+                        sym = "[▶]";
+                        break;
+                    default:
+                        stCol = WbUi.c("faint");
+                        sym = "[ ]";
+                        break;
+                }
+                gfx.drawString(font, sym, x + 10, curY, stCol, false);
+                gfx.drawString(font, WbUi.clip(font, item.step(), w - 40), x + 32, curY, WbUi.c("text"), false);
+                curY += font.lineHeight + 2;
+            }
+            curY += 2;
+        }
+
+        // Recent tool execution steps (up to last 6 shown concisely)
+        int stepStart = Math.max(0, steps.size() - 6);
+        for (int i = stepStart; i < steps.size(); i++) {
+            ClientSessionState.RunToolStep st = steps.get(i);
+            WbIcons.Icon icon;
+            int stCol;
+            switch (st.state()) {
+                case "error":
+                    icon = WbIcons.Icon.CROSS;
+                    stCol = WbUi.c("tool-failed");
+                    break;
+                case "running":
+                    icon = WbIcons.Icon.CLOCK;
+                    stCol = WbUi.c("tool-running");
+                    break;
+                default:
+                    icon = WbIcons.Icon.CHECK;
+                    stCol = WbUi.c("tool-done");
+                    break;
+            }
+            WbIcons.draw(gfx, icon, x + 9, curY, stCol);
+            long durMs = ("running".equals(st.state()) ? System.currentTimeMillis() : st.endedAtMs()) - st.startedAtMs();
+            String durTxt = st.startedAtMs() > 0 ? String.format("%.1fs", Math.max(0.0, durMs / 1000.0)) : "";
+            int durW = font.width(durTxt);
+            gfx.drawString(font, WbUi.clip(font, st.summary(), w - 38 - durW), x + 22, curY + 1,
+                    "running".equals(st.state()) ? WbUi.c("text") : WbUi.c("muted"), false);
+            if (!durTxt.isEmpty()) {
+                gfx.drawString(font, durTxt, x + w - 9 - durW, curY + 1, WbUi.c("faint"), false);
+            }
+            curY += font.lineHeight + 2;
+
+            // Nested script calls (max 3 shown under the script step)
+            if (st.nestedLines() != null && !st.nestedLines().isEmpty()) {
+                int nestedCount = Math.min(3, st.nestedLines().size());
+                for (int n = 0; n < nestedCount; n++) {
+                    String nl = st.nestedLines().get(n);
+                    gfx.fill(x + 14, curY, x + 15, curY + font.lineHeight, WbUi.c("line"));
+                    gfx.drawString(font, WbUi.clip(font, nl, w - 32), x + 20, curY, WbUi.c("faint"), false);
+                    curY += font.lineHeight + 1;
+                }
+            }
+        }
+
+        // Subagents progress
+        if (!subagents.isEmpty()) {
+            int shown = 0;
+            for (SubagentManager.SubagentSummary sa : subagents) {
+                if (shown >= 3) {
+                    break;
+                }
+                boolean saActive = "running".equalsIgnoreCase(sa.status()) || "queued".equalsIgnoreCase(sa.status());
+                int saCol = saActive ? WbUi.c("info") : WbUi.c("muted");
+                String label = "↳ [" + (P2SBackport.isBlank(sa.profileName()) ? sa.profileId() : sa.profileName()) + "] "
+                        + (P2SBackport.isBlank(sa.summary()) ? sa.task() : sa.summary()) + " · " + sa.status();
+                gfx.drawString(font, WbUi.clip(font, label, w - 22), x + 12, curY, saCol, false);
+                curY += font.lineHeight + 2;
+                shown++;
+            }
+        }
+    }
+
+    private int estimateProgressCardHeight(int w) {
+        List<ClientSessionState.RunToolStep> steps = ClientSessionState.getRunToolSteps();
+        List<ClientSessionState.PlanItem> plan = ClientSessionState.getPlanItems();
+        List<SubagentManager.SubagentSummary> subagents = SubagentManager.listSubagentSummaries(ClientSessionState.getSessionId());
+
+        int h = 24; // header
+        if (!steps.isEmpty()) {
+            h += 8;
+        }
+        if (thinkingExpanded && ClientSessionState.getThinkingWordCount() > 0) {
+            int show = Math.min(4, WbUi.wrapLines(font, ClientSessionState.getThinkingText(), w - 24).size());
+            h += show * (font.lineHeight + 1) + 10;
+        }
+        if (!plan.isEmpty()) {
+            h += font.lineHeight + 4 + plan.size() * (font.lineHeight + 2);
+        }
+        int stepStart = Math.max(0, steps.size() - 6);
+        for (int i = stepStart; i < steps.size(); i++) {
+            h += font.lineHeight + 2;
+            ClientSessionState.RunToolStep st = steps.get(i);
+            if (st.nestedLines() != null && !st.nestedLines().isEmpty()) {
+                h += Math.min(3, st.nestedLines().size()) * (font.lineHeight + 1);
+            }
+        }
+        h += Math.min(3, subagents.size()) * (font.lineHeight + 2);
+        return h + 6;
+    }
+
+    private void renderChoiceBanner(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            double mx,
+            double my
+    ) {
+        ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
+        if (choice == null) {
+            return;
+        }
+        WbUi.accentCard(gfx, x, y, w, h, "inset", "info");
+        int cy = y + 5;
+        gfx.drawString(font, WbUi.clip(font, choice.prompt(), w - 16), x + 8, cy, WbUi.c("text"), false);
+        cy += font.lineHeight + 4;
+
+        int ox = x + 8;
+        for (ClientSessionState.ChoiceOption opt : choice.options()) {
+            int bw = Math.min(w - 16, Math.max(54, font.width(opt.label()) + 16));
+            if (ox + bw > x + w - 8) {
+                ox = x + 8;
+                cy += 20;
+            }
+            WbUi.button(gfx, regions, font, mx, my, ox, cy, bw, 17,
+                    opt.label(), null, WbUi.ButtonStyle.SECONDARY, true, false,
+                    P2SBackport.isBlank(opt.description()) ? null : P2SGameCompat.literal(opt.description()),
+                    () -> ClientAgentManager.submitChoiceSelection(opt.id()));
+            ox += bw + 4;
+        }
+        cy += 20;
+
+        // Custom choice quick reply
+        int sendW = 50;
+        int boxW = Math.max(60, w - 16 - sendW - 4);
+        P2SWidgetCompat.setVisible(customChoiceBox, true);
+        P2SWidgetCompat.setX(customChoiceBox, x + 8);
+        P2SWidgetCompat.setY(customChoiceBox, cy);
+        P2SWidgetCompat.setWidth(customChoiceBox, boxW);
+        customChoiceBox.renderBox(gfx, (int) mx, (int) my, 0f);
+        WbUi.button(gfx, regions, font, mx, my, x + 8 + boxW + 4, cy, sendW, 18,
+                P2SI18n.tr("screen.p2s.wb.chat.send").getString(),
+                null, WbUi.ButtonStyle.PRIMARY, !P2SBackport.isBlank(customChoiceBox.getValue()), false, null,
+                () -> {
+                    String val = customChoiceBox.getValue().trim();
+                    if (!P2SBackport.isBlank(val)) {
+                        customChoiceBox.setValue("");
+                        ClientAgentManager.submitCustomChoice(val);
+                    }
+                });
+    }
+
+    private int estimateChoiceBannerH(int w) {
+        ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
+        if (choice == null || choice.options() == null) {
+            return 0;
+        }
+        int rows = 1;
+        int ox = 8;
+        for (ClientSessionState.ChoiceOption opt : choice.options()) {
+            int bw = Math.min(w - 16, Math.max(54, font.width(opt.label()) + 16));
+            if (ox + bw > w - 8) {
+                ox = 8;
+                rows++;
+            }
+            ox += bw + 4;
+        }
+        return 14 + font.lineHeight + rows * 20 + 24;
+    }
+
+    private void renderPendingBanner(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            double mx,
+            double my,
+            Runnable onGoReview
+    ) {
+        int count = ClientSessionState.getPendingWorkspacePaths().size();
+        WbUi.accentCard(gfx, x, y, w, h, "inset", "warning");
+        String txt = P2SI18n.tr("screen.p2s.wb.chat.pending_banner", count).getString();
+        String applyTxt = P2SI18n.tr("screen.p2s.wb.apply_all", count).getString();
+        String revTxt = P2SI18n.tr("screen.p2s.wb.chat.go_review").getString();
+        int btnApplyW = Math.max(76, font.width(applyTxt) + 14);
+        int btnRevW = Math.max(58, font.width(revTxt) + 14);
+        gfx.drawString(font, WbUi.clip(font, txt, Math.max(40, w - btnApplyW - btnRevW - 24)), x + 8, y + 7, WbUi.c("warning"), false);
+
+        WbUi.button(gfx, regions, font, mx, my, x + w - 6 - btnRevW, y + 3, btnRevW, 16,
+                revTxt, null, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false, null, onGoReview);
+        WbUi.button(gfx, regions, font, mx, my, x + w - 10 - btnRevW - btnApplyW, y + 3, btnApplyW, 16,
+                applyTxt, null, WbUi.ButtonStyle.PRIMARY, true, false, null, ClientAgentManager::submitPatchApplyAll);
+    }
+
+    private void renderQueueBar(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            List<ClientSessionState.QueuedMessageInfo> queued,
+            double mx,
+            double my
+    ) {
+        WbUi.accentCard(gfx, x, y, w, h, "inset", "warning");
+        String hdr = P2SI18n.tr("screen.p2s.wb.chat.queue_header", queued.size()).getString();
+        gfx.drawString(font, WbUi.clip(font, hdr, w - 16), x + 8, y + 4, WbUi.c("warning"), false);
+
+        int ry = y + 16;
+        for (int i = 0; i < queued.size(); i++) {
+            ClientSessionState.QueuedMessageInfo q = queued.get(i);
+            int idx = i;
+            int wdW = 42;
+            String line = (i + 1) + ". " + q.displayText();
+            gfx.drawString(font, WbUi.clip(font, line, w - wdW - 22), x + 10, ry + 3, WbUi.c("text"), false);
+            WbUi.button(gfx, regions, font, mx, my, x + w - wdW - 6, ry, wdW, 15,
+                    P2SI18n.tr("screen.p2s.wb.chat.withdraw").getString(),
+                    null, WbUi.ButtonStyle.DANGER, true, false, null, () -> {
+                        String withdrawn = ClientAgentManager.withdrawQueuedMessage(idx);
+                        if (withdrawn != null && !P2SBackport.isBlank(withdrawn)) {
+                            inputBox.setValue(withdrawn);
+                            P2SWidgetCompat.setFocused(inputBox, true);
+                        }
+                    });
+            ry += 18;
+        }
+    }
+
+    private void renderComposer(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            int x,
+            int y,
+            int w,
+            int h,
+            boolean running,
+            double mx,
+            double my
+    ) {
+        WbUi.card(gfx, x, y, w, h, "panel", "line");
+        int curY = y + 4;
+
+        // Attached @file chips strip
+        if (!attachedPaths.isEmpty()) {
+            int cx = x + 6;
+            for (int i = 0; i < attachedPaths.size(); i++) {
+                String path = attachedPaths.get(i);
+                String chip = "@" + (path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path) + " ×";
+                int cw = font.width(chip) + 8;
+                if (cx + cw > x + w - 6) {
+                    break;
+                }
+                WbUi.box(gfx, cx, curY, cw, 13, WbUi.c("selected"), WbUi.c("accent"));
+                gfx.drawString(font, chip, cx + 4, curY + 3, WbUi.c("accent"), false);
+                final int rmIdx = i;
+                regions.addClick(cx, curY, cw, 13, () -> attachedPaths.remove(rmIdx));
+                cx += cw + 4;
+            }
+            curY += 17;
+        }
+
+        int atW = 54;
+        int sendW = 56;
+        int boxW = Math.max(60, w - 18 - atW - sendW);
+
+        WbUi.button(gfx, regions, font, mx, my, x + 6, curY + 1, atW, 20,
+                P2SI18n.tr("screen.p2s.wb.chat.attach").getString(),
+                WbIcons.Icon.AT, WbUi.ButtonStyle.SECONDARY,
+                !ClientSessionState.getWorkspaceFiles().isEmpty(), atPickerOpen,
+                P2SI18n.tr("screen.p2s.wb.chat.attach_tip"),
+                () -> atPickerOpen = !atPickerOpen);
+
+        P2SWidgetCompat.setX(inputBox, x + 6 + atW + 4);
+        P2SWidgetCompat.setY(inputBox, curY + 1);
+        P2SWidgetCompat.setWidth(inputBox, boxW);
+        inputBox.renderBox(gfx, (int) mx, (int) my, 0f);
+
+        String sendLabel = P2SI18n.tr(running ? "screen.p2s.wb.chat.queue_btn" : "screen.p2s.wb.chat.send").getString();
+        WbUi.button(gfx, regions, font, mx, my, x + 6 + atW + 4 + boxW + 4, curY + 1, sendW, 20,
+                sendLabel, WbIcons.Icon.SEND,
+                running ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.PRIMARY,
+                !inputBox.getValue().trim().isEmpty(), false, null, this::submitComposer);
+
+        // Context usage mini bar at bottom of composer
+        int footY = curY + 25;
+        int used = ClientSessionState.getContextUsedTokens();
+        int max = Math.max(1000, ClientSessionState.getContextMaxTokens());
+        if (used > 0) {
+            String ctxTxt = "Ctx " + formatTokens(used) + " / " + formatTokens(max);
+            gfx.drawString(font, ctxTxt, x + 8, footY, WbUi.c("faint"), false);
+            int barX = x + 12 + font.width(ctxTxt);
+            int barW = Math.min(90, Math.max(30, w - (barX - x) - 10));
+            WbUi.drawProgressBar(gfx, barX, footY + 2, barW, 5, Math.min(1f, (float) used / max),
+                    ((float) used / max) > 0.78f ? WbUi.c("warning") : WbUi.c("accent"));
+        } else {
+            gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.chat.composer_tip").getString(), x + 8, footY, WbUi.c("faint"), false);
+        }
+    }
+
+    private void renderAtPickerPopup(P2SGfx gfx, WbUi.Regions regions, int x, int bottomY, int w, double mx, double my) {
+        List<ClientSessionState.WorkspaceFileInfo> files = ClientSessionState.getWorkspaceFiles();
+        int count = Math.min(8, files.size());
+        int rowH = 18;
+        int popH = Math.max(26, count * rowH + 22);
+        int topY = Math.max(40, bottomY - popH);
+        WbUi.card(gfx, x, topY, w, popH, "panel", "accent");
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.chat.pick_file").getString(), x + 8, topY + 5, WbUi.c("accent"), false);
+        WbUi.button(gfx, regions, font, mx, my, x + w - 18, topY + 3, 14, 14, "×", null,
+                WbUi.ButtonStyle.GHOST, true, false, null, () -> atPickerOpen = false);
+
+        int ry = topY + 20;
+        for (int i = 0; i < count; i++) {
+            ClientSessionState.WorkspaceFileInfo f = files.get(i);
+            boolean sel = attachedPaths.contains(f.path());
+            boolean hov = WbUi.isHovered(mx, my, x + 4, ry, w - 8, rowH - 1);
+            WbUi.box(gfx, x + 4, ry, w - 8, rowH - 2, sel ? WbUi.c("selected") : (hov ? WbUi.c("hover") : WbUi.c("inset")),
+                    sel ? WbUi.c("accent") : WbUi.c("line"));
+            WbIcons.draw(gfx, WbIcons.Icon.FILE, x + 8, ry + 4, sel ? WbUi.c("accent") : WbUi.c("muted"));
+            gfx.drawString(font, WbUi.clip(font, f.path(), w - 34), x + 22, ry + 4, WbUi.c("text"), false);
+            regions.addClick(x + 4, ry, w - 8, rowH - 2, () -> {
+                if (attachedPaths.contains(f.path())) {
+                    attachedPaths.remove(f.path());
+                } else {
+                    attachedPaths.add(f.path());
+                }
+            });
+            ry += rowH;
+        }
+    }
+
+    private void submitComposer() {
+        String text = inputBox.getValue().trim();
+        if (text.isEmpty()) {
+            return;
+        }
+        StringBuilder fullPrompt = new StringBuilder();
+        StringBuilder visible = new StringBuilder();
+        if (!attachedPaths.isEmpty()) {
+            fullPrompt.append("Referenced workspace files:\n");
+            for (String p : attachedPaths) {
+                fullPrompt.append("- @workspace/").append(p).append('\n');
+                visible.append('@').append(p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p).append(' ');
+            }
+            fullPrompt.append('\n');
+            visible.append("· ");
+        }
+        fullPrompt.append(text);
+        visible.append(text);
+        inputBox.setValue("");
+        attachedPaths.clear();
+        atPickerOpen = false;
+        stickToBottom = true;
+        ClientAgentManager.submitUserMessage(fullPrompt.toString(), visible.toString());
+    }
+
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (atPickerOpen && keyCode == P2SInputCompat.KEY_ESCAPE) {
+            atPickerOpen = false;
+            return true;
+        }
+        if (P2SWidgetCompat.isFocused(customChoiceBox)) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
+                String val = customChoiceBox.getValue().trim();
+                if (!P2SBackport.isBlank(val)) {
+                    customChoiceBox.setValue("");
+                    ClientAgentManager.submitCustomChoice(val);
+                }
+                return true;
+            }
+            return P2SWidgetCompat.keyPressed(customChoiceBox, keyCode, scanCode, modifiers);
+        }
+        if (P2SWidgetCompat.isFocused(inputBox)) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
+                submitComposer();
+                return true;
+            }
+            return P2SWidgetCompat.keyPressed(inputBox, keyCode, scanCode, modifiers);
+        }
+        return false;
+    }
+
+    public boolean charTyped(char ch, int modifiers) {
+        if (P2SWidgetCompat.isFocused(customChoiceBox)) {
+            return P2SWidgetCompat.charTyped(customChoiceBox, ch, modifiers);
+        }
+        if (P2SWidgetCompat.isFocused(inputBox)) {
+            return P2SWidgetCompat.charTyped(inputBox, ch, modifiers);
+        }
+        return false;
+    }
+
+    public boolean mouseScrolled(double mx, double my, double deltaY) {
+        if (mx < listX || mx >= listX + listW || my < listY || my >= listY + listH) {
+            return false;
+        }
+        scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - (int) Math.round(deltaY * 22)));
+        return true;
+    }
+
+    private List<TimelineEntry> buildTimelineEntries(List<ClientSessionState.ChatMessage> messages) {
+        List<TimelineEntry> out = new ArrayList<>();
+        List<ClientSessionState.ChatMessage> toolRun = new ArrayList<>();
+        for (ClientSessionState.ChatMessage msg : messages) {
+            if (msg == null || msg.text() == null || P2SBackport.isBlank(msg.text())) {
+                continue;
+            }
+            boolean isTool = ClientSessionState.MESSAGE_KIND_TOOL_CALL.equals(msg.kind())
+                    || ClientSessionState.MESSAGE_KIND_TOOL_ERROR.equals(msg.kind());
+            if (isTool) {
+                toolRun.add(msg);
+            } else {
+                if (!toolRun.isEmpty()) {
+                    out.add(new TimelineEntry(null, P2SBackport.listCopyOf(toolRun)));
+                    toolRun.clear();
+                }
+                out.add(new TimelineEntry(msg, null));
+            }
+        }
+        if (!toolRun.isEmpty()) {
+            out.add(new TimelineEntry(null, P2SBackport.listCopyOf(toolRun)));
+        }
+        return out;
+    }
+
+    private int estimateEntryHeight(TimelineEntry entry, int w) {
+        if (entry.toolGroup() != null) {
+            List<ClientSessionState.ChatMessage> g = entry.toolGroup();
+            if (!expandedToolGroups.contains(g.get(0).id())) {
+                return 20;
+            }
+            int lines = 0;
+            for (ClientSessionState.ChatMessage m : g) {
+                lines += WbUi.wrapLines(font, "• " + m.text(), w - 20).size();
+            }
+            return 20 + Math.min(160, lines * (font.lineHeight + 2) + 8);
+        }
+        return estimateBubbleHeight(entry.message().text(), w);
+    }
+
+    private static String formatTokens(int tokens) {
+        return tokens >= 1000 ? (tokens / 1000) + "k" : Integer.toString(tokens);
+    }
+
+    private static final class TimelineEntry {
+        private final ClientSessionState.ChatMessage message;
+        private final List<ClientSessionState.ChatMessage> toolGroup;
+
+        private TimelineEntry(ClientSessionState.ChatMessage message, List<ClientSessionState.ChatMessage> toolGroup) {
+            this.message = message;
+            this.toolGroup = toolGroup;
+        }
+
+        public ClientSessionState.ChatMessage message() {
+            return message;
+        }
+
+        public List<ClientSessionState.ChatMessage> toolGroup() {
+            return toolGroup;
+        }
+    }
+}

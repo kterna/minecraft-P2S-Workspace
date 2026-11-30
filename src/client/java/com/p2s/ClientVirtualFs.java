@@ -170,7 +170,12 @@ final class ClientVirtualFs implements VirtualFs {
             }
             files.add(VfsPaths.SKILLS + "/" + meta.id() + "/SKILL.md");
             for (SkillStore.SubdocMeta subdoc : SkillStore.listSubdocs(meta.id())) {
-                files.add(VfsPaths.SKILLS + "/" + meta.id() + "/subdocs/" + subdoc.path());
+                String rel = subdoc.path();
+                if (rel.startsWith("subdocs/")) {
+                    files.add(VfsPaths.SKILLS + "/" + meta.id() + "/" + rel);
+                } else {
+                    files.add(VfsPaths.SKILLS + "/" + meta.id() + "/subdocs/" + rel);
+                }
             }
         }
         return files;
@@ -265,7 +270,10 @@ final class ClientVirtualFs implements VirtualFs {
                     + (doc.body() == null ? "" : doc.body());
         }
         if (file.startsWith("subdocs/")) {
-            SkillStore.SubdocDocument doc = SkillStore.readSubdoc(id, file.substring("subdocs/".length()));
+            SkillStore.SubdocDocument doc = SkillStore.readSubdoc(id, file);
+            if (doc == null) {
+                doc = SkillStore.readSubdoc(id, file.substring("subdocs/".length()));
+            }
             if (doc != null) {
                 return doc.body() == null ? "" : doc.body();
             }

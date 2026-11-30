@@ -20,6 +20,7 @@ P2S Workspace 是一个把 Minecraft 结构编辑做成“聊天式工作流”�
 5. 选择一个工作区文件，向 AI 描述你要建造或修改的内容。
 6. 查看 patch 预览，决定 `Apply` 或 `Discard`。
 7. 需要回退时，可使用 `Undo`、`Redo`、`Checkpoint` 和会话恢复功能继续迭代。
+8. 如果对话变长，客户端会继续使用上下文压缩；同时长期偏好和项目事实会单独沉淀为持久化记忆，不会因为压缩或会话恢复而丢失。
 
 ## 日常使用流程
 
@@ -75,7 +76,7 @@ P2S Workspace 是一个把 Minecraft 结构编辑做成“聊天式工作流”�
 - 配置客户端 LLM 接口
 - 修改选区物品
 - 调整 patch 预览限制、确认阈值、会话超时等运行参数
-- 控制流式输出、自动应用、上下文压缩等客户端行为
+- 控制流式输出、自动应用、上下文压缩、持久化记忆等客户端行为
 
 在客户端设置的 LLM 页选择协议，填写对应的接口地址、认证信息和模型名。旧配置继续走 Chat Completions。New API 代理开启思考的 Claude 时，先保留网关当前使用的协议和地址，把温度留空。若网关提供原生 Messages 接口，也可以选择 Anthropic Messages 并填写对应地址。主 Agent、子 Agent 和压缩共用这个连接。
 
@@ -90,7 +91,7 @@ Google Gemini、Vertex、Bedrock 等连接的地址、鉴权和各协议支持�
 
 ### 界面主题
 
-在设置页点击右上角的「外观」切换到下一套主题，按住 Shift 点击可切回上一套。也可以输入 `/p2s theme glacier` 直接选冰川，输入 `/p2s theme ` 后按 Tab 查看可用 ID。切换立即生效，所选 ID 保存在 `config/p2s_client.json` 的 `theme` 字段。
+在工作台的「⋯ → 外观」展开全部主题，按色块预览直接点选，当前主题带勾。切换会保留草稿与阅读位置。在设置页点击右上角的「外观」切换到下一套主题，按住 Shift 点击可切回上一套。也可以输入 `/p2s theme glacier` 直接选冰川，输入 `/p2s theme ` 后按 Tab 查看可用 ID。切换立即生效，所选 ID 保存在 `config/p2s_client.json` 的 `theme` 字段。
 
 内置余烬、冰川、靛夜、陶笺、苔庭、暮藤、砂纸和石墨。可在 `config/p2s_themes/` 添加 JSON 文件，再运行 `/p2s theme reload`。相同 ID 会覆盖已有主题；多个文件按文件名排序读取，后面的定义优先。每个颜色支持 `#RRGGBB` 或 `#RRGGBBAA`，缺少的颜色使用默认主题的对应值。以下文件增加一套只调整强调色的主题：
 
@@ -109,6 +110,7 @@ Google Gemini、Vertex、Bedrock 等连接的地址、鉴权和各协议支持�
 - `config/p2s_client.json`
 - `config/p2s_projects_v2/`
 - `config/p2s_sessions_v2/`
+- `config/p2s_memories_v1/`
 - `config/p2s_skills/`
 - `config/p2s_storage/`
 

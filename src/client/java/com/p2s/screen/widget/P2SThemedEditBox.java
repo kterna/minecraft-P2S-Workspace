@@ -13,21 +13,31 @@ import static com.p2s.screen.widget.ThemePaint.color;
 public class P2SThemedEditBox extends P2SEditBoxBase {
     private final Font font;
     private final ThemePaint.Transition hover = new ThemePaint.Transition();
+    private Component compatHint;
 
     public P2SThemedEditBox(Font font, int x, int y, int width, int height, Component message) {
         super(font, x, y, width, height, message);
         this.font = font;
     }
 
+    public void setCompatHint(Component hint) {
+        this.compatHint = hint;
+    }
+
+    public void renderBox(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
+        p2sRenderWidget(gfx, mouseX, mouseY, partialTick);
+    }
+
     @Override
     protected void p2sRenderWidget(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
         if (!isVisible()) return;
         int x = p2sX(), y = p2sY();
+        boolean pointerOver = p2sIsHovered() || (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height);
         int left = p2sIsBordered() ? x + 4 : x;
         int top = p2sIsBordered() ? y + (height - 8) / 2 : y;
         if (p2sIsBordered()) {
             gfx.fill(x, y, x + width, y + height, color("input-bg"));
-            gfx.fill(x, y, x + width, y + height, ThemePaint.alpha(color("hover"), hover.value(active && p2sIsHovered())));
+            gfx.fill(x, y, x + width, y + height, ThemePaint.alpha(color("hover"), hover.value(active && pointerOver)));
             ThemePaint.border(gfx, x, y, width, height, color(isFocused() ? "focus" : "input-border"));
         }
         P2SEditBoxAccess state = (P2SEditBoxAccess) this;
@@ -54,6 +64,9 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
             ThemePaint.text(gfx, font, suffix, caret, top, ink, false);
         }
         Component hint = p2sHint();
+        if (hint == null) {
+            hint = compatHint;
+        }
         if (value.isEmpty() && !isFocused() && hint != null) {
             ThemePaint.text(gfx, font, hint, left, top, color("faint"), false);
         }

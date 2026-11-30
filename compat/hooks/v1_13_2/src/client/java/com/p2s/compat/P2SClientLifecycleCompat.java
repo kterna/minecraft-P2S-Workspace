@@ -103,6 +103,15 @@ public final class P2SClientLifecycleCompat {
         }
     }
 
+    public static double fovDegrees(Minecraft client) {
+        return client == null || client.options == null ? 70.0 : client.options.fov;
+    }
+
+    public static BlockPos crosshairBlockPos(Minecraft client) {
+        net.minecraft.util.hit.HitResult hit = client == null ? null : client.crosshairTarget;
+        return hit != null && hit.type == net.minecraft.util.hit.HitResult.Type.BLOCK ? hit.getBlockPos() : null;
+    }
+
     public static void addChatMessage(Minecraft client, Component message) {
         if (client != null && client.inGameHud != null && message != null) {
             client.inGameHud.getChatHud().addMessage(message);

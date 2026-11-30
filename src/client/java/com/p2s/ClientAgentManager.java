@@ -56,6 +56,12 @@ public final class ClientAgentManager {
         t.setDaemon(true);
         return t;
     });
+    private static final ExecutorService MEMORY_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "p2s-memory-agent");
+        t.setDaemon(true);
+        return t;
+    });
+    private static volatile CompletableFuture<Void> lastMemoryUpdateFuture = CompletableFuture.completedFuture(null);
     private static final int SAFETY_TURN_LIMIT = 50;
     private static final int MAX_PLAN_ITEMS = 40;
     private static final int MAX_CHOICE_OPTIONS = 3;
@@ -139,6 +145,29 @@ public final class ClientAgentManager {
         postToClient(() -> ClientSessionState.setStatus("stopping"));
     }
 
+    public static String withdrawQueuedMessage(int index) {
+        LocalSession session;
+        QueuedEntry removed = null;
+        List<ClientSessionState.QueuedMessageInfo> snapshot = P2SBackport.listOf();
+        synchronized (LOCK) {
+            session = currentSession;
+            if (session == null || index < 0 || index >= session.queuedUserEntries.size()) {
+                return "";
+            }
+            QueuedEntry candidate = session.queuedUserEntries.get(index);
+            if (session.agent != null && session.agent.removeSteeringMessage(candidate.agentMsg())) {
+                removed = session.queuedUserEntries.remove(index);
+                snapshot = queuedInfosLocked(session);
+            } else {
+                syncQueuedEntriesLocked(session);
+                snapshot = queuedInfosLocked(session);
+            }
+        }
+        List<ClientSessionState.QueuedMessageInfo> finalSnapshot = snapshot;
+        postToClient(() -> ClientSessionState.setQueuedMessages(finalSnapshot));
+        return removed == null ? "" : removed.displayText();
+    }
+
     /** Polled by the chat screen every frame, so it only checks for a non-empty transcript. */
     public static boolean canManualCompact() {
         synchronized (LOCK) {
@@ -172,6 +201,8 @@ public final class ClientAgentManager {
         }
         postToClient(session, run, () -> ClientSessionState.setStatus("compacting"));
         startRun(session, run, () -> {
+            waitForPendingPersistentMemoryUpdate(session);
+            refreshPersistentMemoryPrompt(session);
             boolean compacted = session.contextWindow.manual(modelContext(session, session.agent.messages()), session.runSignal);
             if (!compacted) {
                 postToClient(session, run, () -> {
@@ -223,11 +254,16 @@ public final class ClientAgentManager {
             }
             if (session.runs.isRunning()) {
                 // pi steering: delivered after the current turn's tool calls finish.
-                session.agent.steer(AgentMessage.User.of(msg));
-                postToClient(() -> {
-                    ClientSessionState.addUserMessage(finalVisible);
-                    ClientSessionState.addSystemMessage(P2SI18n.tr("message.p2s.agent.queued").getString());
-                });
+                AgentMessage.User steered = AgentMessage.User.of(msg);
+                session.agent.steer(steered);
+                session.queuedUserEntries.add(new QueuedEntry(
+                        steered,
+                        java.util.UUID.randomUUID().toString(),
+                        finalVisible,
+                        msg
+                ));
+                List<ClientSessionState.QueuedMessageInfo> snapshot = queuedInfosLocked(session);
+                postToClient(() -> ClientSessionState.setQueuedMessages(snapshot));
                 return;
             }
             run = beginRunLocked(session);
@@ -520,10 +556,11 @@ public final class ClientAgentManager {
 
     /** Runs the core agent for one prompt and bridges its events to the client. */
     private static AgentEvent.EndReason promptAgent(LocalSession session, RunIdentity run, List<AgentMessage> prompts) {
+        waitForPendingPersistentMemoryUpdate(session);
         if (!isCurrentRun(session, run)) {
             return AgentEvent.EndReason.ABORTED;
         }
-        session.agent.setSystemPrompt(systemPrompt());
+        session.agent.setSystemPrompt(systemPrompt(session));
         if (P2SClientConfig.isToolsetV2()) {
             session.agent.setTools(AgentToolsV2.create(v2Host(session, run), null).agentTools(
                     () -> isCurrentRun(session, run), (name, payload) -> interactionControl(session, name, payload)));
@@ -562,7 +599,38 @@ public final class ClientAgentManager {
     }
 
     private static void onAgentEvent(LocalSession session, RunIdentity run, AgentEvent event) {
-        if (event instanceof AgentEvent.MessageStart && ((AgentEvent.MessageStart) event).message() instanceof AgentMessage.Assistant) {
+        if (event instanceof AgentEvent.AgentStart) {
+            long startedAt = System.currentTimeMillis();
+            int used = estimateContextTokensLocked(session);
+            int max = P2SClientConfig.getContextWindowTokens();
+            postToClient(session, run, () -> {
+                ClientSessionState.beginRunTelemetry(startedAt);
+                ClientSessionState.setContextUsage(used, max);
+            }, false);
+        } else if (event instanceof AgentEvent.MessageStart
+                && ((AgentEvent.MessageStart) event).message() instanceof AgentMessage.User) {
+            AgentMessage.User userMsg = (AgentMessage.User) ((AgentEvent.MessageStart) event).message();
+            QueuedEntry drained = null;
+            List<ClientSessionState.QueuedMessageInfo> snapshot = null;
+            synchronized (LOCK) {
+                for (int i = 0; i < session.queuedUserEntries.size(); i++) {
+                    if (session.queuedUserEntries.get(i).agentMsg() == userMsg) {
+                        drained = session.queuedUserEntries.remove(i);
+                        snapshot = queuedInfosLocked(session);
+                        break;
+                    }
+                }
+            }
+            if (drained != null) {
+                QueuedEntry finalDrained = drained;
+                List<ClientSessionState.QueuedMessageInfo> finalSnapshot = snapshot;
+                postToClient(session, run, () -> {
+                    ClientSessionState.setQueuedMessages(finalSnapshot);
+                    ClientSessionState.addUserMessage(finalDrained.displayText());
+                });
+            }
+        } else if (event instanceof AgentEvent.MessageStart
+                && ((AgentEvent.MessageStart) event).message() instanceof AgentMessage.Assistant) {
             if (P2SClientConfig.getUseStreaming()) {
                 postToClient(session, run, ClientSessionState::beginStreaming, false);
             }
@@ -571,7 +639,12 @@ public final class ClientAgentManager {
                 && ((AgentEvent.MessageUpdate) event).event() instanceof AssistantMessageEvent.TextDelta) {
             AssistantMessageEvent.TextDelta delta = (AssistantMessageEvent.TextDelta) ((AgentEvent.MessageUpdate) event).event();
             postToClient(session, run, () -> ClientSessionState.appendStreamingToken(delta.delta()), false);
-        } else if (event instanceof AgentEvent.MessageEnd && ((AgentEvent.MessageEnd) event).message() instanceof AgentMessage.Assistant) {
+        } else if (event instanceof AgentEvent.MessageUpdate
+                && ((AgentEvent.MessageUpdate) event).event() instanceof AssistantMessageEvent.ThinkingDelta) {
+            AssistantMessageEvent.ThinkingDelta thinkingDelta = (AssistantMessageEvent.ThinkingDelta) ((AgentEvent.MessageUpdate) event).event();
+            postToClient(session, run, () -> ClientSessionState.appendThinkingDelta(thinkingDelta.delta()), false);
+        } else if (event instanceof AgentEvent.MessageEnd
+                && ((AgentEvent.MessageEnd) event).message() instanceof AgentMessage.Assistant) {
             AgentMessage.Assistant assistant = (AgentMessage.Assistant) ((AgentEvent.MessageEnd) event).message();
             postToClient(session, run, ClientSessionState::endStreaming, false);
             if (assistant.stopReason() == AgentMessage.StopReason.ABORTED) {
@@ -588,6 +661,10 @@ public final class ClientAgentManager {
                 P2SMod.LOGGER.info("[DEBUG] ClientAgent assistant -> stop={}, toolCalls={}, textLen={}",
                         assistant.stopReason(), assistant.toolCalls().size(), assistant.text().length());
             }
+        } else if (event instanceof AgentEvent.ToolExecutionStart) {
+            AgentEvent.ToolExecutionStart toolStart = (AgentEvent.ToolExecutionStart) event;
+            String summary = toolSummaryText(toolStart.toolName(), toolStart.arguments());
+            postToClient(session, run, () -> ClientSessionState.onToolStart(toolStart.toolCallId(), toolStart.toolName(), summary), false);
         } else if (event instanceof AgentEvent.ToolExecutionEnd) {
             AgentEvent.ToolExecutionEnd toolEnd = (AgentEvent.ToolExecutionEnd) event;
             AgentMessage.ToolCall call = toolEnd.toolCall();
@@ -596,16 +673,28 @@ public final class ClientAgentManager {
                 P2SMod.LOGGER.info("[DEBUG] ClientAgent tool call -> name={}, args={}, result={}",
                         call.name(), call.rawArguments(), GSON.toJson(resultPayload));
             }
+            List<String> nestedLines = extractNestedToolLines(call, resultPayload);
             postToClient(session, run, () -> {
                 ToolLogPresentation presentation = buildToolLogPresentation(call, resultPayload);
+                ClientSessionState.onToolEnd(call.id(), presentation.summary(), presentation.error(), nestedLines);
                 if (presentation.error()) {
                     ClientSessionState.addToolErrorMessage(presentation.summary(), presentation.detail());
                 } else {
                     ClientSessionState.addToolCallMessage(presentation.summary(), presentation.detail());
                 }
             });
-        } else if (event instanceof AgentEvent.TurnEnd && !((AgentEvent.TurnEnd) event).toolResults().isEmpty()) {
-            postToClient(session, run, () -> ClientSessionState.setStatus(statusAfterToolCalls()));
+        } else if (event instanceof AgentEvent.TurnEnd) {
+            AgentEvent.TurnEnd turnEnd = (AgentEvent.TurnEnd) event;
+            int used = estimateContextTokensLocked(session);
+            int max = P2SClientConfig.getContextWindowTokens();
+            if (!turnEnd.toolResults().isEmpty()) {
+                postToClient(session, run, () -> {
+                    ClientSessionState.setContextUsage(used, max);
+                    ClientSessionState.setStatus(statusAfterToolCalls());
+                });
+            } else {
+                postToClient(session, run, () -> ClientSessionState.setContextUsage(used, max), false);
+            }
         }
     }
 
@@ -621,6 +710,8 @@ public final class ClientAgentManager {
                 if (sameProject) {
                     // Queued after the final text/tool/UI updates of this run.
                     ClientSessionState.endStreaming();
+                    ClientSessionState.endRunTelemetry(System.currentTimeMillis());
+                    ClientSessionState.setContextUsage(estimateContextTokensLocked(session), P2SClientConfig.getContextWindowTokens());
                     ClientSessionState.setStatus(statusAfterRun(reason));
                     if (reason == AgentEvent.EndReason.STOPPED_BY_POLICY) {
                         ClientSessionState.addSystemMessage(
@@ -646,6 +737,10 @@ public final class ClientAgentManager {
                 // Not after a failed run: a rejected auto-apply would otherwise retry forever.
                 if (reason != AgentEvent.EndReason.ERROR) {
                     maybeAutoApplyPendingPatch();
+                }
+                if (reason != AgentEvent.EndReason.ABORTED && reason != AgentEvent.EndReason.PAUSED
+                        && reason != AgentEvent.EndReason.ERROR && !waitingForUser) {
+                    schedulePersistentMemoryUpdate(session);
                 }
             }
         });
@@ -693,12 +788,38 @@ public final class ClientAgentManager {
                 .shouldStopAfterTurn(turn -> turn.turnIndex() + 1 >= SAFETY_TURN_LIMIT)
                 .toolExecutor(ToolExecutors.shared())
                 .build();
-        return new Agent(config, systemPrompt(), P2SBackport.listOf(), transcript);
+        return new Agent(config, systemPrompt(session), P2SBackport.listOf(), transcript);
     }
 
     private static String systemPrompt() {
-        return P2SClientConfig.getSystemPrompt() + "\n\n"
+        return systemPrompt(null);
+    }
+
+    private static String systemPrompt(LocalSession session) {
+        String base = P2SClientConfig.getSystemPrompt() + "\n\n"
                 + (P2SClientConfig.isToolsetV2() ? CLIENT_TOOL_CONTRACT_V2 : CLIENT_TOOL_CONTRACT);
+        if (!P2SClientConfig.isPersistentMemoryEnabled()) {
+            return base;
+        }
+        String projectId = session != null && session.projectId != null && !P2SBackport.isBlank(session.projectId)
+                ? session.projectId
+                : ClientSessionState.getProjectId();
+        try {
+            ClientPersistentMemoryManager.PromptSnapshot prompt = ClientPersistentMemoryManager.loadPromptSnapshot(projectId);
+            if (prompt.hasContent() && prompt.systemMessage() != null && !P2SBackport.isBlank(prompt.systemMessage())) {
+                return base + "\n\n" + prompt.systemMessage();
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed loading persistent memory prompt for project {}: {}", projectId, e.getMessage());
+        }
+        return base;
+    }
+
+    private static void refreshPersistentMemoryPrompt(LocalSession session) {
+        if (session == null || session.agent == null) {
+            return;
+        }
+        session.agent.setSystemPrompt(systemPrompt(session));
     }
 
     /** v2 tools for the main agent of {@code session}, fenced by {@code run}. */
@@ -1231,16 +1352,66 @@ public final class ClientAgentManager {
     }
 
     private static String toolSummaryText(AgentMessage.ToolCall call) {
-        String key = toolSummaryKey(call);
-        if (key == null || P2SBackport.isBlank(key)) {
-            return rawToolName(call);
-        }
-        return P2SI18n.tr(key).getString();
+        return toolSummaryText(rawToolName(call), call == null ? null : call.arguments());
     }
 
-    private static String toolSummaryKey(AgentMessage.ToolCall call) {
-        String toolName = rawToolName(call);
-        switch (toolName) {
+    private static String toolSummaryText(String toolName, JsonElement arguments) {
+        String key = toolSummaryKey(toolName);
+        String base;
+        if (key == null || P2SBackport.isBlank(key)) {
+            base = (toolName == null || P2SBackport.isBlank(toolName)) ? "unknown" : toolName;
+        } else {
+            base = P2SI18n.tr(key).getString();
+        }
+        JsonObject args = normalizeArgsObject(arguments);
+        String target = asString(args, "path");
+        if (P2SBackport.isBlank(target)) {
+            target = asString(args, "query");
+        }
+        if (P2SBackport.isBlank(target)) {
+            target = asString(args, "command");
+        }
+        if (P2SBackport.isBlank(target)) {
+            target = asString(args, "profile_id");
+        }
+        if (!P2SBackport.isBlank(target)) {
+            if (target.length() > 32) {
+                target = target.substring(0, 29) + "...";
+            }
+            return base + " (" + target + ")";
+        }
+        return base;
+    }
+
+    private static List<String> extractNestedToolLines(AgentMessage.ToolCall call, JsonObject payload) {
+        if (call == null || payload == null) {
+            return P2SBackport.listOf();
+        }
+        String name = rawToolName(call);
+        if (!"script".equals(name)) {
+            return P2SBackport.listOf();
+        }
+        List<String> lines = new ArrayList<>();
+        if (payload.has("calls") && payload.get("calls").isJsonArray()) {
+            for (JsonElement elem : payload.getAsJsonArray("calls")) {
+                if (elem == null || !elem.isJsonObject()) {
+                    continue;
+                }
+                JsonObject c = elem.getAsJsonObject();
+                String subTool = asString(c, "tool");
+                boolean subOk = asBoolean(c, "ok", true);
+                long ms = c.has("millis") && c.get("millis").isJsonPrimitive() ? c.get("millis").getAsLong() : 0L;
+                lines.add((subOk ? "ok " : "err ") + subTool + (ms > 0 ? " (" + ms + "ms)" : ""));
+            }
+        }
+        return lines.size() > 8 ? P2SBackport.listCopyOf(lines.subList(0, 8)) : P2SBackport.listCopyOf(lines);
+    }
+
+    private static String toolSummaryKey(String toolName) {
+        if (toolName == null) {
+            return "";
+        }
+        switch (toolName.trim()) {
             case "list_skills":
                 return "message.p2s.agent.tool.summary.list_skills";
             case "read_skill":
@@ -1252,16 +1423,19 @@ public final class ClientAgentManager {
             case "update_plan":
                 return "message.p2s.agent.tool.summary.update_plan";
             case "request_user_choice":
+            case "ask_user":
                 return "message.p2s.agent.tool.summary.request_user_choice";
             case "clear_user_choice":
                 return "message.p2s.agent.tool.summary.clear_user_choice";
             case "list_subagents":
                 return "message.p2s.agent.tool.summary.list_subagents";
             case "create_subagent":
+            case "task":
                 return "message.p2s.agent.tool.summary.create_subagent";
             case "continue_subagent":
                 return "message.p2s.agent.tool.summary.continue_subagent";
             case "get_subagent":
+            case "task_status":
                 return "message.p2s.agent.tool.summary.get_subagent";
             case "delete_subagent":
                 return "message.p2s.agent.tool.summary.delete_subagent";
@@ -1270,16 +1444,23 @@ public final class ClientAgentManager {
             case "get_profile":
                 return "message.p2s.agent.tool.summary.get_profile";
             case "get_project_state":
+            case "project_info":
                 return "message.p2s.agent.tool.summary.get_project_state";
             case "read_workspace_file":
+            case "read":
                 return "message.p2s.agent.tool.summary.read_workspace_file";
             case "create_workspace_file":
                 return "message.p2s.agent.tool.summary.create_workspace_file";
             case "rename_workspace_file":
+            case "move":
                 return "message.p2s.agent.tool.summary.rename_workspace_file";
             case "delete_workspace_file":
+            case "delete":
                 return "message.p2s.agent.tool.summary.delete_workspace_file";
             case "propose_patch":
+            case "edit":
+            case "write":
+            case "set_part":
                 return "message.p2s.agent.tool.summary.propose_patch";
             case "search_block_ids":
                 return "message.p2s.agent.tool.summary.search_block_ids";
@@ -1391,7 +1572,8 @@ public final class ClientAgentManager {
         for (ClientSessionState.ChatMessage message : view.messages()) {
             chatLog.add(new SessionPersistence.ChatMessageEntry(message.id(), message.role(),
                     message.text(), message.kind(), message.detail()));
-            if (P2SBackport.isBlank(title) && P2SI18n.isUserRole(message.role())) {
+            if (P2SBackport.isBlank(title) && P2SI18n.isUserRole(message.role())
+                    && message.text() != null && !P2SBackport.isBlank(message.text())) {
                 title = message.text().trim();
             }
         }
@@ -1518,6 +1700,8 @@ public final class ClientAgentManager {
             session.runSignal.abort("Session closed");
         }
         session.agent.abort("Session closed");
+        session.queuedUserEntries.clear();
+        ClientSessionState.setQueuedMessages(P2SBackport.listOf());
         SubagentManager.cancelSession(session.id);
     }
 
@@ -1608,15 +1792,15 @@ public final class ClientAgentManager {
         LocalSession session = new LocalSession();
         session.id = saved.id();
         session.runs = new AgentRunGuard(session.id, connectionEpoch);
-        // The saved system message is replaced by the current prompt and contract.
-        List<AgentMessage> transcript = SessionTranscript.decode(saved.llmHistory());
-        session.agent = createAgent(session, transcript);
-        session.contextWindow.restore(saved.firstKept(), saved.contextSummary(), transcript);
-        saved.scriptStore().entrySet().forEach(entry -> session.scriptStore.put(entry.getKey(), entry.getValue().deepCopy()));
         session.createdAt = saved.createdAt();
         session.serverSessionStarted = false;
         session.projectId = saved.projectId() == null ? "" : saved.projectId();
         session.selectedWorkspacePath = saved.selectedWorkspacePath() == null ? "" : saved.selectedWorkspacePath();
+        // The saved system message is replaced by the current prompt, contract and durable memories.
+        List<AgentMessage> transcript = SessionTranscript.decode(saved.llmHistory());
+        session.agent = createAgent(session, transcript);
+        session.contextWindow.restore(saved.firstKept(), saved.contextSummary(), transcript);
+        saved.scriptStore().entrySet().forEach(entry -> session.scriptStore.put(entry.getKey(), entry.getValue().deepCopy()));
         List<ClientSessionState.ChatMessage> savedMessages = new ArrayList<>();
         for (SessionPersistence.ChatMessageEntry message : saved.chatLog()) {
             savedMessages.add(new ClientSessionState.ChatMessage(message.id(), message.role(), message.text(), message.kind(), message.detail()));
@@ -1799,10 +1983,10 @@ public final class ClientAgentManager {
         String existingSessionId = ClientSessionState.isActive() ? ClientSessionState.getSessionId() : "";
         session.id = existingSessionId == null || P2SBackport.isBlank(existingSessionId) ? UUID.randomUUID().toString() : existingSessionId;
         session.runs = new AgentRunGuard(session.id, connectionEpoch);
-        session.agent = createAgent(session, P2SBackport.listOf());
         session.createdAt = System.currentTimeMillis();
         session.projectId = projectId;
         session.selectedWorkspacePath = ClientSessionState.getSelectedWorkspacePath();
+        session.agent = createAgent(session, P2SBackport.listOf());
 
         currentSession = session;
         refreshSessionViewLocked(session);
@@ -1881,6 +2065,191 @@ public final class ClientAgentManager {
         com.p2s.compat.P2SClientLifecycleCompat.execute(mc, action);
     }
 
+    private static int estimateContextTokensLocked(LocalSession session) {
+        if (session == null || session.contextWindow == null || session.agent == null) {
+            return 0;
+        }
+        return session.contextWindow.estimateTokens(modelContext(session, session.agent.messages()));
+    }
+
+    private static void schedulePersistentMemoryUpdate(LocalSession session) {
+        if (session == null || !P2SClientConfig.isPersistentMemoryEnabled()) {
+            return;
+        }
+        ClientPersistentMemoryManager.UpdateInput input = collectPersistentMemoryUpdateInput(session);
+        if (input == null) {
+            return;
+        }
+
+        long timeoutSeconds = Math.max(1L, Math.max(
+                P2SClientConfig.getSessionJobTimeoutSeconds(),
+                P2SClientConfig.getHttpTimeoutSeconds() + 5L
+        ));
+
+        CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
+            try {
+                ClientPersistentMemoryManager.UpdateResult result = ClientPersistentMemoryManager.updateFromTurn(
+                        input,
+                        P2SClientConfig.llmRequestConfig(),
+                        timeoutSeconds
+                );
+                if (result.changed()) {
+                    P2SMod.LOGGER.info("Updated persistent memories for session {} ({})", session.id, input.projectId());
+                }
+            } catch (Exception e) {
+                P2SMod.LOGGER.warn("Persistent memory update failed for session {}: {}", session.id, formatAgentError(e));
+            } finally {
+                refreshPersistentMemoryPrompt(session);
+            }
+        }, MEMORY_EXECUTOR);
+
+        synchronized (LOCK) {
+            session.pendingMemoryFuture = future;
+            lastMemoryUpdateFuture = future;
+        }
+    }
+
+    private static void waitForPendingPersistentMemoryUpdate(LocalSession session) {
+        CompletableFuture<Void> sessionFuture;
+        CompletableFuture<Void> globalFuture = lastMemoryUpdateFuture;
+        synchronized (LOCK) {
+            sessionFuture = session == null ? null : session.pendingMemoryFuture;
+        }
+        try {
+            if (sessionFuture != null) {
+                sessionFuture.join();
+            } else if (globalFuture != null && !globalFuture.isDone()) {
+                globalFuture.join();
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Pending persistent memory update join failed for session {}: {}",
+                    session == null ? "" : session.id, formatAgentError(e));
+        } finally {
+            synchronized (LOCK) {
+                if (session != null && session.pendingMemoryFuture == sessionFuture) {
+                    session.pendingMemoryFuture = null;
+                }
+            }
+            refreshPersistentMemoryPrompt(session);
+        }
+    }
+
+    private static ClientPersistentMemoryManager.UpdateInput collectPersistentMemoryUpdateInput(LocalSession session) {
+        if (session == null || session.agent == null
+                || ClientSessionState.hasAnyPendingPatch() || ClientSessionState.hasPendingChoice()) {
+            return null;
+        }
+
+        List<AgentMessage> messages = session.agent.messages();
+        int lastUserIndex = -1;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            if (messages.get(i) instanceof AgentMessage.User
+                    && ClientHistoryCompactor.isTask((AgentMessage.User) messages.get(i))) {
+                lastUserIndex = i;
+                break;
+            }
+        }
+        if (lastUserIndex < 0) {
+            return null;
+        }
+
+        String userText = normalizeMemoryTurnText(((AgentMessage.User) messages.get(lastUserIndex)).content());
+        if (P2SBackport.isBlank(userText)) {
+            return null;
+        }
+
+        StringBuilder assistantText = new StringBuilder();
+        for (int i = lastUserIndex + 1; i < messages.size(); i++) {
+            if (!(messages.get(i) instanceof AgentMessage.Assistant)) {
+                continue;
+            }
+            AgentMessage.Assistant a = (AgentMessage.Assistant) messages.get(i);
+            if (a.failed()) {
+                continue;
+            }
+            String normalized = normalizeMemoryTurnText(a.text());
+            if (P2SBackport.isBlank(normalized)) {
+                continue;
+            }
+            if (assistantText.length() > 0) {
+                assistantText.append("\n\n");
+            }
+            assistantText.append(normalized);
+        }
+        if (assistantText.length() == 0) {
+            return null;
+        }
+
+        String projectId = session.projectId == null || P2SBackport.isBlank(session.projectId)
+                ? ClientSessionState.getProjectId()
+                : session.projectId;
+        return new ClientPersistentMemoryManager.UpdateInput(
+                projectId == null ? "" : projectId,
+                ClientSessionState.getProjectName(),
+                ClientSessionState.getProjectDescription(),
+                ClientSessionState.getSelectedWorkspacePath(),
+                userText,
+                assistantText.toString()
+        );
+    }
+
+    private static String normalizeMemoryTurnText(String text) {
+        if (text == null) {
+            return "";
+        }
+        String normalized = text.replace("\r\n", "\n").replace('\r', '\n').trim();
+        if (normalized.length() > 4_000) {
+            normalized = normalized.substring(0, 3_997).trim() + "...";
+        }
+        return normalized;
+    }
+
+    private static List<ClientSessionState.QueuedMessageInfo> queuedInfosLocked(LocalSession session) {
+        List<ClientSessionState.QueuedMessageInfo> out = new ArrayList<>();
+        for (QueuedEntry entry : session.queuedUserEntries) {
+            out.add(new ClientSessionState.QueuedMessageInfo(entry.id(), entry.displayText(), entry.fullText()));
+        }
+        return P2SBackport.listCopyOf(out);
+    }
+
+    private static void syncQueuedEntriesLocked(LocalSession session) {
+        if (session == null || session.agent == null) {
+            return;
+        }
+        List<AgentMessage> live = session.agent.peekSteeringQueue();
+        session.queuedUserEntries.removeIf(entry -> live.stream().noneMatch(m -> m == entry.agentMsg()));
+    }
+
+    private static final class QueuedEntry {
+        private final AgentMessage.User agentMsg;
+        private final String id;
+        private final String displayText;
+        private final String fullText;
+
+        private QueuedEntry(AgentMessage.User agentMsg, String id, String displayText, String fullText) {
+            this.agentMsg = agentMsg;
+            this.id = id;
+            this.displayText = displayText;
+            this.fullText = fullText;
+        }
+
+        public AgentMessage.User agentMsg() {
+            return agentMsg;
+        }
+
+        public String id() {
+            return id;
+        }
+
+        public String displayText() {
+            return displayText;
+        }
+
+        public String fullText() {
+            return fullText;
+        }
+    }
+
     private static final class PendingApproval {
         private final String path;
         private final String revision;
@@ -1918,7 +2287,6 @@ public final class ClientAgentManager {
             return "PendingApproval[path=" + this.path + ", revision=" + this.revision + "]";
         }
     }
-
     private static final class LocalSession {
         String id;
         AgentRunGuard runs;
@@ -1928,6 +2296,7 @@ public final class ClientAgentManager {
         AbortSignal runSignal;
         RunIdentity activeRun;
         PendingApproval pendingApproval;
+        final List<QueuedEntry> queuedUserEntries = new ArrayList<>();
         /** Player decisions on staged files, reported to the model once none are left pending. */
         final List<String> reviewDecisions = new ArrayList<>();
         /** Values scripts keep across calls (store/load); saved with the session. */
@@ -1937,5 +2306,6 @@ public final class ClientAgentManager {
         long createdAt;
         String projectId = "";
         String selectedWorkspacePath = "";
+        CompletableFuture<Void> pendingMemoryFuture;
     }
 }

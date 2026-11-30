@@ -42,6 +42,7 @@ public final class GhostBlockRenderer {
                     continue;
                 }
                 float alpha = focus ? FOCUS_ALPHA : OTHER_ALPHA;
+                int[] add = PreviewColors.add();
                 int[] remove = PreviewColors.remove();
                 for (ClientPreviewStore.Ghost ghost : file.ghosts()) {
                     double dx = ghost.pos().getX() + 0.5 - cam.x;
@@ -51,8 +52,10 @@ public final class GhostBlockRenderer {
                         continue;
                     }
                     if (ghost.removal() || ghost.state().getRenderShape() != RenderShape.MODEL) {
-                        context.drawLineBox(new AABB(ghost.pos()).deflate(0.02),
-                                remove[0] / 255f, remove[1] / 255f, remove[2] / 255f, focus ? 0.9f : 0.35f);
+                        int[] color = ghost.removal() ? remove : add;
+                        // An outline inside an opaque block is hidden by that very block's depth.
+                        context.drawLineBox(new AABB(ghost.pos()).inflate(0.006),
+                                color[0] / 255f, color[1] / 255f, color[2] / 255f, focus ? 0.95f : 0.55f);
                         continue;
                     }
                     if (budget-- <= 0) {

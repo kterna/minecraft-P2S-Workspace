@@ -82,6 +82,31 @@ class ClientSessionSnapshotTest {
         assertEquals("choice", ClientSessionState.getPendingChoice().requestId());
     }
 
+    @Test
+    void studioRunTelemetryAndQueueResetCleanly() {
+        ClientSessionState.beginRunTelemetry(1000L);
+        ClientSessionState.appendThinkingDelta("Inspecting wooden beams and roof pitch");
+        ClientSessionState.onToolStart("call-1", "script", "build roof");
+        ClientSessionState.onToolEnd("call-1", "build roof", false, P2SBackport.listOf("ok set_part (12ms)"));
+        ClientSessionState.setQueuedMessages(P2SBackport.listOf(
+                new ClientSessionState.QueuedMessageInfo("q-1", "add lanterns", "add lanterns")
+        ));
+        ClientSessionState.setContextUsage(14_000, 128_000);
+
+        assertEquals(6, ClientSessionState.getThinkingWordCount());
+        assertEquals(1, ClientSessionState.getRunToolSteps().size());
+        assertEquals("done", ClientSessionState.getRunToolSteps().get(0).state());
+        assertEquals(1, ClientSessionState.getRunToolSteps().get(0).nestedLines().size());
+        assertEquals(1, ClientSessionState.getQueuedMessages().size());
+        assertEquals(14_000, ClientSessionState.getContextUsedTokens());
+
+        ClientSessionState.resetAll();
+        assertEquals(0, ClientSessionState.getThinkingWordCount());
+        assertTrue(ClientSessionState.getRunToolSteps().isEmpty());
+        assertTrue(ClientSessionState.getQueuedMessages().isEmpty());
+        assertEquals(0, ClientSessionState.getContextUsedTokens());
+    }
+
     private static void openProject(String projectId, String path) {
         JsonObject workspace = new JsonObject();
         workspace.addProperty("path", path);

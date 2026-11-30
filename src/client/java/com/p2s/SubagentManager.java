@@ -23,8 +23,10 @@ import com.p2s.store.SkillStore;
 import com.p2s.store.SubagentProfileStore;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -248,6 +250,110 @@ public final class SubagentManager {
         synchronized (task) {
             return !task.cancelRequested && task.status == SubagentStatus.RUNNING;
         }
+    }
+
+    public static final class SubagentSummary {
+        private final String id;
+        private final String profileId;
+        private final String profileName;
+        private final String task;
+        private final String status;
+        private final String summary;
+        private final long startedAt;
+        private final long endedAt;
+        private final List<String> toolTrace;
+
+        public SubagentSummary(
+                String id,
+                String profileId,
+                String profileName,
+                String task,
+                String status,
+                String summary,
+                long startedAt,
+                long endedAt,
+                List<String> toolTrace
+        ) {
+            this.id = id;
+            this.profileId = profileId;
+            this.profileName = profileName;
+            this.task = task;
+            this.status = status;
+            this.summary = summary;
+            this.startedAt = startedAt;
+            this.endedAt = endedAt;
+            this.toolTrace = toolTrace;
+        }
+
+        public String id() { return id; }
+        public String profileId() { return profileId; }
+        public String profileName() { return profileName; }
+        public String task() { return task; }
+        public String status() { return status; }
+        public String summary() { return summary; }
+        public long startedAt() { return startedAt; }
+        public long endedAt() { return endedAt; }
+        public List<String> toolTrace() { return toolTrace; }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof SubagentSummary)) return false;
+            SubagentSummary other = (SubagentSummary) o;
+            return startedAt == other.startedAt
+                    && endedAt == other.endedAt
+                    && Objects.equals(id, other.id)
+                    && Objects.equals(profileId, other.profileId)
+                    && Objects.equals(profileName, other.profileName)
+                    && Objects.equals(task, other.task)
+                    && Objects.equals(status, other.status)
+                    && Objects.equals(summary, other.summary)
+                    && Objects.equals(toolTrace, other.toolTrace);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(id, profileId, profileName, task, status, summary, startedAt, endedAt, toolTrace);
+        }
+
+        @Override
+        public String toString() {
+            return "SubagentSummary[id=" + id + ", status=" + status + "]";
+        }
+    }
+
+    public static List<SubagentSummary> listSubagentSummaries(String sessionId) {
+        String sid = sessionKey(sessionId);
+        List<String> ids = SESSION_INDEX.get(sid);
+        if (ids == null || ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<SubagentSummary> out = new ArrayList<>();
+        for (String id : ids) {
+            if (id == null || P2SBackport.isBlank(id)) {
+                continue;
+            }
+            SubagentTask task = TASKS.get(id);
+            if (task == null) {
+                continue;
+            }
+            TaskSnapshot snap = snapshot(task);
+            if (snap.status == SubagentStatus.DELETED) {
+                continue;
+            }
+            out.add(new SubagentSummary(
+                    snap.id,
+                    snap.profileId,
+                    snap.profileName,
+                    snap.task,
+                    statusName(snap.status),
+                    snap.summary,
+                    snap.startedAt,
+                    snap.endedAt,
+                    snap.toolTrace == null ? Collections.emptyList() : P2SBackport.listCopyOf(snap.toolTrace)
+            ));
+        }
+        return P2SBackport.listCopyOf(out);
     }
 
     public static JsonObject listSubagents(String sessionId, boolean includeDeleted) {

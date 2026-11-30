@@ -212,4 +212,23 @@ public abstract class P2SScreenBase extends Screen {
         }
         return editBox;
     }
+
+    protected final <T extends EditBox> T p2sAddWidget(T widget) {
+        if (widget != null && !this.children.contains(widget)) {
+            this.children.add(widget);
+        }
+        return widget;
+    }
+
+    protected final void p2sFocusWidget(EditBox widget) {
+        if (widget != null) {
+            P2SWidgetCompat.setFocused(widget, true);
+        }
+        setFocused(widget);
+    }
+
+    protected final boolean p2sFocusedKeyPressed(int keyCode, int scanCode, int modifiers) {
+        GuiEventListener focused = getFocused();
+        return focused != null && focused.keyPressed(keyCode, scanCode, modifiers);
+    }
 }

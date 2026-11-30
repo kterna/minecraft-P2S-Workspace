@@ -5,7 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.function.Consumer;
 
-/** World render callback and primitive abstraction for MC 26.1+ (LevelRenderEvents + ModelBlockRenderer). */
+/** World render callback and primitive abstraction for MC 26.1+ (LevelRenderEvents.COLLECT_SUBMITS). */
 public final class P2SWorldRenderCompat {
     private P2SWorldRenderCompat() {
     }
@@ -33,11 +33,11 @@ public final class P2SWorldRenderCompat {
     }
 
     public static void registerAfterTranslucent(Consumer<RenderContext> renderer) {
-        LevelRenderEvents.END_MAIN.register(context -> renderWithContext(context, renderer));
+        LevelRenderEvents.COLLECT_SUBMITS.register(context -> renderWithContext(context, renderer));
     }
 
     private static void renderWithContext(LevelRenderContext context, Consumer<RenderContext> renderer) {
-        if (context.bufferSource() == null || context.poseStack() == null || context.levelState() == null
+        if (context.submitNodeCollector() == null || context.poseStack() == null || context.levelState() == null
                 || context.levelState().cameraRenderState == null) {
             return;
         }
@@ -47,17 +47,13 @@ public final class P2SWorldRenderCompat {
         }
         Minecraft mc = Minecraft.getInstance();
         PoseStack pose = context.poseStack();
-        MultiBufferSource buffers = context.bufferSource();
+        SubmitNodeCollector collector = context.submitNodeCollector();
         var modelSet = mc.getModelManager().getBlockStateModelSet();
         BlockAndTintGetter blockGetter = mc.level != null ? mc.level : BlockAndTintGetter.EMPTY;
-        ModelBlockRenderer blockRenderer = new ModelBlockRenderer(false, false, mc.getBlockColors());
 
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
         renderer.accept(new RenderContext() {
-            private VertexConsumer lineBuffer;
-            private VertexConsumer translucentBuffer;
-
             @Override
             public Vec3 cameraPos() {
                 return cam;
@@ -65,34 +61,32 @@ public final class P2SWorldRenderCompat {
 
             @Override
             public void drawLineBox(AABB worldBox, float r, float g, float b, float a) {
-                if (lineBuffer == null) {
-                    lineBuffer = buffers.getBuffer(RenderTypes.lines());
-                }
-                drawEdges(pose.last(), lineBuffer, worldBox, r, g, b, a);
+                collector.submitCustomGeometry(pose, RenderTypes.lines(),
+                        (poseEntry, vc) -> drawEdges(poseEntry, vc, worldBox, r, g, b, a));
             }
 
             @Override
             public void renderGhostBlock(BlockState state, BlockPos pos, float alpha) {
-                if (translucentBuffer == null) {
-                    translucentBuffer = buffers.getBuffer(RenderTypes.translucentMovingBlock());
-                }
                 BlockStateModel model = modelSet.get(state);
                 pose.pushPose();
                 pose.translate(pos.getX() + 0.01, pos.getY() + 0.01, pos.getZ() + 0.01);
                 pose.scale(0.98f, 0.98f, 0.98f);
-                blockRenderer.tesselateBlock(
-                        (qx, qy, qz, quad, quadInstance) -> {
-                            for (int i = 0; i < 4; i++) {
-                                int c = quadInstance.getColor(i);
-                                int a = Math.round(((c >>> 24) & 0xff) * alpha);
-                                quadInstance.setColor(i, (a << 24) | (c & 0x00ffffff));
-                            }
-                            quadInstance.setLightCoords(LightCoordsUtil.FULL_BRIGHT);
-                            quadInstance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
-                            translucentBuffer.putBakedQuad(pose.last(), quad, quadInstance);
-                        },
-                        0f, 0f, 0f, blockGetter, pos, state, model, state.getSeed(pos)
-                );
+                collector.submitCustomGeometry(pose, RenderTypes.translucentMovingBlock(), (poseEntry, vc) -> {
+                    ModelBlockRenderer blockRenderer = new ModelBlockRenderer(false, false, mc.getBlockColors());
+                    blockRenderer.tesselateBlock(
+                            (qx, qy, qz, quad, quadInstance) -> {
+                                for (int i = 0; i < 4; i++) {
+                                    int c = quadInstance.getColor(i);
+                                    int a = Math.round(((c >>> 24) & 0xff) * alpha);
+                                    quadInstance.setColor(i, (a << 24) | (c & 0x00ffffff));
+                                }
+                                quadInstance.setLightCoords(LightCoordsUtil.FULL_BRIGHT);
+                                quadInstance.setOverlayCoords(OverlayTexture.NO_OVERLAY);
+                                vc.putBakedQuad(poseEntry, quad, quadInstance);
+                            },
+                            0f, 0f, 0f, blockGetter, pos, state, model, state.getSeed(pos)
+                    );
+                });
                 pose.popPose();
             }
         });

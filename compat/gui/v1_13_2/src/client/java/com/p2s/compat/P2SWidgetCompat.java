@@ -42,7 +42,9 @@ public final class P2SWidgetCompat {
     }
 
     public static void setHint(EditBox box, Component hint) {
-        // EditBox.setHint was added in MC 1.19.3.
+        if (box instanceof com.p2s.screen.widget.P2SThemedEditBox) {
+            ((com.p2s.screen.widget.P2SThemedEditBox) box).setCompatHint(hint);
+        }
     }
 
     public static void setFocused(EditBox box, boolean focused) {
@@ -154,6 +156,28 @@ public final class P2SWidgetCompat {
                     responder.accept(value);
                 }
             });
+        }
+    }
+
+    public static boolean isFocused(EditBox box) {
+        return box != null && box.isFocused();
+    }
+
+    public static boolean mouseClicked(EditBox box, double mouseX, double mouseY, int button) {
+        return box != null && box.mouseClicked(mouseX, mouseY, button);
+    }
+
+    public static void moveCursorToStart(EditBox box, boolean select) {
+        if (box != null) {
+            box.setCursorToStart();
+        }
+    }
+
+    public static void setPasswordMask(EditBox box, boolean masked) {
+        if (box != null) {
+            box.setRenderTextProvider(masked
+                    ? (text, offset) -> com.p2s.P2SBackport.repeat("*", text.length())
+                    : (text, offset) -> text);
         }
     }
 }

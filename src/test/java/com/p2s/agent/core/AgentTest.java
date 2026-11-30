@@ -131,4 +131,26 @@ class AgentTest {
         assertEquals("[summary]", ((AgentMessage.User) transcript.get(0)).content());
         assertEquals("after compaction", ((AgentMessage.Assistant) transcript.get(1)).text());
     }
+
+    @Test
+    void steeringQueueSupportsPeekAndIdentityRemoval() {
+        ScriptedStream stream = new ScriptedStream().then(text("ok"));
+        Agent agent = agent(stream, java.util.Collections.emptyList());
+        AgentMessage first = AgentMessage.User.of("first");
+        AgentMessage duplicateText = AgentMessage.User.of("first");
+        AgentMessage third = AgentMessage.User.of("third");
+
+        agent.steer(first);
+        agent.steer(duplicateText);
+        agent.steer(third);
+        assertEquals(3, agent.peekSteeringQueue().size());
+
+        // Identity removal removes exact object instance rather than equal-content match
+        assertTrue(agent.removeSteeringMessage(duplicateText));
+        assertFalse(agent.removeSteeringMessage(duplicateText));
+        List<AgentMessage> remaining = agent.peekSteeringQueue();
+        assertEquals(2, remaining.size());
+        assertSame(first, remaining.get(0));
+        assertSame(third, remaining.get(1));
+    }
 }

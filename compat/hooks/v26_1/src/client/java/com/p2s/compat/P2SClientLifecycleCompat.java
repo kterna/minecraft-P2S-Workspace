@@ -52,6 +52,19 @@ public final class P2SClientLifecycleCompat {
         }
     }
 
+    public static double fovDegrees(Minecraft client) {
+        return client == null || client.options == null ? 70.0 : client.options.fov().get();
+    }
+
+    public static BlockPos crosshairBlockPos(Minecraft client) {
+        net.minecraft.world.phys.HitResult hit = client == null ? null : client.hitResult;
+        if (hit instanceof net.minecraft.world.phys.BlockHitResult
+                && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+            return ((net.minecraft.world.phys.BlockHitResult) hit).getBlockPos();
+        }
+        return null;
+    }
+
     public static void addChatMessage(Minecraft client, Component message) {
         if (client != null && client.gui != null && message != null) {
             client.gui.getChat().addClientSystemMessage(message);

@@ -199,6 +199,35 @@ public final class P2SGameCompat {
     public static float yRot(Entity entity) {
         return entity.yRot;
     }
+
+    public static net.minecraft.core.BlockPos blockPosition(Entity entity) {
+        return entity == null ? new net.minecraft.core.BlockPos(0, 0, 0) : entity.blockPosition();
+    }
+
+    public static Vec3 entityPosition(Entity entity) {
+        return entity == null ? new Vec3(0.0, 0.0, 0.0) : entity.position();
+    }
+
+    public static Item findItem(String rawId) {
+        ResourceLocation id = parseResourceId(rawId);
+        return id == null ? null : Registry.ITEM.getOptional(id).orElse(null);
+    }
+
+    public static Iterable<String> allItemIds() {
+        List<String> ids = new ArrayList<>(Registry.ITEM.keySet().size());
+        for (ResourceLocation id : Registry.ITEM.keySet()) {
+            ids.add(id.toString());
+        }
+        return ids;
+    }
+
+    public static String itemId(Item item) {
+        return item == null ? "" : Registry.ITEM.getKey(item).toString();
+    }
+
+    public static String itemDisplayName(ItemStack stack) {
+        return stack == null ? "" : stack.getHoverName().getString();
+    }
     public static void execute(MinecraftServer server, Runnable task) {
         if (server != null && task != null) {
             server.execute(task);

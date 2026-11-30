@@ -106,9 +106,46 @@ public final class P2SWidgetCompat {
         }
     }
 
+    private static final java.util.Map<EditBox, Boolean> PASSWORD_MASKED =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
     public static void setResponder(EditBox box, Consumer<String> responder) {
         if (box != null) {
             box.setResponder(responder);
+        }
+    }
+
+    public static boolean isFocused(EditBox box) {
+        return box != null && box.isFocused();
+    }
+
+    public static boolean mouseClicked(EditBox box, double mouseX, double mouseY, int button) {
+        return box != null && box.mouseClicked(
+                new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY, new net.minecraft.client.input.MouseButtonInfo(button, 0)),
+                false);
+    }
+
+    public static void moveCursorToStart(EditBox box, boolean select) {
+        if (box != null) {
+            box.moveCursorToStart(select);
+        }
+    }
+
+    public static void setPasswordMask(EditBox box, boolean masked) {
+        if (box == null) {
+            return;
+        }
+        boolean firstAttach;
+        synchronized (PASSWORD_MASKED) {
+            firstAttach = !PASSWORD_MASKED.containsKey(box);
+            PASSWORD_MASKED.put(box, Boolean.valueOf(masked));
+        }
+        if (firstAttach) {
+            box.addFormatter((text, offset) -> Boolean.TRUE.equals(PASSWORD_MASKED.get(box))
+                    ? net.minecraft.util.FormattedCharSequence.forward(
+                            com.p2s.P2SBackport.repeat("*", text.length()),
+                            net.minecraft.network.chat.Style.EMPTY)
+                    : null);
         }
     }
 }

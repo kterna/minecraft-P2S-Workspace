@@ -19,6 +19,7 @@ public final class P2SInputCompat {
     public static final int KEY_BACKSPACE = InputConstants.KEY_BACKSPACE;
     public static final int KEY_DELETE = InputConstants.KEY_DELETE;
     public static final int KEY_TAB = InputConstants.KEY_TAB;
+    public static final int KEY_SPACE = InputConstants.KEY_SPACE;
     public static final int KEY_UP = InputConstants.KEY_UP;
     public static final int KEY_DOWN = InputConstants.KEY_DOWN;
     public static final int KEY_LEFT = InputConstants.KEY_LEFT;
@@ -28,6 +29,7 @@ public final class P2SInputCompat {
     public static final int KEY_PAGE_UP = InputConstants.KEY_PAGEUP;
     public static final int KEY_PAGE_DOWN = InputConstants.KEY_PAGEDOWN;
     public static final int KEY_F7 = InputConstants.KEY_F7;
+    public static final int KEY_F11 = InputConstants.KEY_F11;
     public static final int KEY_O = InputConstants.KEY_O;
     public static final int KEY_K = InputConstants.KEY_K;
     public static final int DEFAULT_OPEN_CHAT_KEY = InputConstants.KEY_K;
@@ -35,9 +37,13 @@ public final class P2SInputCompat {
     public static final int KEY_3 = InputConstants.KEY_3;
     public static final int KEY_A = InputConstants.KEY_A;
     public static final int KEY_C = InputConstants.KEY_C;
+    public static final int KEY_R = InputConstants.KEY_R;
     public static final int KEY_V = InputConstants.KEY_V;
     public static final int KEY_X = InputConstants.KEY_X;
     public static final int MOD_ALT = InputConstants.MOD_ALT;
+    public static final int MOUSE_LEFT = InputConstants.MOUSE_BUTTON_LEFT;
+    public static final int MOUSE_RIGHT = InputConstants.MOUSE_BUTTON_RIGHT;
+    public static final int MOUSE_MIDDLE = InputConstants.MOUSE_BUTTON_MIDDLE;
 
     private P2SInputCompat() {
     }

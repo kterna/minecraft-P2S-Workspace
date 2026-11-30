@@ -44,7 +44,14 @@ public final class P2SBackport {
     private P2SBackport() {
     }
 
+    public static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
     public static boolean isBlank(String value) {
+        if (value == null) {
+            return true;
+        }
         int len = value.length();
         for (int i = 0; i < len; ) {
             int cp = value.codePointAt(i);
@@ -61,6 +68,9 @@ public final class P2SBackport {
     }
 
     public static String stripLeading(String value) {
+        if (value == null) {
+            return "";
+        }
         int len = value.length();
         int idx = 0;
         while (idx < len) {
@@ -74,6 +84,9 @@ public final class P2SBackport {
     }
 
     public static String stripTrailing(String value) {
+        if (value == null) {
+            return "";
+        }
         int idx = value.length();
         while (idx > 0) {
             int cp = value.codePointBefore(idx);

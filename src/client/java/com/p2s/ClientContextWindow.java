@@ -112,6 +112,15 @@ final class ClientContextWindow implements StreamFunction {
         return new Context(raw.systemPrompt(), checkpoint.project(raw.messages()), raw.tools());
     }
 
+    int estimateTokens(Context raw) {
+        try {
+            long tokens = ClientHistoryCompactor.requestTokens(view(raw));
+            return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, tokens));
+        } catch (Exception ignored) {
+            return 0;
+        }
+    }
+
     @Override
     public AgentMessage.Assistant stream(Context raw, AbortSignal signal, Consumer<AssistantMessageEvent> sink) {
         Settings cfg = settings.get();
