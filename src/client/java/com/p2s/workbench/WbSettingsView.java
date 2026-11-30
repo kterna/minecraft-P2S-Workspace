@@ -159,6 +159,7 @@ public final class WbSettingsView {
     private boolean confirmRequired;
     private boolean persistentMemoryEnabled;
     private boolean apiKeyMasked = true;
+    private boolean extraInstructionsVisible;
     private int llmScroll;
     private int llmMaxScroll;
     private int llmX, llmY, llmW, llmH;
@@ -179,6 +180,8 @@ public final class WbSettingsView {
     private int skillScroll;
     private int skillMaxScroll;
     private int skillListX, skillListY, skillListW, skillListH;
+    private int skillEdX, skillEdY, skillEdW, skillEdH;
+    private boolean skillBodyVisible;
 
     public WbSettingsView(Font font) {
         this.font = font;
@@ -279,11 +282,14 @@ public final class WbSettingsView {
     private void hideAllWidgets() {
         for (P2SThemedEditBox b : widgets()) {
             P2SWidgetCompat.setVisible(b, false);
+            b.clearScrollClip();
         }
     }
 
     public void render(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my) {
         hideAllWidgets();
+        extraInstructionsVisible = false;
+        skillBodyVisible = false;
 
         // Top sub-tabs strip
         int tabBarH = 30;
@@ -302,7 +308,8 @@ public final class WbSettingsView {
         });
 
         int bodyY = y + tabBarH + 6;
-        int footH = statusMsg.isEmpty() ? 0 : 18;
+        // Keep footer space stable so saving once does not shift scroll height or button coordinates.
+        int footH = 18;
         int bodyH = Math.max(60, y + h - bodyY - footH - 4);
 
         switch (activeTab) {
@@ -317,7 +324,7 @@ public final class WbSettingsView {
                 break;
         }
 
-        if (footH > 0) {
+        if (!statusMsg.isEmpty()) {
             int fy = y + h - footH;
             WbUi.rect(gfx, x + 10, fy, w - 20, footH - 2, WbUi.c("inset"));
             gfx.drawString(font, WbUi.clip(font, statusMsg, w - 32), x + 16, fy + 4, WbUi.c(statusField), false);
@@ -348,6 +355,7 @@ public final class WbSettingsView {
         if (genScroll > genMaxScroll) genScroll = genMaxScroll;
 
         gfx.enableScissor(x, y, x + w, y + h);
+        regions.pushClip(x, y, w, h);
         int curY = y - genScroll;
 
         // Selection item, visual picker & theme folder info
@@ -369,7 +377,7 @@ public final class WbSettingsView {
         int resetW = 62;
         int saveW = 50;
         int boxW = Math.max(70, w - 10 - 30 - pickBtnW - resetW - saveW - 28);
-        positionScrolledWidget(selectionItemBox, x + 30, selY, boxW, y, y + h);
+        positionScrolledWidget(selectionItemBox, x + 30, selY, boxW, x, y, x + w, y + h);
         selectionItemBox.renderBox(gfx, (int) mx, (int) my, 0f);
 
         int bx = x + 30 + boxW + 6;
@@ -400,7 +408,7 @@ public final class WbSettingsView {
 
         int nextInfoY = curY + 46;
         if (itemPickerOpen) {
-            renderSelectionItemPicker(gfx, regions, x + 10, nextInfoY, w - 28, pickerExtraH - 8, y, y + h, currentItemId, mx, my);
+            renderSelectionItemPicker(gfx, regions, x + 10, nextInfoY, w - 28, pickerExtraH - 8, x, y, x + w, y + h, currentItemId, mx, my);
             nextInfoY += pickerExtraH;
         }
 
@@ -469,18 +477,19 @@ public final class WbSettingsView {
                 });
             }
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, x + w - 4, y, h, h, totalH, genScroll);
     }
 
     private void renderSelectionItemPicker(
             P2SGfx gfx, WbUi.Regions regions,
-            int px, int py, int pw, int ph, int clipTop, int clipBot,
+            int px, int py, int pw, int ph, int clipLeft, int clipTop, int clipRight, int clipBot,
             String activeItemId, double mx, double my
     ) {
         WbUi.card(gfx, px, py, pw, ph, "inset", "line");
         int searchW = Math.min(260, pw - 14);
-        positionScrolledWidget(itemFilterBox, px + 6, py + 5, searchW, clipTop, clipBot);
+        positionScrolledWidget(itemFilterBox, px + 6, py + 5, searchW, clipLeft, clipTop, clipRight, clipBot);
         itemFilterBox.renderBox(gfx, (int) mx, (int) my, 0f);
 
         String query = itemFilterBox.getValue().trim().toLowerCase(Locale.ROOT);
@@ -584,6 +593,7 @@ public final class WbSettingsView {
         if (llmScroll > llmMaxScroll) llmScroll = llmMaxScroll;
 
         gfx.enableScissor(llmX, llmY, llmX + llmW, llmY + llmH);
+        regions.pushClip(llmX, llmY, llmW, llmH);
         int curY = llmY + 2 - llmScroll;
 
         // Section 1: Endpoint & Model
@@ -592,13 +602,13 @@ public final class WbSettingsView {
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.llm_conn").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
 
         int halfW = (contentW - 28) / 2;
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.api_url").getString(), apiUrlBox, x + 10, curY + 21, halfW, llmY, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.api_url").getString(), apiUrlBox, x + 10, curY + 21, halfW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
 
         gfx.drawString(font, P2SI18n.tr("screen.p2s.config.llm.api_key").getString(), x + 18 + halfW, curY + 21, WbUi.c("faint"), false);
         int keyBtnW = 42;
-        positionScrolledWidget(apiKeyBox, x + 18 + halfW, curY + 33, Math.max(40, halfW - keyBtnW - 4), llmY, llmY + llmH);
+        positionScrolledWidget(apiKeyBox, x + 18 + halfW, curY + 33, Math.max(40, halfW - keyBtnW - 4), llmX, llmY, llmX + llmW, llmY + llmH);
         apiKeyBox.renderBox(gfx, (int) mx, (int) my, 0f);
-        if (curY + 33 >= llmY && curY + 51 <= llmY + llmH) {
+        if (curY + 51 > llmY && curY + 33 < llmY + llmH) {
             WbUi.button(gfx, regions, font, mx, my, x + 18 + halfW + halfW - keyBtnW, curY + 33, keyBtnW, 18,
                     apiKeyMasked ? P2SI18n.tr("screen.p2s.wb.settings.show").getString() : P2SI18n.tr("screen.p2s.wb.settings.hide").getString(),
                     null, WbUi.ButtonStyle.SECONDARY, true, !apiKeyMasked, null, () -> {
@@ -608,11 +618,11 @@ public final class WbSettingsView {
         }
 
         int thirdW = (contentW - 36) / 3;
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.model").getString(), modelBox, x + 10, curY + 56, thirdW, llmY, llmY + llmH, mx, my);
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.temperature").getString(), tempBox, x + 18 + thirdW, curY + 56, thirdW, llmY, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.model").getString(), modelBox, x + 10, curY + 56, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.temperature").getString(), tempBox, x + 18 + thirdW, curY + 56, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
 
         gfx.drawString(font, P2SI18n.tr("screen.p2s.config.llm.thinking").getString(), x + 26 + thirdW * 2, curY + 56, WbUi.c("faint"), false);
-        if (curY + 68 >= llmY && curY + 86 <= llmY + llmH) {
+        if (curY + 86 > llmY && curY + 68 < llmY + llmH) {
             String thinkText = thinking == null
                     ? P2SI18n.tr("screen.p2s.config.llm.provider_default").getString()
                     : thinking.id();
@@ -632,7 +642,7 @@ public final class WbSettingsView {
                 activeProtoIdx = i;
             }
         }
-        if (curY + 106 >= llmY && curY + 126 <= llmY + llmH) {
+        if (curY + 126 > llmY && curY + 106 < llmY + llmH) {
             WbUi.drawSegmented(gfx, regions, font, mx, my, x + 10, curY + 106, contentW - 20, 20, protoLabels, activeProtoIdx,
                     idx -> protocol = DISPLAYED_PROTOCOLS.get(idx));
         }
@@ -643,7 +653,7 @@ public final class WbSettingsView {
         WbUi.card(gfx, x, curY, contentW, s2H, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.llm_safety").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
 
-        if (curY + 22 >= llmY && curY + 66 <= llmY + llmH) {
+        if (curY + 66 > llmY && curY + 21 < llmY + llmH) {
             WbUi.drawToggle(gfx, regions, font, mx, my, x + 10, curY + 21, halfW, 19,
                     P2SI18n.tr("screen.p2s.wb.settings.tool_call").getString(), useToolCall, null, () -> useToolCall = !useToolCall);
             WbUi.drawToggle(gfx, regions, font, mx, my, x + 18 + halfW, curY + 21, halfW, 19,
@@ -655,27 +665,27 @@ public final class WbSettingsView {
         }
 
         int qW = (contentW - 44) / 4;
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.timeout").getString(), httpTimeoutBox, x + 10, curY + 68, qW, llmY, llmY + llmH, mx, my);
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.session_timeout").getString(), sessionTimeoutBox, x + 18 + qW, curY + 68, qW, llmY, llmY + llmH, mx, my);
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_patch_ops").getString(), maxPatchOpsBox, x + 26 + qW * 2, curY + 68, qW, llmY, llmY + llmH, mx, my);
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_blocks_per_commit").getString(), maxBlocksBox, x + 34 + qW * 3, curY + 68, qW, llmY, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.timeout").getString(), httpTimeoutBox, x + 10, curY + 68, qW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.session_timeout").getString(), sessionTimeoutBox, x + 18 + qW, curY + 68, qW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_patch_ops").getString(), maxPatchOpsBox, x + 26 + qW * 2, curY + 68, qW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_blocks_per_commit").getString(), maxBlocksBox, x + 34 + qW * 3, curY + 68, qW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
 
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.risk_auto_apply_threshold").getString(), riskThresholdBox, x + 10, curY + 105, thirdW, llmY, llmY + llmH, mx, my);
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit").getString(), ctxWindowBox, x + 18 + thirdW, curY + 105, thirdW, llmY, llmY + llmH, mx, my);
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens").getString(), keepRecentBox, x + 26 + thirdW * 2, curY + 105, thirdW, llmY, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.risk_auto_apply_threshold").getString(), riskThresholdBox, x + 10, curY + 105, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit").getString(), ctxWindowBox, x + 18 + thirdW, curY + 105, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens").getString(), keepRecentBox, x + 26 + thirdW * 2, curY + 105, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         curY += s2H + 7;
 
         // Section 3: Durable Persistent Memory
         int s3MemH = 71;
         WbUi.card(gfx, x, curY, contentW, s3MemH, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.persistent_memory_section").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
-        if (curY + 31 >= llmY && curY + 50 <= llmY + llmH) {
+        if (curY + 50 > llmY && curY + 31 < llmY + llmH) {
             WbUi.drawToggle(gfx, regions, font, mx, my, x + 10, curY + 31, thirdW, 18,
                     P2SI18n.tr("screen.p2s.wb.settings.persistent_memory").getString(),
                     persistentMemoryEnabled, null, () -> persistentMemoryEnabled = !persistentMemoryEnabled);
         }
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_global_memories").getString(), memGlobalBox, x + 18 + thirdW, curY + 19, thirdW, llmY, llmY + llmH, mx, my);
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_project_memories").getString(), memProjectBox, x + 26 + thirdW * 2, curY + 19, thirdW, llmY, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_global_memories").getString(), memGlobalBox, x + 18 + thirdW, curY + 19, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_project_memories").getString(), memProjectBox, x + 26 + thirdW * 2, curY + 19, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.config.llm.persistent_memory_hint").getString(), contentW - 20),
                 x + 10, curY + 55, WbUi.c("faint"), false);
         curY += s3MemH + 7;
@@ -689,10 +699,12 @@ public final class WbSettingsView {
         int edY = curY + 31;
         int edH = s3H - 37;
         if (edY + edH > llmY && edY < llmY + llmH) {
+            extraInstructionsVisible = true;
             extraInstructionsEditor.setBounds(x + 8, edY, contentW - 16, edH);
             extraInstructionsEditor.render(gfx);
         }
 
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, x + w - 4, llmY, llmH, llmH, totalH, llmScroll);
 
@@ -708,18 +720,25 @@ public final class WbSettingsView {
 
     private void labeledBox(
             P2SGfx gfx, String label, P2SThemedEditBox box,
-            int bx, int by, int bw, int clipTop, int clipBot, double mx, double my
+            int bx, int by, int bw, int clipLeft, int clipTop, int clipRight, int clipBot, double mx, double my
     ) {
         gfx.drawString(font, WbUi.clip(font, label, bw), bx, by, WbUi.c("faint"), false);
-        positionScrolledWidget(box, bx, by + 12, bw, clipTop, clipBot);
+        positionScrolledWidget(box, bx, by + 12, bw, clipLeft, clipTop, clipRight, clipBot);
         box.renderBox(gfx, (int) mx, (int) my, 0f);
     }
 
-    private void positionScrolledWidget(P2SThemedEditBox b, int bx, int by, int bw, int clipTop, int clipBot) {
+    private void positionScrolledWidget(
+            P2SThemedEditBox b, int bx, int by, int bw,
+            int clipLeft, int clipTop, int clipRight, int clipBot
+    ) {
         P2SWidgetCompat.setX(b, bx);
         P2SWidgetCompat.setY(b, by);
         P2SWidgetCompat.setWidth(b, Math.max(30, bw));
-        P2SWidgetCompat.setVisible(b, by + 18 > clipTop && by < clipBot);
+        boolean inViewport = by + 18 > clipTop && by < clipBot;
+        P2SWidgetCompat.setVisible(b, inViewport);
+        if (inViewport) {
+            b.setScrollClip(clipLeft, clipTop, clipRight, clipBot);
+        }
     }
 
     private void saveLlmConfig() {
@@ -815,6 +834,7 @@ public final class WbSettingsView {
         if (skillScroll > skillMaxScroll) skillScroll = skillMaxScroll;
 
         gfx.enableScissor(skillListX, skillListY, skillListX + skillListW, skillListY + skillListH);
+        regions.pushClip(skillListX, skillListY, skillListW, skillListH);
         int ry = skillListY - skillScroll;
         for (SkillTreeRow r : rows) {
             if (ry + rowH >= skillListY && ry <= skillListY + skillListH) {
@@ -898,6 +918,7 @@ public final class WbSettingsView {
             }
             ry += rowH + gap;
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, skillListX + skillListW - 3, skillListY, skillListH, skillListH, totalH, skillScroll);
 
@@ -990,7 +1011,12 @@ public final class WbSettingsView {
         }
 
         int bodyHeight = Math.max(40, y + h - bodyTop - 6);
-        skillBodyEditor.setBounds(edX + 8, bodyTop, edW - 16, bodyHeight);
+        skillEdX = edX + 8;
+        skillEdY = bodyTop;
+        skillEdW = edW - 16;
+        skillEdH = bodyHeight;
+        skillBodyVisible = true;
+        skillBodyEditor.setBounds(skillEdX, skillEdY, skillEdW, skillEdH);
         skillBodyEditor.render(gfx);
     }
 
@@ -1216,11 +1242,15 @@ public final class WbSettingsView {
     }
 
     public boolean mouseClicked(double mx, double my, int button) {
-        if (activeTab == SubTab.LLM && extraInstructionsEditor.mouseClicked(mx, my, button)) {
+        boolean inLlmViewport = mx >= llmX && mx < llmX + llmW && my >= llmY && my < llmY + llmH;
+        if (activeTab == SubTab.LLM && extraInstructionsVisible && inLlmViewport
+                && extraInstructionsEditor.mouseClicked(mx, my, button)) {
             unfocusBoxes();
             return true;
         }
-        if (activeTab == SubTab.SKILLS && skillBodyEditor.mouseClicked(mx, my, button)) {
+        boolean inSkillViewport = mx >= skillEdX && mx < skillEdX + skillEdW && my >= skillEdY && my < skillEdY + skillEdH;
+        if (activeTab == SubTab.SKILLS && skillBodyVisible && inSkillViewport
+                && skillBodyEditor.mouseClicked(mx, my, button)) {
             unfocusBoxes();
             return true;
         }
@@ -1232,14 +1262,14 @@ public final class WbSettingsView {
     }
 
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (activeTab == SubTab.LLM && extraInstructionsEditor.mouseDragged(mx, my, button)) return true;
-        if (activeTab == SubTab.SKILLS && skillBodyEditor.mouseDragged(mx, my, button)) return true;
+        if (activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.mouseDragged(mx, my, button)) return true;
+        if (activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.mouseDragged(mx, my, button)) return true;
         return false;
     }
 
     public boolean mouseReleased(double mx, double my, int button) {
-        if (activeTab == SubTab.LLM && extraInstructionsEditor.mouseReleased(mx, my, button)) return true;
-        if (activeTab == SubTab.SKILLS && skillBodyEditor.mouseReleased(mx, my, button)) return true;
+        if (activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.mouseReleased(mx, my, button)) return true;
+        if (activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.mouseReleased(mx, my, button)) return true;
         return false;
     }
 
@@ -1249,14 +1279,21 @@ public final class WbSettingsView {
             return true;
         }
         if (activeTab == SubTab.LLM) {
-            if (extraInstructionsEditor.mouseScrolled(mx, my, deltaY)) return true;
-            if (mx >= llmX && mx < llmX + llmW && my >= llmY && my < llmY + llmH) {
+            boolean inLlmViewport = mx >= llmX && mx < llmX + llmW && my >= llmY && my < llmY + llmH;
+            if (extraInstructionsVisible && inLlmViewport && extraInstructionsEditor.contains(mx, my)
+                    && extraInstructionsEditor.mouseScrolled(mx, my, deltaY)) {
+                return true;
+            }
+            if (inLlmViewport) {
                 llmScroll = Math.max(0, Math.min(llmMaxScroll, llmScroll - (int) Math.round(deltaY * 22)));
                 return true;
             }
         }
         if (activeTab == SubTab.SKILLS) {
-            if (skillBodyEditor.mouseScrolled(mx, my, deltaY)) return true;
+            if (skillBodyVisible && mx >= skillEdX && mx < skillEdX + skillEdW && my >= skillEdY && my < skillEdY + skillEdH
+                    && skillBodyEditor.contains(mx, my) && skillBodyEditor.mouseScrolled(mx, my, deltaY)) {
+                return true;
+            }
             if (mx >= skillListX && mx < skillListX + skillListW && my >= skillListY && my < skillListY + skillListH) {
                 skillScroll = Math.max(0, Math.min(skillMaxScroll, skillScroll - (int) Math.round(deltaY * 20)));
                 return true;

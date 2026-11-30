@@ -14,6 +14,11 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
     private final Font font;
     private final ThemePaint.Transition hover = new ThemePaint.Transition();
     private Component compatHint;
+    private boolean hasScrollClip;
+    private int clipX1;
+    private int clipY1;
+    private int clipX2;
+    private int clipY2;
 
     public P2SThemedEditBox(Font font, int x, int y, int width, int height, Component message) {
         super(font, x, y, width, height, message);
@@ -22,6 +27,22 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
 
     public void setCompatHint(Component hint) {
         this.compatHint = hint;
+    }
+
+    public void setScrollClip(int x1, int y1, int x2, int y2) {
+        this.hasScrollClip = true;
+        this.clipX1 = x1;
+        this.clipY1 = y1;
+        this.clipX2 = x2;
+        this.clipY2 = y2;
+    }
+
+    public void clearScrollClip() {
+        this.hasScrollClip = false;
+    }
+
+    public boolean isInsideScrollClip(double mouseX, double mouseY) {
+        return !hasScrollClip || (mouseX >= clipX1 && mouseX < clipX2 && mouseY >= clipY1 && mouseY < clipY2);
     }
 
     public void renderBox(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {

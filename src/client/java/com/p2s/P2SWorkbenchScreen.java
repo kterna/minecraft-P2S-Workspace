@@ -112,8 +112,6 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             allEditBoxes.addAll(projectsView.widgets());
             allEditBoxes.addAll(sessionsView.widgets());
             allEditBoxes.addAll(settingsView.widgets());
-        } else {
-            settingsView.syncFromConfig();
         }
         p2sClearWidgets();
         for (P2SThemedEditBox box : allEditBoxes) {
@@ -198,6 +196,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         regions.clear();
         for (P2SThemedEditBox box : allEditBoxes) {
             P2SWidgetCompat.setVisible(box, false);
+            box.clearScrollClip();
         }
 
         int railW = this.width < 680 ? 102 : 130;
@@ -719,9 +718,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             return true;
         }
 
-        // Let visible EditBoxes capture clicks directly
+        // Let visible EditBoxes capture clicks directly inside their active clip viewport
         for (P2SThemedEditBox box : allEditBoxes) {
-            if (P2SWidgetCompat.isVisible(box) && P2SWidgetCompat.mouseClicked(box, mx, my, button)) {
+            if (P2SWidgetCompat.isVisible(box) && box.isInsideScrollClip(mx, my)
+                    && P2SWidgetCompat.mouseClicked(box, mx, my, button)) {
                 for (P2SThemedEditBox other : allEditBoxes) {
                     if (other != box) {
                         P2SWidgetCompat.setFocused(other, false);
@@ -739,7 +739,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseClicked(mx, my, button)) {
             return true;
         }
-        return p2sSuperMouseClicked(mx, my, button);
+        return false;
     }
 
     @Override

@@ -59,6 +59,15 @@ public class P2SConfigScreen extends P2SScreenBase {
     private EditBox persistentMemoryMaxGlobalEntriesInput;
     private EditBox persistentMemoryMaxProjectEntriesInput;
     private P2SMultiLineTextEditor systemPromptEditor;
+    private final List<ScrolledBox> scrolledLlmBoxes = new ArrayList<>();
+    private final List<ScrolledButton> scrolledLlmButtons = new ArrayList<>();
+    private int llmScroll = 0;
+    private int llmMaxScroll = 0;
+    private int llmViewTop = 0;
+    private int llmViewBot = 0;
+    private int llmPromptBaseY = 0;
+    private int llmPromptBoxHeight = 84;
+    private boolean systemPromptVisible = false;
     private Button toolCallButton;
     private Button streamingButton;
     private Button autoApplyButton;
@@ -177,6 +186,7 @@ public class P2SConfigScreen extends P2SScreenBase {
     private void switchTab(Tab tab) {
         if (tab == currentTab) return;
         currentTab = tab;
+        llmScroll = 0;
         statusText = P2SI18n.empty();
         p2sRebuildWidgets();
     }
@@ -227,135 +237,183 @@ public class P2SConfigScreen extends P2SScreenBase {
     // ──────────────────────── LLM Tab ────────────────────────
 
     private void initLlmTab(int left, int top, int panelWidth) {
+        scrolledLlmBoxes.clear();
+        scrolledLlmButtons.clear();
         int inputWidth = panelWidth - 20;
+        int footerY = Math.max(top + 60, this.height - 44);
+        llmViewTop = top;
+        llmViewBot = footerY - 8;
         int y = top;
 
         apiUrlInput = new P2SThemedEditBox(this.font, left + 10, y + 14, inputWidth, 20, P2SI18n.tr("screen.p2s.config.llm.api_url"));
         apiUrlInput.setMaxLength(512);
         apiUrlInput.setValue(P2SClientConfig.getApiUrl());
         com.p2s.compat.P2SWidgetCompat.setFocused(apiUrlInput, true);
-        p2sAddRenderableWidget(apiUrlInput);
+        addScrolledLlmBox(apiUrlInput, y + 14, 20);
         y += 50;
 
         apiKeyInput = new P2SThemedEditBox(this.font, left + 10, y + 14, inputWidth, 20, P2SI18n.tr("screen.p2s.config.llm.api_key"));
         apiKeyInput.setMaxLength(1024);
         apiKeyInput.setValue(P2SClientConfig.getApiKey());
-        p2sAddRenderableWidget(apiKeyInput);
+        addScrolledLlmBox(apiKeyInput, y + 14, 20);
         y += 50;
 
         int column = (inputWidth - 12) / 4;
         modelInput = new P2SThemedEditBox(this.font, left + 10, y + 14, column, 20, P2SI18n.tr("screen.p2s.config.llm.model"));
         modelInput.setMaxLength(256);
         modelInput.setValue(P2SClientConfig.getModel());
-        p2sAddRenderableWidget(modelInput);
+        addScrolledLlmBox(modelInput, y + 14, 20);
         protocol = P2SClientConfig.protocol();
         thinking = P2SClientConfig.thinking();
-        protocolButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.lit(protocol.label()), btn -> {
+        protocolButton = addScrolledLlmButton(P2SFlatButton.themed(P2SI18n.lit(protocol.label()), btn -> {
             protocol = protocol.next();
             P2SWidgetCompat.setMessage(btn, P2SI18n.lit(protocol.label()));
-        }).bounds(left + 14 + column, y + 14, column, 20).build());
-        thinkingButton = p2sAddRenderableWidget(P2SFlatButton.themed(thinkingLabel(), btn -> {
+        }).bounds(left + 14 + column, y + 14, column, 20).build(), y + 14, 20);
+        thinkingButton = addScrolledLlmButton(P2SFlatButton.themed(thinkingLabel(), btn -> {
             thinking = ThinkingLevel.cycle(thinking);
             P2SWidgetCompat.setMessage(btn, thinkingLabel());
-        }).bounds(left + 18 + 2 * column, y + 14, column, 20).build());
+        }).bounds(left + 18 + 2 * column, y + 14, column, 20).build(), y + 14, 20);
         temperatureInput = new P2SThemedEditBox(this.font, left + 22 + 3 * column, y + 14, column, 20,
                 P2SI18n.tr("screen.p2s.config.llm.temperature"));
         temperatureInput.setValue(P2SClientConfig.temperature() == null ? "" : P2SClientConfig.temperature().toString());
-        p2sAddRenderableWidget(temperatureInput);
+        addScrolledLlmBox(temperatureInput, y + 14, 20);
         y += 50;
 
-        timeoutInput = new P2SThemedEditBox(this.font, left + 10, y + 14, 120, 20, P2SI18n.tr("screen.p2s.config.llm.timeout"));
+        int row4W = Math.min(120, Math.max(70, (inputWidth - 24) / 5));
+        int row4ToggleW = Math.max(90, (inputWidth - row4W - 24) / 3);
+        timeoutInput = new P2SThemedEditBox(this.font, left + 10, y + 14, row4W, 20, P2SI18n.tr("screen.p2s.config.llm.timeout"));
         timeoutInput.setMaxLength(8);
         timeoutInput.setValue(Integer.toString(P2SClientConfig.getHttpTimeoutSeconds()));
-        p2sAddRenderableWidget(timeoutInput);
+        addScrolledLlmBox(timeoutInput, y + 14, 20);
 
         useToolCall = P2SClientConfig.isUseToolCall();
-        toolCallButton = p2sAddRenderableWidget(P2SFlatButton.themed(toolCallLabel(), btn -> {
+        toolCallButton = addScrolledLlmButton(P2SFlatButton.themed(toolCallLabel(), btn -> {
             useToolCall = !useToolCall;
             P2SWidgetCompat.setMessage(btn, toolCallLabel());
-        }).bounds(left + 140, y + 14, 160, 20).build());
+        }).bounds(left + 18 + row4W, y + 14, row4ToggleW, 20).build(), y + 14, 20);
 
         useStreaming = P2SClientConfig.getUseStreaming();
-        streamingButton = p2sAddRenderableWidget(P2SFlatButton.themed(streamingLabel(), btn -> {
+        streamingButton = addScrolledLlmButton(P2SFlatButton.themed(streamingLabel(), btn -> {
             useStreaming = !useStreaming;
             P2SWidgetCompat.setMessage(btn, streamingLabel());
-        }).bounds(left + 310, y + 14, 160, 20).build());
+        }).bounds(left + 26 + row4W + row4ToggleW, y + 14, row4ToggleW, 20).build(), y + 14, 20);
 
         autoApplyPatch = P2SClientConfig.getAutoApplyPatch();
-        autoApplyButton = p2sAddRenderableWidget(P2SFlatButton.themed(autoApplyLabel(), btn -> {
+        autoApplyButton = addScrolledLlmButton(P2SFlatButton.themed(autoApplyLabel(), btn -> {
             autoApplyPatch = !autoApplyPatch;
             P2SWidgetCompat.setMessage(btn, autoApplyLabel());
-        }).bounds(left + 480, y + 14, 180, 20).build());
+        }).bounds(left + 34 + row4W + 2 * row4ToggleW, y + 14, Math.max(90, inputWidth - row4W - 2 * row4ToggleW - 24), 20).build(), y + 14, 20);
         y += 50;
 
-        sessionTimeoutInput = new P2SThemedEditBox(this.font, left + 10, y + 14, 120, 20, P2SI18n.tr("screen.p2s.config.llm.session_timeout"));
+        int r5Col = Math.max(70, (inputWidth - 24) / 4);
+        sessionTimeoutInput = new P2SThemedEditBox(this.font, left + 10, y + 14, r5Col, 20, P2SI18n.tr("screen.p2s.config.llm.session_timeout"));
         sessionTimeoutInput.setMaxLength(8);
         sessionTimeoutInput.setValue(Integer.toString(P2SClientConfig.getSessionJobTimeoutSeconds()));
-        p2sAddRenderableWidget(sessionTimeoutInput);
+        addScrolledLlmBox(sessionTimeoutInput, y + 14, 20);
 
-        maxPatchOpsInput = new P2SThemedEditBox(this.font, left + 140, y + 14, 120, 20, P2SI18n.tr("screen.p2s.config.llm.max_patch_ops"));
+        maxPatchOpsInput = new P2SThemedEditBox(this.font, left + 18 + r5Col, y + 14, r5Col, 20, P2SI18n.tr("screen.p2s.config.llm.max_patch_ops"));
         maxPatchOpsInput.setMaxLength(8);
         maxPatchOpsInput.setValue(Integer.toString(P2SClientConfig.getMaxPatchOps()));
-        p2sAddRenderableWidget(maxPatchOpsInput);
+        addScrolledLlmBox(maxPatchOpsInput, y + 14, 20);
 
-        maxBlocksPerCommitInput = new P2SThemedEditBox(this.font, left + 270, y + 14, 150, 20, P2SI18n.tr("screen.p2s.config.llm.max_blocks_per_commit"));
+        maxBlocksPerCommitInput = new P2SThemedEditBox(this.font, left + 26 + 2 * r5Col, y + 14, r5Col, 20, P2SI18n.tr("screen.p2s.config.llm.max_blocks_per_commit"));
         maxBlocksPerCommitInput.setMaxLength(8);
         maxBlocksPerCommitInput.setValue(Integer.toString(P2SClientConfig.getMaxBlocksPerCommit()));
-        p2sAddRenderableWidget(maxBlocksPerCommitInput);
+        addScrolledLlmBox(maxBlocksPerCommitInput, y + 14, 20);
 
         confirmRequired = P2SClientConfig.getConfirmRequired();
-        confirmRequiredButton = p2sAddRenderableWidget(P2SFlatButton.themed(confirmRequiredLabel(), btn -> {
+        confirmRequiredButton = addScrolledLlmButton(P2SFlatButton.themed(confirmRequiredLabel(), btn -> {
             confirmRequired = !confirmRequired;
             P2SWidgetCompat.setMessage(btn, confirmRequiredLabel());
-        }).bounds(left + 430, y + 14, 190, 20).build());
+        }).bounds(left + 34 + 3 * r5Col, y + 14, Math.max(80, inputWidth - 3 * r5Col - 24), 20).build(), y + 14, 20);
         y += 50;
 
-        riskAutoApplyThresholdInput = new P2SThemedEditBox(this.font, left + 10, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.risk_auto_apply_threshold"));
+        int thirdCol = Math.max(80, (inputWidth - 16) / 3);
+        riskAutoApplyThresholdInput = new P2SThemedEditBox(this.font, left + 10, y + 14, thirdCol, 20, P2SI18n.tr("screen.p2s.config.llm.risk_auto_apply_threshold"));
         riskAutoApplyThresholdInput.setMaxLength(8);
         riskAutoApplyThresholdInput.setValue(Integer.toString(P2SClientConfig.getRiskAutoApplyThreshold()));
-        p2sAddRenderableWidget(riskAutoApplyThresholdInput);
+        addScrolledLlmBox(riskAutoApplyThresholdInput, y + 14, 20);
 
-        contextWindowTokensInput = new P2SThemedEditBox(this.font, left + 200, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit"));
+        contextWindowTokensInput = new P2SThemedEditBox(this.font, left + 18 + thirdCol, y + 14, thirdCol, 20, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit"));
         contextWindowTokensInput.setMaxLength(8);
         contextWindowTokensInput.setValue(Integer.toString(P2SClientConfig.getContextWindowTokens()));
-        p2sAddRenderableWidget(contextWindowTokensInput);
+        addScrolledLlmBox(contextWindowTokensInput, y + 14, 20);
 
-        compactKeepRecentTokensInput = new P2SThemedEditBox(this.font, left + 390, y + 14, 220, 20, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens"));
+        compactKeepRecentTokensInput = new P2SThemedEditBox(this.font, left + 26 + 2 * thirdCol, y + 14, Math.max(80, inputWidth - 2 * thirdCol - 16), 20, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens"));
         compactKeepRecentTokensInput.setMaxLength(8);
         compactKeepRecentTokensInput.setValue(Integer.toString(P2SClientConfig.getCompactKeepRecentTokens()));
-        p2sAddRenderableWidget(compactKeepRecentTokensInput);
+        addScrolledLlmBox(compactKeepRecentTokensInput, y + 14, 20);
         y += 50 + compactHintHeight(panelWidth);
 
         persistentMemoryEnabled = P2SClientConfig.isPersistentMemoryEnabled();
-        persistentMemoryButton = p2sAddRenderableWidget(P2SFlatButton.themed(persistentMemoryLabel(), btn -> {
+        persistentMemoryButton = addScrolledLlmButton(P2SFlatButton.themed(persistentMemoryLabel(), btn -> {
             persistentMemoryEnabled = !persistentMemoryEnabled;
             P2SWidgetCompat.setMessage(btn, persistentMemoryLabel());
-        }).bounds(left + 10, y + 14, 220, 20).build());
+        }).bounds(left + 10, y + 14, thirdCol, 20).build(), y + 14, 20);
 
-        persistentMemoryMaxGlobalEntriesInput = new P2SThemedEditBox(this.font, left + 250, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.max_global_memories"));
+        persistentMemoryMaxGlobalEntriesInput = new P2SThemedEditBox(this.font, left + 18 + thirdCol, y + 14, thirdCol, 20, P2SI18n.tr("screen.p2s.config.llm.max_global_memories"));
         persistentMemoryMaxGlobalEntriesInput.setMaxLength(8);
         persistentMemoryMaxGlobalEntriesInput.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxGlobalEntries()));
-        p2sAddRenderableWidget(persistentMemoryMaxGlobalEntriesInput);
+        addScrolledLlmBox(persistentMemoryMaxGlobalEntriesInput, y + 14, 20);
 
-        persistentMemoryMaxProjectEntriesInput = new P2SThemedEditBox(this.font, left + 440, y + 14, 170, 20, P2SI18n.tr("screen.p2s.config.llm.max_project_memories"));
+        persistentMemoryMaxProjectEntriesInput = new P2SThemedEditBox(this.font, left + 26 + 2 * thirdCol, y + 14, Math.max(80, inputWidth - 2 * thirdCol - 16), 20, P2SI18n.tr("screen.p2s.config.llm.max_project_memories"));
         persistentMemoryMaxProjectEntriesInput.setMaxLength(8);
         persistentMemoryMaxProjectEntriesInput.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxProjectEntries()));
-        p2sAddRenderableWidget(persistentMemoryMaxProjectEntriesInput);
+        addScrolledLlmBox(persistentMemoryMaxProjectEntriesInput, y + 14, 20);
         y += 50 + persistentMemoryHintHeight(panelWidth);
 
         int promptY = y + 14;
+        llmPromptBaseY = promptY;
+        llmPromptBoxHeight = Math.max(68, Math.min(140, llmPromptHeight(promptY)));
         systemPromptEditor = new P2SMultiLineTextEditor(this.font);
         systemPromptEditor.setMaxLength(2048);
-        systemPromptEditor.setBounds(left + 10, promptY, inputWidth, llmPromptHeight(promptY));
+        systemPromptEditor.setBounds(left + 10, promptY, inputWidth, llmPromptBoxHeight);
         systemPromptEditor.setText(P2SClientConfig.getExtraInstructions());
-        y = promptY + llmPromptHeight(promptY) + 10;
+        int totalBottom = promptY + llmPromptBoxHeight + 8;
+        int viewH = Math.max(40, llmViewBot - llmViewTop);
+        llmMaxScroll = Math.max(0, totalBottom - top - viewH);
+        if (llmScroll > llmMaxScroll) {
+            llmScroll = llmMaxScroll;
+        }
+        applyLlmScroll(left, panelWidth);
 
         p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveLlmConfig())
-                .bounds(left + 10, y, 80, 20).build());
+                .bounds(left + 10, footerY, 80, 20).build());
         p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.reset_default"), btn -> resetLlmDefaults())
-                .bounds(left + 98, y, 130, 20).build());
+                .bounds(left + 98, footerY, 130, 20).build());
         p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
-                .bounds(left + panelWidth - 80, y, 70, 20).build());
+                .bounds(left + panelWidth - 80, footerY, 70, 20).build());
+    }
+
+    private void addScrolledLlmBox(EditBox box, int baseY, int height) {
+        p2sAddRenderableWidget(box);
+        scrolledLlmBoxes.add(new ScrolledBox(box, baseY, height));
+    }
+
+    private Button addScrolledLlmButton(Button button, int baseY, int height) {
+        p2sAddRenderableWidget(button);
+        scrolledLlmButtons.add(new ScrolledButton(button, baseY, height));
+        return button;
+    }
+
+    private void applyLlmScroll(int left, int panelWidth) {
+        for (ScrolledBox entry : scrolledLlmBoxes) {
+            int wy = entry.baseY - llmScroll;
+            P2SWidgetCompat.setY(entry.box, wy);
+            P2SWidgetCompat.setVisible(entry.box, wy >= llmViewTop && wy + entry.height <= llmViewBot);
+        }
+        for (ScrolledButton entry : scrolledLlmButtons) {
+            int wy = entry.baseY - llmScroll;
+            P2SWidgetCompat.setY(entry.button, wy);
+            P2SWidgetCompat.setVisible(entry.button, wy >= llmViewTop && wy + entry.height <= llmViewBot);
+        }
+        if (systemPromptEditor != null) {
+            int py = llmPromptBaseY - llmScroll;
+            systemPromptVisible = py + llmPromptBoxHeight > llmViewTop && py < llmViewBot;
+            systemPromptEditor.setBounds(left + 10, py, Math.max(40, panelWidth - 20), llmPromptBoxHeight);
+        } else {
+            systemPromptVisible = false;
+        }
     }
 
     private Component thinkingLabel() {
@@ -699,32 +757,35 @@ public class P2SConfigScreen extends P2SScreenBase {
             onClose();
             return true;
         }
-        if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.keyPressed(keyCode, modifiers)) {
+        if (currentTab == Tab.LLM && systemPromptVisible && systemPromptEditor != null && systemPromptEditor.keyPressed(keyCode, modifiers)) {
             return true;
         }
         for (EditBox box : collectEditBoxes()) {
-            if (P2SWidgetCompat.keyPressed(box, keyCode, scanCode, modifiers)) return true;
+            if (P2SWidgetCompat.isVisible(box) && P2SWidgetCompat.keyPressed(box, keyCode, scanCode, modifiers)) return true;
         }
         return p2sSuperKeyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
     public boolean p2sCharTyped(char codePoint, int modifiers) {
-        if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.charTyped(codePoint, modifiers)) {
+        if (currentTab == Tab.LLM && systemPromptVisible && systemPromptEditor != null && systemPromptEditor.charTyped(codePoint, modifiers)) {
             return true;
         }
         for (EditBox box : collectEditBoxes()) {
-            if (P2SWidgetCompat.charTyped(box, codePoint, modifiers)) return true;
+            if (P2SWidgetCompat.isVisible(box) && P2SWidgetCompat.charTyped(box, codePoint, modifiers)) return true;
         }
         return p2sSuperCharTyped(codePoint, modifiers);
     }
 
     @Override
     public boolean p2sMouseClicked(double mouseX, double mouseY, int button) {
-        if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.mouseClicked(mouseX, mouseY, button)) {
+        if (currentTab == Tab.LLM && systemPromptVisible
+                && mouseY >= llmViewTop && mouseY < llmViewBot
+                && systemPromptEditor != null && systemPromptEditor.mouseClicked(mouseX, mouseY, button)) {
             P2SWidgetCompat.setFocused(apiUrlInput, false);
             P2SWidgetCompat.setFocused(apiKeyInput, false);
             P2SWidgetCompat.setFocused(modelInput, false);
+            P2SWidgetCompat.setFocused(temperatureInput, false);
             P2SWidgetCompat.setFocused(timeoutInput, false);
             P2SWidgetCompat.setFocused(sessionTimeoutInput, false);
             P2SWidgetCompat.setFocused(maxPatchOpsInput, false);
@@ -744,7 +805,7 @@ public class P2SConfigScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sMouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.mouseDragged(mouseX, mouseY, button)) {
+        if (currentTab == Tab.LLM && systemPromptVisible && systemPromptEditor != null && systemPromptEditor.mouseDragged(mouseX, mouseY, button)) {
             return true;
         }
         return p2sSuperMouseDragged(mouseX, mouseY, button, dragX, dragY);
@@ -752,7 +813,7 @@ public class P2SConfigScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sMouseReleased(double mouseX, double mouseY, int button) {
-        if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.mouseReleased(mouseX, mouseY, button)) {
+        if (currentTab == Tab.LLM && systemPromptVisible && systemPromptEditor != null && systemPromptEditor.mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
         return p2sSuperMouseReleased(mouseX, mouseY, button);
@@ -760,8 +821,19 @@ public class P2SConfigScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sMouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (currentTab == Tab.LLM && systemPromptEditor != null && systemPromptEditor.mouseScrolled(mouseX, mouseY, verticalAmount)) {
-            return true;
+        if (currentTab == Tab.LLM) {
+            if (systemPromptVisible && mouseY >= llmViewTop && mouseY < llmViewBot
+                    && systemPromptEditor != null && systemPromptEditor.contains(mouseX, mouseY)
+                    && systemPromptEditor.mouseScrolled(mouseX, mouseY, verticalAmount)) {
+                return true;
+            }
+            if (llmMaxScroll > 0 && mouseY >= llmViewTop && mouseY < llmViewBot) {
+                llmScroll = Math.max(0, Math.min(llmMaxScroll, llmScroll - (int) Math.round(verticalAmount * 22)));
+                int panelWidth = Math.min(760, this.width - 24);
+                int left = (this.width - panelWidth) / 2;
+                applyLlmScroll(left, panelWidth);
+                return true;
+            }
         }
         return p2sSuperMouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
@@ -832,12 +904,18 @@ public class P2SConfigScreen extends P2SScreenBase {
     }
 
     private void renderLlmTab(P2SGfx gfx, int left, int top, int panelWidth) {
-        int y = top;
+        int inputWidth = panelWidth - 20;
+        int column = (inputWidth - 12) / 4;
+        int r5Col = Math.max(70, (inputWidth - 24) / 4);
+        int thirdCol = Math.max(80, (inputWidth - 16) / 3);
+        int viewH = Math.max(40, llmViewBot - llmViewTop);
+
+        gfx.enableScissor(left, llmViewTop, left + panelWidth, llmViewBot);
+        int y = top - llmScroll;
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.api_url"), left + 10, y, ThemePaint.color("muted"), false);
         y += 50;
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.api_key"), left + 10, y, ThemePaint.color("muted"), false);
         y += 50;
-        int column = (panelWidth - 32) / 4;
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.protocol"), left + 14 + column, y, ThemePaint.color("muted"), false);
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.thinking"), left + 18 + 2 * column, y, ThemePaint.color("muted"), false);
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.temperature"), left + 22 + 3 * column, y, ThemePaint.color("muted"), false);
@@ -846,20 +924,20 @@ public class P2SConfigScreen extends P2SScreenBase {
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.timeout"), left + 10, y, ThemePaint.color("muted"), false);
         y += 50;
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.session_timeout"), left + 10, y, ThemePaint.color("muted"), false);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_patch_ops"), left + 140, y, ThemePaint.color("muted"), false);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_blocks_per_commit"), left + 270, y, ThemePaint.color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_patch_ops"), left + 18 + r5Col, y, ThemePaint.color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_blocks_per_commit"), left + 26 + 2 * r5Col, y, ThemePaint.color("muted"), false);
         y += 50;
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.risk_auto_apply_threshold"), left + 10, y, ThemePaint.color("muted"), false);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit"), left + 200, y, ThemePaint.color("muted"), false);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens"), left + 390, y, ThemePaint.color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit"), left + 18 + thirdCol, y, ThemePaint.color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens"), left + 26 + 2 * thirdCol, y, ThemePaint.color("muted"), false);
         int hintY = y + 38;
         for (P2STextLine line : P2STextLine.split(this.font, P2SI18n.tr("screen.p2s.config.llm.compact_threshold_hint"), panelWidth - 20)) {
             ThemePaint.text(gfx, this.font, line, left + 10, hintY, ThemePaint.color("faint"), false);
             hintY += this.font.lineHeight + 1;
         }
         y += 50 + compactHintHeight(panelWidth);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_global_memories"), left + 250, y, ThemePaint.color("muted"), false);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_project_memories"), left + 440, y, ThemePaint.color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_global_memories"), left + 18 + thirdCol, y, ThemePaint.color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.max_project_memories"), left + 26 + 2 * thirdCol, y, ThemePaint.color("muted"), false);
         hintY = y + 38;
         for (P2STextLine line : P2STextLine.split(this.font, P2SI18n.tr("screen.p2s.config.llm.persistent_memory_hint"), panelWidth - 20)) {
             ThemePaint.text(gfx, this.font, line, left + 10, hintY, ThemePaint.color("faint"), false);
@@ -867,8 +945,19 @@ public class P2SConfigScreen extends P2SScreenBase {
         }
         y += 50 + persistentMemoryHintHeight(panelWidth);
         ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.config.llm.system_prompt"), left + 10, y, ThemePaint.color("muted"), false);
-        if (systemPromptEditor != null) {
+        if (systemPromptVisible && systemPromptEditor != null) {
             systemPromptEditor.render(gfx);
+        }
+        gfx.disableScissor();
+
+        if (llmMaxScroll > 0 && viewH > 8) {
+            int trackX = left + panelWidth - 5;
+            gfx.fill(trackX, llmViewTop, trackX + 2, llmViewBot, ThemePaint.color("line"));
+            int totalH = viewH + llmMaxScroll;
+            int thumbH = Math.max(16, (int) Math.round(viewH * ((double) viewH / totalH)));
+            thumbH = Math.min(viewH, thumbH);
+            int thumbY = llmViewTop + (int) Math.round((viewH - thumbH) * ((double) llmScroll / llmMaxScroll));
+            gfx.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, ThemePaint.color("accent"));
         }
     }
 
@@ -904,5 +993,29 @@ public class P2SConfigScreen extends P2SScreenBase {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    private static final class ScrolledBox {
+        private final EditBox box;
+        private final int baseY;
+        private final int height;
+
+        private ScrolledBox(EditBox box, int baseY, int height) {
+            this.box = box;
+            this.baseY = baseY;
+            this.height = height;
+        }
+    }
+
+    private static final class ScrolledButton {
+        private final Button button;
+        private final int baseY;
+        private final int height;
+
+        private ScrolledButton(Button button, int baseY, int height) {
+            this.button = button;
+            this.baseY = baseY;
+            this.height = height;
+        }
     }
 }
