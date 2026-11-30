@@ -47,11 +47,13 @@ repositories {
 		}
 	} else {
 		// GitHub-hosted runners periodically receive HTTP 429 from repo.maven.apache.org.
-		// Point Loom's MavenRepo (which sits after Loom's local, Fabric, and Mojang repos)
-		// at Google's Maven Central mirror, leaving mavenCentral() below as fallback.
-		def loomCentral = findByName('MavenRepo')
-		if (loomCentral instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
-			loomCentral.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+		// Redirect Loom's MavenRepo and lazily added MavenCentralLWJGL repositories to
+		// Google's Maven Central mirror, leaving mavenCentral() below as fallback.
+		all { repo ->
+			if (repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository
+					&& repo.name in ['MavenRepo', 'MavenCentralLWJGL']) {
+				repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+			}
 		}
 	}
 	maven {
