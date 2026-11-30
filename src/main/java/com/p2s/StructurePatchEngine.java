@@ -714,14 +714,13 @@ public final class StructurePatchEngine {
 
     // ── Materialize (unchanged) ─────────────────────────────────────────
 
-    private static Map<Int3, BlockState> materialize(StructureBuilder.VbsScriptV2 script) {
+    public static Map<Int3, BlockState> materialize(StructureBuilder.VbsScriptV2 script) {
         Map<Int3, BlockState> map = new HashMap<>();
         if (script == null || script.structures == null || script.structures.isEmpty()) {
             return map;
         }
 
-        Map<String, BlockState> palette = StructureBuilder.resolvePaletteStates(script.palette);
-        Set<String> missingPaletteKeys = new HashSet<>();
+        Map<String, BlockStateSupport.ParsedSpec> palette = StructureBuilder.resolvePaletteSpecs(script.palette);
         List<StructureBuilder.StructurePart> sorted = new ArrayList<>(script.structures);
         sorted.sort(Comparator.comparingInt(part -> part == null ? 0 : part.priority));
 
@@ -733,7 +732,7 @@ public final class StructurePatchEngine {
                 if (action == null || action.type == null) {
                     continue;
                 }
-                BlockState state = resolveActionState(palette, missingPaletteKeys, action);
+                BlockState state = StructureBuilder.resolveActionStateStrict(script.palette, palette, action.block, action.facing);
                 String type = action.type.trim().toLowerCase();
                 switch (type) {
                     case "box":
@@ -761,30 +760,6 @@ public final class StructurePatchEngine {
         }
 
         return map;
-    }
-
-    private static BlockState resolveActionState(Map<String, BlockState> palette, Set<String> missingPaletteKeys, StructureBuilder.VbsAction action) {
-        String key = action.block;
-        BlockState base = null;
-        if (key != null && palette != null) {
-            base = palette.get(key);
-        }
-        if (base == null && key != null && !P2SBackport.isBlank(key)) {
-            BlockState direct = StructureBuilder.resolveDirectBlockState(key);
-            if (direct != null) {
-                if (missingPaletteKeys.add(key)) {
-                    P2SMod.LOGGER.info("Patch materialize: palette key '{}' missing, used direct block id", key);
-                }
-                base = direct;
-            }
-        }
-        if (base == null) {
-            if (key != null && !P2SBackport.isBlank(key) && missingPaletteKeys.add(key)) {
-                P2SMod.LOGGER.warn("Patch materialize: palette key '{}' missing, fallback stone", key);
-            }
-            base = Blocks.STONE.defaultBlockState();
-        }
-        return StructureBuilder.applyFacingState(base, action.facing);
     }
 
     // ── Override analysis (unchanged) ───────────────────────────────────

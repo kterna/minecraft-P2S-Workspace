@@ -19,12 +19,18 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 
 /** Game, registry, blockstate, component, and player identity helpers for MC <= 1.16.5. */
 public final class P2SGameCompat {
@@ -109,16 +115,126 @@ public final class P2SGameCompat {
         return block == null ? ItemStack.EMPTY : new ItemStack(block.asItem());
     }
 
-    public static BlockState parseBlockState(String state) {
-        try {
-            return new BlockStateParser(new StringReader(state), false).parse(false).getState();
-        } catch (Exception ex) {
-            return null;
+    public static com.p2s.BlockStateSupport.RawParseResult parseBlockStateRaw(String state) {
+        if (state == null || com.p2s.P2SBackport.isBlank(state)) {
+            return com.p2s.BlockStateSupport.rawFail("Block specification is blank");
         }
+        try {
+            StringReader reader = new StringReader(com.p2s.P2SBackport.strip(state));
+            BlockState parsed = new BlockStateParser(reader, false).parse(false).getState();
+            if (reader.canRead()) {
+                return com.p2s.BlockStateSupport.rawFail("Unexpected trailing input '" + reader.getRemaining() + "'");
+            }
+            if (parsed == null) {
+                return com.p2s.BlockStateSupport.rawFail("BlockState parser returned null");
+            }
+            return com.p2s.BlockStateSupport.rawOk(parsed);
+        } catch (Exception ex) {
+            return com.p2s.BlockStateSupport.rawFail(ex.getMessage());
+        }
+    }
+
+    public static BlockState parseBlockState(String state) {
+        return com.p2s.BlockStateSupport.parseOrNull(state);
     }
 
     public static String serializeBlockState(BlockState state) {
         return BlockStateParser.serialize(state);
+    }
+
+    public static List<com.p2s.BlockStateSupport.PropertySpec> describeBlockProperties(Block block) {
+        if (block == null) {
+            return com.p2s.P2SBackport.listOf();
+        }
+        BlockState def = block.defaultBlockState();
+        List<com.p2s.BlockStateSupport.PropertySpec> out = new ArrayList<>();
+        for (Property<?> prop : def.getProperties()) {
+            out.add(buildPropertySpec(def, prop));
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Comparable<T>> com.p2s.BlockStateSupport.PropertySpec buildPropertySpec(
+            BlockState def, Property<T> prop) {
+        List<String> values = new ArrayList<>();
+        for (T val : prop.getPossibleValues()) {
+            values.add(prop.getName(val));
+        }
+        String defaultVal = prop.getName(def.getValue(prop));
+        return new com.p2s.BlockStateSupport.PropertySpec(prop.getName(), propertyTypeName(prop.getValueClass()), values, defaultVal);
+    }
+
+    private static String propertyTypeName(Class<?> valueClass) {
+        if (valueClass == Boolean.class) return "boolean";
+        if (valueClass == Integer.class) return "int";
+        if (valueClass == Direction.class) return "direction";
+        return "enum";
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Comparable<T>> String valueName(BlockState state, Property<T> prop) {
+        return prop.getName(state.getValue(prop));
+    }
+
+    public static Map<String, String> statePropertyValues(BlockState state) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (state == null) {
+            return map;
+        }
+        for (Property<?> prop : state.getProperties()) {
+            map.put(prop.getName(), valueName(state, prop));
+        }
+        return map;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static BlockState setBlockPropertyValue(BlockState state, String propName, String valueName) {
+        if (state == null || propName == null || valueName == null) {
+            return null;
+        }
+        for (Property<?> rawProp : state.getProperties()) {
+            if (!propName.equals(rawProp.getName())) {
+                continue;
+            }
+            return setTypedProperty(state, (Property) rawProp, valueName);
+        }
+        return null;
+    }
+
+    private static <T extends Comparable<T>> BlockState setTypedProperty(BlockState state, Property<T> prop, String valueName) {
+        Optional<T> parsed = prop.getValue(valueName);
+        return parsed.isPresent() ? state.setValue(prop, parsed.get()) : null;
+    }
+
+    public static BlockState rotateBlockState(BlockState state, int quarterTurns) {
+        if (state == null) {
+            return null;
+        }
+        int turns = ((quarterTurns % 4) + 4) % 4;
+        switch (turns) {
+            case 1: return state.rotate(Rotation.CLOCKWISE_90);
+            case 2: return state.rotate(Rotation.CLOCKWISE_180);
+            case 3: return state.rotate(Rotation.COUNTERCLOCKWISE_90);
+            default: return state;
+        }
+    }
+
+    public static BlockState mirrorBlockState(BlockState state, String axis) {
+        if (state == null || axis == null) {
+            return state;
+        }
+        String norm = axis.trim().toLowerCase(Locale.ROOT);
+        if ("x".equals(norm)) {
+            return state.mirror(Mirror.FRONT_BACK);
+        }
+        if ("z".equals(norm)) {
+            return state.mirror(Mirror.LEFT_RIGHT);
+        }
+        if ("y".equals(norm)) {
+            return com.p2s.BlockStateSupport.mirrorVertical(state);
+        }
+        return state;
     }
 
     public static String playerName(Player player) {
@@ -134,20 +250,44 @@ public final class P2SGameCompat {
     }
 
     @SuppressWarnings("unchecked")
-    public static BlockState applyFacing(BlockState state, String facing) {
-        if (state == null || facing == null || com.p2s.P2SBackport.isBlank(facing)) {
-            return state;
+    public static com.p2s.BlockStateSupport.FacingResult applyFacingStrict(BlockState state, String facing) {
+        if (state == null) {
+            return com.p2s.BlockStateSupport.facingFail("Cannot apply facing to null block state");
         }
-        Direction dir = directionByName(facing.trim().toLowerCase());
+        if (facing == null || com.p2s.P2SBackport.isBlank(facing)) {
+            return com.p2s.BlockStateSupport.facingOk(state);
+        }
+        String norm = facing.trim().toLowerCase(Locale.ROOT);
+        Direction dir = directionByName(norm);
         if (dir == null) {
-            return state;
+            return com.p2s.BlockStateSupport.facingFail(
+                    "Invalid facing '" + facing + "' (expected north, south, east, west, up, or down)");
         }
+        Property<?> matchedDirProp = null;
         for (Property<?> property : state.getProperties()) {
-            if (property.getValueClass() == Direction.class && property.getPossibleValues().contains(dir)) {
-                return state.setValue((Property<Direction>) property, dir);
+            if (property.getValueClass() == Direction.class) {
+                matchedDirProp = property;
+                if (property.getPossibleValues().contains(dir)) {
+                    return com.p2s.BlockStateSupport.facingOk(state.setValue((Property<Direction>) property, dir));
+                }
             }
         }
-        return state;
+        if (matchedDirProp != null) {
+            List<String> allowed = new ArrayList<>();
+            for (Object v : matchedDirProp.getPossibleValues()) {
+                allowed.add(((Property<Direction>) matchedDirProp).getName((Direction) v));
+            }
+            return com.p2s.BlockStateSupport.buildFacingMismatchError(state, facing, matchedDirProp.getName(), allowed);
+        }
+        return com.p2s.BlockStateSupport.buildFacingMismatchError(state, facing, null, null);
+    }
+
+    public static BlockState applyFacing(BlockState state, String facing) {
+        com.p2s.BlockStateSupport.FacingResult result = applyFacingStrict(state, facing);
+        if (result == null || !result.ok()) {
+            throw new IllegalArgumentException(result == null ? "Invalid facing" : result.error());
+        }
+        return result.state();
     }
 
     public static Direction directionByName(String raw) {

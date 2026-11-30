@@ -396,6 +396,7 @@
   "message.p2s.agent.tool.summary.delete_workspace_file": "Delete file",
   "message.p2s.agent.tool.summary.propose_patch": "Propose patch",
   "message.p2s.agent.tool.summary.search_block_ids": "Search block IDs",
+  "message.p2s.agent.tool.summary.describe_block_state": "Inspect block states",
   "screen.p2s.wb.title": "P2S Workbench",
   "screen.p2s.wb.input": "Message",
   "screen.p2s.wb.no_project": "No project",

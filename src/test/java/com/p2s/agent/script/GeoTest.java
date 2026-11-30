@@ -79,6 +79,29 @@ class GeoTest {
     }
 
     @Test
+    void transformsInlineAndPaletteBlockStateProperties() {
+        JsonArray inline = com.p2s.P2SJson.parse(
+                "[{\"type\":\"points\",\"block\":\"minecraft:oak_stairs[facing=north,half=top]\",\"at\":[[1,0,0]]}]")
+                .getAsJsonArray();
+        JsonObject rotInline = com.p2s.agent.script.Geo.rotateY(inline, 1, new int[]{0, 0, 0}).get(0).getAsJsonObject();
+        assertEquals("minecraft:oak_stairs[facing=east,half=top]", rotInline.get("block").getAsString());
+
+        JsonObject palette = com.p2s.P2SJson.parse(
+                "{\"stair_n\":\"minecraft:oak_stairs[facing=north,half=top]\",\"log_x\":\"minecraft:oak_log[axis=x]\"}")
+                .getAsJsonObject();
+        JsonArray palActions = com.p2s.P2SJson.parse(
+                "[{\"type\":\"points\",\"block\":\"stair_n\",\"at\":[[1,0,0]]},{\"type\":\"line\",\"block\":\"log_x\",\"from\":[0,1,0],\"to\":[2,1,0]}]")
+                .getAsJsonArray();
+        JsonArray palRot = com.p2s.agent.script.Geo.rotateY(palActions, 1, new int[]{0, 0, 0}, palette);
+        String rotatedStairKey = palRot.get(0).getAsJsonObject().get("block").getAsString();
+        String rotatedLogKey = palRot.get(1).getAsJsonObject().get("block").getAsString();
+        assertNotEquals("stair_n", rotatedStairKey);
+        assertEquals("minecraft:oak_stairs[facing=north,half=top]", palette.get("stair_n").getAsString());
+        assertEquals("minecraft:oak_stairs[facing=east,half=top]", palette.get(rotatedStairKey).getAsString());
+        assertEquals("minecraft:oak_log[axis=z]", palette.get(rotatedLogKey).getAsString());
+    }
+
+    @Test
     void invalidArgumentsAndHugeShapesAreRejected() {
         assertThrows(IllegalArgumentException.class, () -> Geo.sphere(o("{\"radius\":3,\"block\":\"stone\"}")));
         assertThrows(IllegalArgumentException.class, () -> Geo.sphere(o("{\"center\":[0,0,0],\"radius\":3}")));

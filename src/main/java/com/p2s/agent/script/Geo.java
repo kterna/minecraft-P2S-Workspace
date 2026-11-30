@@ -263,6 +263,11 @@ public final class Geo {
 
     /** Rotate around the vertical axis through {@code pivot} by quarter turns (clockwise seen from above). */
     public static JsonArray rotateY(JsonArray actions, int quarterTurns, int[] pivot) {
+        return rotateY(actions, quarterTurns, pivot, null);
+    }
+
+    /** Rotate actions and any inline or palette-backed BlockState properties around {@code pivot}. */
+    public static JsonArray rotateY(JsonArray actions, int quarterTurns, int[] pivot, JsonObject palette) {
         int turns = Math.floorMod(quarterTurns, 4);
         int px = pivot == null ? 0 : pivot[0];
         int pz = pivot == null ? 0 : pivot[2];
@@ -275,28 +280,41 @@ public final class Geo {
                 x = nx;
             }
             return new int[]{x + px, p[1], z + pz};
-        }, facing -> rotateFacing(facing, turns));
+        }, facing -> rotateFacing(facing, turns), palette,
+                spec -> com.p2s.BlockStateSupport.transformBlockSpecRotateY(spec, turns),
+                "_r" + turns);
     }
 
     /** Mirror across the plane {@code axis = at} (x or z, or y). */
     public static JsonArray mirror(JsonArray actions, String axis, double at) {
+        return mirror(actions, axis, at, null);
+    }
+
+    /** Mirror actions and any inline or palette-backed BlockState properties across {@code axis = at}. */
+    public static JsonArray mirror(JsonArray actions, String axis, double at, JsonObject palette) {
         int index;
-        switch (axis == null ? "x" : axis) {
+        String normAxis;
+        switch (axis == null ? "x" : axis.toLowerCase(java.util.Locale.ROOT)) {
             case "y":
                 index = 1;
+                normAxis = "y";
                 break;
             case "z":
                 index = 2;
+                normAxis = "z";
                 break;
             default:
                 index = 0;
+                normAxis = "x";
                 break;
         }
         return mapCoords(actions, p -> {
             int[] q = p.clone();
             q[index] = (int) Math.round(2 * at - p[index]);
             return q;
-        }, facing -> mirrorFacing(facing, index));
+        }, facing -> mirrorFacing(facing, index), palette,
+                spec -> com.p2s.BlockStateSupport.transformBlockSpecMirror(spec, normAxis),
+                "_m" + normAxis);
     }
 
     /** Integer upscale around the origin; points become boxes of size factor³. */
@@ -345,7 +363,16 @@ public final class Geo {
         String apply(String facing);
     }
 
+    private interface StateMap {
+        String apply(String spec);
+    }
+
     private static JsonArray mapCoords(JsonArray actions, CoordMap map, FacingMap facingMap) {
+        return mapCoords(actions, map, facingMap, null, null, "");
+    }
+
+    private static JsonArray mapCoords(JsonArray actions, CoordMap map, FacingMap facingMap,
+                                       JsonObject palette, StateMap stateMap, String suffix) {
         JsonArray out = new JsonArray();
         for (JsonElement element : actions) {
             JsonObject action = element.getAsJsonObject().deepCopy();
@@ -366,9 +393,36 @@ public final class Geo {
             if (facingMap != null && action.has("facing") && action.get("facing").isJsonPrimitive()) {
                 action.addProperty("facing", facingMap.apply(action.get("facing").getAsString()));
             }
+            if (stateMap != null && action.has("block") && action.get("block").isJsonPrimitive()) {
+                String blockRef = action.get("block").getAsString();
+                if (blockRef.indexOf('[') >= 0) {
+                    action.addProperty("block", stateMap.apply(blockRef));
+                } else if (palette != null && palette.has(blockRef) && palette.get(blockRef).isJsonPrimitive()) {
+                    String origVal = palette.get(blockRef).getAsString();
+                    String nextVal = stateMap.apply(origVal);
+                    if (nextVal != null && !nextVal.equals(origVal)) {
+                        action.addProperty("block", ensurePaletteVariant(palette, blockRef, nextVal, suffix));
+                    }
+                }
+            }
             out.add(action);
         }
         return out;
+    }
+
+    private static String ensurePaletteVariant(JsonObject palette, String baseKey, String targetValue, String suffix) {
+        for (Map.Entry<String, JsonElement> entry : palette.entrySet()) {
+            if (entry.getValue().isJsonPrimitive() && targetValue.equals(entry.getValue().getAsString())) {
+                return entry.getKey();
+            }
+        }
+        String candidate = baseKey + suffix;
+        int n = 2;
+        while (palette.has(candidate)) {
+            candidate = baseKey + suffix + "_" + n++;
+        }
+        palette.addProperty(candidate, targetValue);
+        return candidate;
     }
 
     private static final String[] COMPASS = {"north", "east", "south", "west"};

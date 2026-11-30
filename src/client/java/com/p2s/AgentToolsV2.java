@@ -129,6 +129,7 @@ final class AgentToolsV2 {
                 .register("project_info", call -> projectInfo(host))
                 .register("inspect_world", call -> host.server("inspect_world", args(call)))
                 .register("search_block_ids", call -> host.server("search_block_ids", args(call)))
+                .register("describe_block_state", call -> host.server("describe_block_state", args(call)))
                 .register("update_plan", call -> host.onClient(() -> ClientAgentManager.updatePlanPayload(args(call))))
                 .register("task_status", call -> taskStatus(host, args(call), call.signal()))
                 .register("script", call -> script(host, tools, args(call), call.signal()))

@@ -96,7 +96,8 @@ public final class ClientAgentManager {
             + "- Change workspace files with edit (exact text replacement), write (whole file), set_part (one part's actions), sh (bash-like text commands) or script (JavaScript: loops, geometry via geo.*, many tool calls in one go).\n"
             + "- Every change is staged, not built. When your turn ends the player reviews all staged files and applies or discards them; you then receive one message with their decisions. Do not ask the player to apply in the middle of your work; finish, then summarize what you staged.\n"
             + "- read returns the staged version, so later edits build on earlier ones. If a write fails because the file changed, read it again and redo the edit.\n"
-            + "- Workspace TOML: a [workspace] header (new files may set world origin + size together and type; existing headers are fixed), [palette], and [[part]] tables with name and priority, each holding [[part.action]] entries: type box|plane|line|points, block, from/to (box, plane, line) or at (points: list of [x,y,z]), mode (box: solid|shell|walls; plane: solid|outline), axis (plane: x|y|z with from[axis] == to[axis]), facing. Coordinates are relative to the workspace origin.\n"
+            + "- Workspace TOML: a [workspace] header (new files may set world origin + size together and type; existing headers are fixed), [palette], and [[part]] tables with name and priority, each holding [[part.action]] entries: type box|plane|line|points, block (palette key or strict minecraft:id / minecraft:id[prop=val]), from/to (box, plane, line) or at (points: list of [x,y,z]), mode (box: solid|shell|walls; plane: solid|outline), axis (plane: x|y|z with from[axis] == to[axis]), facing. Never mix [facing=...] inside block/palette with action.facing on the same action. Coordinates are relative to the workspace origin.\n"
+            + "- BlockStates are strictly validated with ZERO silent fallback: invalid block IDs, invalid [prop=val] properties/values in this Minecraft version, or unsupported action.facing will fail staging immediately. Call describe_block_state before guessing properties across versions.\n"
             + "- Change only the parts the task needs; keep unrelated parts untouched and give new parts clear names.\n"
             + "- For curved or repetitive shapes use script with geo.* instead of writing hundreds of points by hand. When you would otherwise make many small tool calls, use script with batch(...) or sh.\n"
             + "- Read skills as files under skills/ (SKILL.md and subdocs/*.md) and apply their building rules with the v2 tools above. If any custom skill mentions legacy tools (propose_patch, patch_toml, read_skill, read_workspace_file), map those actions to write/edit/set_part/script and [[part]] TOML.\n"
@@ -1464,6 +1465,8 @@ public final class ClientAgentManager {
                 return "message.p2s.agent.tool.summary.propose_patch";
             case "search_block_ids":
                 return "message.p2s.agent.tool.summary.search_block_ids";
+            case "describe_block_state":
+                return "message.p2s.agent.tool.summary.describe_block_state";
             default:
                 return "";
         }

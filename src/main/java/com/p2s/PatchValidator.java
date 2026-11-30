@@ -53,6 +53,7 @@ public final class PatchValidator {
         }
         validatePatchOperations(patch, result);
         validateBlockReferences(patch, candidateScript, result);
+        validateScriptStates(candidateScript, result);
 
         String baseRevision = patch.baseRevision == null ? "" : patch.baseRevision.trim();
         if (!P2SBackport.isBlank(baseRevision) && currentRevision != null && !P2SBackport.isBlank(currentRevision) && !baseRevision.equals(currentRevision)) {
@@ -221,10 +222,11 @@ public final class PatchValidator {
                 result.addError(path + " missing key");
                 continue;
             }
-            // new_value validation: if adding or modifying, new_value should resolve
+            // new_value validation: must strictly parse as a valid BlockState in current MC version
             if (entry.newValue != null && !P2SBackport.isBlank(entry.newValue)) {
-                if (StructureBuilder.resolveDirectBlockState(entry.newValue.trim()) == null) {
-                    result.addError(path + " new_value '" + entry.newValue + "' is not a valid block id");
+                BlockStateSupport.ParsedSpec parsed = BlockStateSupport.parseDetailed(entry.newValue);
+                if (!parsed.ok()) {
+                    result.addError(path + " invalid new_value '" + entry.newValue + "': " + parsed.error());
                 }
             }
         }
@@ -267,6 +269,67 @@ public final class PatchValidator {
         }
     }
 
+    public static void validateScriptStates(StructureBuilder.VbsScriptV2 candidateScript,
+                                            PatchModels.ValidationResult result) {
+        if (candidateScript == null || result == null) {
+            return;
+        }
+        Set<String> seenErrors = new java.util.LinkedHashSet<>(result.errors);
+        int maxStateErrors = 25;
+        int added = 0;
+
+        Map<String, String> palette = candidateScript.palette == null ? P2SBackport.mapOf() : candidateScript.palette;
+        for (Map.Entry<String, String> entry : palette.entrySet()) {
+            if (added >= maxStateErrors) {
+                break;
+            }
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (value == null || P2SBackport.isBlank(value)) {
+                String msg = "palette['" + key + "'] has an empty block specification";
+                if (seenErrors.add(msg)) {
+                    result.addError(msg);
+                    added++;
+                }
+                continue;
+            }
+            BlockStateSupport.ParsedSpec parsed = BlockStateSupport.parseDetailed(value);
+            if (!parsed.ok()) {
+                String msg = "palette['" + key + "'] = '" + value + "': " + parsed.error();
+                if (seenErrors.add(msg)) {
+                    result.addError(msg);
+                    added++;
+                }
+            }
+        }
+
+        if (candidateScript.structures == null) {
+            return;
+        }
+        for (int p = 0; p < candidateScript.structures.size() && added < maxStateErrors; p++) {
+            StructureBuilder.StructurePart part = candidateScript.structures.get(p);
+            if (part == null || part.actions == null) {
+                continue;
+            }
+            String partLabel = P2SBackport.isBlank(part.name) ? ("part[" + p + "]") : ("part '" + part.name + "'");
+            for (int a = 0; a < part.actions.size() && added < maxStateErrors; a++) {
+                StructureBuilder.VbsAction action = part.actions.get(a);
+                if (action == null) {
+                    continue;
+                }
+                BlockStateSupport.ActionResolution res = BlockStateSupport.resolveActionStrict(
+                        palette, action.block, action.facing);
+                if (!res.ok()) {
+                    String msg = partLabel + " action[" + a + "]: " + res.error();
+                    if (seenErrors.add(msg)) {
+                        result.addError(msg);
+                        added++;
+                    }
+                }
+            }
+        }
+    }
+
     private static void checkActionsBlockRefs(List<StructureBuilder.VbsAction> actions, String prefix,
                                               Map<String, String> palette, PatchModels.ValidationResult result) {
         if (actions == null) return;
@@ -277,8 +340,9 @@ public final class PatchValidator {
             String path = prefix + "[" + j + "]";
             if (isBlank(block)) continue;
             if (palette.containsKey(block)) continue;
-            if (StructureBuilder.resolveDirectBlockState(block) != null) continue;
-            result.addError(path + " block '" + block + "' not in palette and not a valid block id");
+            BlockStateSupport.ParsedSpec parsed = BlockStateSupport.parseDetailed(block);
+            if (parsed.ok()) continue;
+            result.addError(path + " block '" + block + "' is not in palette and failed blockstate parsing: " + parsed.error());
         }
     }
 

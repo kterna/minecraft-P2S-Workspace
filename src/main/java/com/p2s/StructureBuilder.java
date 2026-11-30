@@ -47,9 +47,8 @@ public final class StructureBuilder {
         }
 
         P2SMod.LOGGER.info("Building structure at {} with {} layers", origin, script.structure.size());
-        Map<String, BlockState> palette = resolvePalette(script.palette);
+        Map<String, BlockStateSupport.ParsedSpec> palette = resolvePaletteSpecs(script.palette);
         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
-        Set<String> missingPaletteKeys = new HashSet<>();
 
         for (VbsLayer layer : script.structure) {
             if (layer == null || layer.actions == null) {
@@ -59,7 +58,7 @@ public final class StructureBuilder {
                 if (action == null || action.type == null) {
                     continue;
                 }
-                executeAction(world, origin, palette, missingPaletteKeys, mutable, action);
+                executeAction(world, origin, script.palette, palette, mutable, action);
             }
         }
     }
@@ -70,9 +69,8 @@ public final class StructureBuilder {
         }
 
         P2SMod.LOGGER.info("Building V2 structure at {} with {} parts", origin, script.structures.size());
-        Map<String, BlockState> palette = resolvePalette(script.palette);
+        Map<String, BlockStateSupport.ParsedSpec> palette = resolvePaletteSpecs(script.palette);
         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
-        Set<String> missingPaletteKeys = new HashSet<>();
 
         List<StructurePart> sorted = new ArrayList<>(script.structures);
         sorted.sort(Comparator.comparingInt(part -> part == null ? 0 : part.priority));
@@ -85,7 +83,7 @@ public final class StructureBuilder {
                 if (action == null || action.type == null) {
                     continue;
                 }
-                executeAction(world, origin, palette, missingPaletteKeys, mutable, action);
+                executeAction(world, origin, script.palette, palette, mutable, action);
             }
         }
     }
@@ -174,18 +172,29 @@ public final class StructureBuilder {
     }
 
     public static Map<String, BlockState> resolvePaletteStates(Map<String, String> paletteDef) {
-        return resolvePalette(paletteDef);
+        Map<String, BlockState> out = new LinkedHashMap<>();
+        for (Map.Entry<String, BlockStateSupport.ParsedSpec> entry : resolvePaletteSpecs(paletteDef).entrySet()) {
+            out.put(entry.getKey(), entry.getValue().state());
+        }
+        return out;
+    }
+
+    public static Map<String, BlockStateSupport.ParsedSpec> resolvePaletteSpecs(Map<String, String> paletteDef) {
+        Map<String, BlockStateSupport.ParsedSpec> palette = new LinkedHashMap<>();
+        if (paletteDef != null) {
+            for (Map.Entry<String, String> entry : paletteDef.entrySet()) {
+                palette.put(entry.getKey(), resolvePaletteSpec(entry.getValue(), entry.getKey()));
+            }
+        }
+        return palette;
     }
 
     public static BlockState resolvePaletteBlockState(String rawId, String paletteKey) {
-        return resolveBlockState(rawId, paletteKey);
+        return resolvePaletteSpec(rawId, paletteKey).state();
     }
 
     public static BlockState resolveDirectBlockState(String rawId) {
-        if (rawId == null || P2SBackport.isBlank(rawId)) {
-            return null;
-        }
-        return P2SGameCompat.defaultBlockState(rawId.trim().toLowerCase());
+        return BlockStateSupport.parseOrNull(rawId);
     }
 
     public static List<String> searchBlockIds(String query, int limit) {
@@ -231,20 +240,48 @@ public final class StructureBuilder {
         return applyFacing(state, facing);
     }
 
-    private static Map<String, BlockState> resolvePalette(Map<String, String> paletteDef) {
-        Map<String, BlockState> palette = new HashMap<>();
-        if (paletteDef != null) {
-            for (Map.Entry<String, String> entry : paletteDef.entrySet()) {
-                palette.put(entry.getKey(), resolveBlockState(entry.getValue(), entry.getKey()));
+    public static BlockState resolveActionStateStrict(Map<String, String> rawPalette,
+                                                      Map<String, BlockStateSupport.ParsedSpec> parsedPalette,
+                                                      String blockRef, String facing) {
+        if (blockRef == null || P2SBackport.isBlank(blockRef)) {
+            throw new IllegalArgumentException("Action is missing 'block'");
+        }
+        String trimmedRef = P2SBackport.strip(blockRef);
+        BlockStateSupport.ParsedSpec spec = parsedPalette == null ? null : parsedPalette.get(trimmedRef);
+        String resolvedFrom;
+        if (spec != null) {
+            String rawVal = rawPalette == null ? null : rawPalette.get(trimmedRef);
+            resolvedFrom = "palette['" + trimmedRef + "']" + (rawVal == null ? "" : " = '" + P2SBackport.strip(rawVal) + "'");
+        } else if (rawPalette != null && rawPalette.containsKey(trimmedRef)) {
+            spec = resolvePaletteSpec(rawPalette.get(trimmedRef), trimmedRef);
+            resolvedFrom = "palette['" + trimmedRef + "']";
+        } else {
+            spec = BlockStateSupport.parseDetailed(trimmedRef);
+            resolvedFrom = "'" + trimmedRef + "'";
+            if (!spec.ok()) {
+                throw new IllegalArgumentException(
+                        "Block reference '" + trimmedRef + "' is neither a defined [palette] key nor a valid block state: "
+                                + spec.error());
             }
         }
-        return palette;
+        BlockState state = spec.state();
+        if (facing != null && !P2SBackport.isBlank(facing)) {
+            String trimmedFacing = P2SBackport.strip(facing);
+            if (spec.explicitProperties().contains("facing")) {
+                throw new IllegalArgumentException(
+                        "Ambiguous facing: action sets facing='" + trimmedFacing + "' while " + resolvedFrom
+                                + " already sets [facing=...]; remove one");
+            }
+            state = applyFacing(state, trimmedFacing);
+        }
+        return state;
     }
 
-    private static void executeAction(ServerLevel world, BlockPos origin, Map<String, BlockState> palette,
-                                      Set<String> missingPaletteKeys, BlockPos.MutableBlockPos mutable, VbsAction action) {
+    private static void executeAction(ServerLevel world, BlockPos origin, Map<String, String> rawPalette,
+                                      Map<String, BlockStateSupport.ParsedSpec> palette,
+                                      BlockPos.MutableBlockPos mutable, VbsAction action) {
         String type = normalize(action.type);
-        BlockState state = getState(palette, missingPaletteKeys, action.block, action.facing);
+        BlockState state = resolveActionStateStrict(rawPalette, palette, action.block, action.facing);
         switch (type) {
             case "box":
                 handleBox(world, origin, mutable, state, action);
@@ -540,52 +577,16 @@ public final class StructureBuilder {
         return value.trim().toLowerCase();
     }
 
-    private static BlockState getState(Map<String, BlockState> palette, Set<String> missingPaletteKeys, String key, String facing) {
-        if (key != null && palette.containsKey(key)) {
-            return applyFacing(palette.get(key), facing);
+    private static BlockStateSupport.ParsedSpec resolvePaletteSpec(String rawId, String paletteKey) {
+        if (rawId == null || P2SBackport.isBlank(rawId)) {
+            throw new IllegalArgumentException("Palette key '" + paletteKey + "' has an empty block specification");
         }
-        if (key != null && !P2SBackport.isBlank(key)) {
-            BlockState direct = resolveDirectBlockState(key);
-            if (direct != null) {
-                if (missingPaletteKeys.add(key)) {
-                    P2SMod.LOGGER.info("Palette key '{}' missing, used direct block id", key);
-                }
-                return applyFacing(direct, facing);
-            }
+        BlockStateSupport.ParsedSpec parsed = BlockStateSupport.parseDetailed(rawId);
+        if (!parsed.ok()) {
+            throw new IllegalArgumentException(
+                    "Invalid block state for palette key '" + paletteKey + "' ('" + rawId + "'): " + parsed.error());
         }
-        if (missingPaletteKeys.add(String.valueOf(key))) {
-            P2SMod.LOGGER.warn("Palette key '{}' missing, fallback to stone", key);
-        }
-        return applyFacing(Blocks.STONE.defaultBlockState(), facing);
-    }
-
-    private static BlockState resolveBlockState(String rawId, String paletteKey) {
-        String id = P2SGameCompat.normalizeResourceId(rawId);
-
-        if (id != null) {
-            Block block = P2SGameCompat.findBlock(id);
-            if (block != null) {
-                return block.defaultBlockState();
-            }
-            String similar = findClosestBlock(id);
-            Block similarBlock = similar == null ? null : P2SGameCompat.findBlock(similar);
-            if (similarBlock != null) {
-                P2SMod.LOGGER.warn("Palette id {} not found, using similar {}", id, similar);
-                return similarBlock.defaultBlockState();
-            }
-            P2SMod.LOGGER.warn("Palette id {} not found, fallback to stone", id);
-            return Blocks.STONE.defaultBlockState();
-        }
-
-        String similar = findClosestBlock(rawId);
-        Block similarBlock = similar == null ? null : P2SGameCompat.findBlock(similar);
-        if (similarBlock != null) {
-            P2SMod.LOGGER.warn("Palette key {} has invalid id {}, using similar {}", paletteKey, rawId, similar);
-            return similarBlock.defaultBlockState();
-        }
-
-        P2SMod.LOGGER.warn("Palette key {} has invalid id {}, fallback to stone", paletteKey, rawId);
-        return Blocks.STONE.defaultBlockState();
+        return parsed;
     }
 
     private static String findClosestBlock(String raw) {

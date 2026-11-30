@@ -188,6 +188,9 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                 case "search_block_ids":
                     payload = handleSearchBlockIds(arguments);
                     break;
+                case "describe_block_state":
+                    payload = BlockStateSupport.handleDescribeBlockState(arguments);
+                    break;
                 case "session_apply_patch":
                 {
 
@@ -222,7 +225,8 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                     break;
             }
             if (!"workspace_text".equals(normalizedTool) && !"inspect_world".equals(normalizedTool)
-                    && !"export_workspace_manifest".equals(normalizedTool) && !"preview_blocks".equals(normalizedTool)) {
+                    && !"export_workspace_manifest".equals(normalizedTool) && !"preview_blocks".equals(normalizedTool)
+                    && !"search_block_ids".equals(normalizedTool) && !"describe_block_state".equals(normalizedTool)) {
                 sendSessionSync(player, sessions.get(player.getUUID()));
                 ProjectPersistence.ProjectRecord project = currentProject(player, sessions.get(player.getUUID()));
                 Session session = sessions.get(player.getUUID());
@@ -674,6 +678,10 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         }
 
         StructureBuilder.VbsScriptV2 next = applyResult.result;
+        JsonObject stateFailure = validateScriptStatesOrError("propose_patch", next, true);
+        if (stateFailure != null) {
+            return stateFailure;
+        }
         StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(committedBase, next);
         PatchModels.StructurePatch mergedPatch = mergePatches(
                 workspace.pendingPatch == null ? null : workspace.pendingPatch.patch,
@@ -952,6 +960,10 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
             addWarnings(unchanged, warnings);
             return unchanged;
         }
+        JsonObject stateFailure = validateScriptStatesOrError("stage_workspace_file", next, false);
+        if (stateFailure != null) {
+            return stateFailure;
+        }
         StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(committedBase, next);
         PatchRuntimeSettings settings = runtimeSettings(args);
         PatchModels.ValidationResult validation;
@@ -1001,6 +1013,24 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         payload.addProperty("summary", pending.preview.summary);
         payload.addProperty("requires_confirm", requiresConfirm(pending.preview.changedBlocks, settings));
         addWarnings(payload, warnings);
+        return payload;
+    }
+
+    private static JsonObject validateScriptStatesOrError(String toolName, StructureBuilder.VbsScriptV2 next, boolean includeRisk) {
+        PatchModels.ValidationResult stateCheck = new PatchModels.ValidationResult();
+        PatchValidator.validateScriptStates(next, stateCheck);
+        if (stateCheck.ok) {
+            return null;
+        }
+        JsonObject payload = buildToolError(toolName, String.join("; ", stateCheck.errors));
+        JsonArray errors = new JsonArray();
+        stateCheck.errors.forEach(errors::add);
+        payload.add("errors", errors);
+        payload.addProperty("error_code", "validation_failed");
+        if (includeRisk) {
+            payload.addProperty("risk", "high");
+        }
+        payload.addProperty("changed", 0);
         return payload;
     }
 

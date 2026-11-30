@@ -630,10 +630,26 @@ public final class ScriptSandbox {
             }
             define(geo, scope, "translate", 2, (c, s, t, args) -> geoOp(c, s,
                     () -> Geo.translate(toJsonArray(c, s, arg(args, 0)), vec(c, s, arg(args, 1)))));
-            define(geo, scope, "rotateY", 3, (c, s, t, args) -> geoOp(c, s, () -> Geo.rotateY(toJsonArray(c, s, arg(args, 0)),
-                    (int) Context.toNumber(arg(args, 1)), args.length > 2 && !Undefined.isUndefined(args[2]) ? vec(c, s, args[2]) : null)));
-            define(geo, scope, "mirror", 3, (c, s, t, args) -> geoOp(c, s, () -> Geo.mirror(toJsonArray(c, s, arg(args, 0)),
-                    Context.toString(arg(args, 1)), Context.toNumber(arg(args, 2)))));
+            define(geo, scope, "rotateY", 3, (c, s, t, args) -> geoOp(c, s, () -> {
+                JsonObject palette = args.length > 3 && args[3] instanceof Scriptable ? toJsonObject(c, s, args[3]) : null;
+                JsonArray result = Geo.rotateY(toJsonArray(c, s, arg(args, 0)),
+                        (int) Context.toNumber(arg(args, 1)),
+                        args.length > 2 && !Undefined.isUndefined(args[2]) ? vec(c, s, args[2]) : null,
+                        palette);
+                if (palette != null) {
+                    syncJsonObjectToJs(palette, (Scriptable) args[3]);
+                }
+                return result;
+            }));
+            define(geo, scope, "mirror", 3, (c, s, t, args) -> geoOp(c, s, () -> {
+                JsonObject palette = args.length > 3 && args[3] instanceof Scriptable ? toJsonObject(c, s, args[3]) : null;
+                JsonArray result = Geo.mirror(toJsonArray(c, s, arg(args, 0)),
+                        Context.toString(arg(args, 1)), Context.toNumber(arg(args, 2)), palette);
+                if (palette != null) {
+                    syncJsonObjectToJs(palette, (Scriptable) args[3]);
+                }
+                return result;
+            }));
             define(geo, scope, "scale", 2, (c, s, t, args) -> geoOp(c, s,
                     () -> Geo.scale(toJsonArray(c, s, arg(args, 0)), (int) Context.toNumber(arg(args, 1)))));
             define(geo, scope, "fromVoxels", 2, (c, s, t, args) -> geoOp(c, s, () -> Geo.fromVoxels(
@@ -843,6 +859,14 @@ public final class ScriptSandbox {
                 return toJs(cx, scope, body.run());
             } catch (IllegalArgumentException | IllegalStateException | ClassCastException ex) {
                 throw jsError(cx, scope, "geo: " + ex.getMessage());
+            }
+        }
+
+        private void syncJsonObjectToJs(JsonObject src, Scriptable dst) {
+            for (Map.Entry<String, JsonElement> entry : src.entrySet()) {
+                if (!ScriptableObject.hasProperty(dst, entry.getKey()) && entry.getValue().isJsonPrimitive()) {
+                    ScriptableObject.putProperty(dst, entry.getKey(), entry.getValue().getAsString());
+                }
             }
         }
 
