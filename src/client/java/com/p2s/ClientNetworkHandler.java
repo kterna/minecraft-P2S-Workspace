@@ -1,5 +1,6 @@
 package com.p2s;
 
+import com.p2s.compat.P2SClientLifecycleCompat;
 import com.p2s.compat.P2SClientNetworkCompat;
 import com.p2s.network.S2CBuildProgressPayload;
 import com.p2s.network.S2CChatResponsePayload;
@@ -17,7 +18,7 @@ public final class ClientNetworkHandler {
             if (P2SMod.DEBUG) {
                 P2SMod.LOGGER.info("[DEBUG] C->S2CSelectionSync received -> pos1={}, pos2={}", payload.pos1(), payload.pos2());
             }
-            client.execute(() -> ClientSelectionManager.onSyncFromServer(payload.pos1(), payload.pos2()));
+            P2SClientLifecycleCompat.execute(client, () -> ClientSelectionManager.onSyncFromServer(payload.pos1(), payload.pos2()));
         });
 
         P2SClientNetworkCompat.registerReceiver(S2CChatResponsePayload.class, (payload, client) -> {
@@ -26,7 +27,7 @@ public final class ClientNetworkHandler {
                         payload.assistantText() == null ? 0 : payload.assistantText().length(),
                         payload.hasStructure(), payload.status());
             }
-            client.execute(() -> ClientSessionState.onChatResponse(payload.assistantText(), payload.hasStructure(),
+            P2SClientLifecycleCompat.execute(client, () -> ClientSessionState.onChatResponse(payload.assistantText(), payload.hasStructure(),
                     payload.status(), payload.messageKey(), payload.messageArgsJson()));
         });
 
@@ -36,7 +37,7 @@ public final class ClientNetworkHandler {
                         payload.hasProject(), payload.sessionActive(), payload.sessionId(),
                         payload.partCount(), payload.revision(), payload.hasPendingPatch());
             }
-            client.execute(() -> {
+            P2SClientLifecycleCompat.execute(client, () -> {
                 ClientSessionState.onSessionSync(
                     payload.hasProject(),
                     payload.sessionActive(),
@@ -77,7 +78,7 @@ public final class ClientNetworkHandler {
                 P2SMod.LOGGER.info("[DEBUG] C->S2CBuildProgress received -> phase={}, currentPart={}, progress={}, blocksPlaced={}",
                         payload.phase(), payload.currentPart(), payload.progress(), payload.blocksPlaced());
             }
-            client.execute(() -> ClientSessionState.onBuildProgress(
+            P2SClientLifecycleCompat.execute(client, () -> ClientSessionState.onBuildProgress(
                     payload.phase(),
                     payload.currentPart(),
                     payload.progress(),
@@ -90,7 +91,7 @@ public final class ClientNetworkHandler {
                 P2SMod.LOGGER.info("[DEBUG] C->S2CPatchPreview received -> hasPreview={}, changedBlocks={}, riskLevel={}",
                         payload.hasPreview(), payload.changedBlocks(), payload.riskLevel());
             }
-            client.execute(() -> {
+            P2SClientLifecycleCompat.execute(client, () -> {
                 ClientSessionState.onPatchPreview(
                     payload.hasPreview(),
                     payload.summary(),
@@ -109,7 +110,7 @@ public final class ClientNetworkHandler {
                         payload.requestId(), payload.ok(),
                         payload.responseJson() == null ? 0 : payload.responseJson().length(), payload.error());
             }
-            client.execute(() -> ClientToolBridge.onToolResponse(
+            P2SClientLifecycleCompat.execute(client, () -> ClientToolBridge.onToolResponse(
                     payload.requestId(),
                     payload.ok(),
                     payload.responseJson(),

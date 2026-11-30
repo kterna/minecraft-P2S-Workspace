@@ -3,7 +3,7 @@
 	"package": "com.p2s.mixin",
 	"compatibilityLevel": "${mixinJavaLevel}",
 	"mixins": [
-		"P2SServerMixin"
+		"P2SServerMixin"${extraMainMixins}
 	],
 	"injectors": {
 		"defaultRequire": 1

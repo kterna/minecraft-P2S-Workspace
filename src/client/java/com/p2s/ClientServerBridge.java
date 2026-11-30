@@ -69,7 +69,7 @@ public final class ClientServerBridge {
         if (mc == null) {
             return;
         }
-        mc.execute(() -> {
+        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
             String message = P2SI18n.tr("message.p2s.multiplayer.requires_client_and_server").getString();
             ClientSessionState.addSystemMessage(message);
             ClientSessionState.setStatus("error");

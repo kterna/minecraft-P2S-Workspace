@@ -659,7 +659,7 @@ public final class SubagentManager {
             @Override
             public JsonObject onClient(java.util.function.Supplier<JsonObject> action) {
                 net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-                return mc == null ? action.get() : mc.submit(action).join();
+                return com.p2s.compat.P2SClientLifecycleCompat.submitAndJoin(mc, action);
             }
 
             @Override

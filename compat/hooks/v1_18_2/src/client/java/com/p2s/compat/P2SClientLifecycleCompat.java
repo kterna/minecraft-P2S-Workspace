@@ -13,6 +13,7 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Client connection, tick, and block interaction lifecycle hooks for Fabric 1.16-1.18.2. */
 public final class P2SClientLifecycleCompat {
@@ -77,5 +78,17 @@ public final class P2SClientLifecycleCompat {
             onRightClick.accept(hitResult.getBlockPos());
             return InteractionResult.SUCCESS;
         });
+    }
+    public static void execute(Minecraft client, Runnable task) {
+        if (client != null && task != null) {
+            client.execute(task);
+        }
+    }
+
+    public static <T> T submitAndJoin(Minecraft client, Supplier<T> action) {
+        if (action == null) {
+            return null;
+        }
+        return client == null ? action.get() : client.submit(action).join();
     }
 }

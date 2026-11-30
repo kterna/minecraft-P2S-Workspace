@@ -53,9 +53,7 @@ public final class ServerNetworkHandler {
             return;
         }
         MinecraftServer server = P2SGameCompat.serverOf(player);
-        if (server != null) {
-            server.execute(task);
-        }
+        P2SGameCompat.execute(server, task);
     }
 
     public static void sendToClient(ServerPlayer player, P2SPacket payload) {

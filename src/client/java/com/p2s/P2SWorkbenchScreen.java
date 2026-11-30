@@ -180,7 +180,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         input.setMaxLength(8000);
         input.setBordered(false);
         input.setValue(draft);
-        input.setResponder(value -> draft = value);
+        com.p2s.compat.P2SWidgetCompat.setResponder(input, value -> draft = value);
         p2sAddRenderableWidget(input);
         reason = new P2SEditBoxBase(font, 0, 0, 10, 12, P2SI18n.tr("screen.p2s.wb.discard_reason"));
         reason.setMaxLength(500);
@@ -195,18 +195,18 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private void layoutInputs() {
         int pw = panelWidth();
         boolean chatInput = !collapsed && tab != Tab.FILES && !(tab == Tab.REVIEW);
-        input.visible = chatInput;
-        input.active = chatInput;
+        com.p2s.compat.P2SWidgetCompat.setVisible(input, chatInput);
+        com.p2s.compat.P2SWidgetCompat.setActive(input, chatInput);
         com.p2s.compat.P2SWidgetCompat.setX(input, PAD + 8);
         com.p2s.compat.P2SWidgetCompat.setY(input, height - STATUS - INPUT + 7);
-        input.setWidth(Math.max(10, pw - PAD * 2 - 8 - 46));
+        com.p2s.compat.P2SWidgetCompat.setWidth(input, Math.max(10, pw - PAD * 2 - 8 - 46));
         input.setTextColor(c("text"));
         boolean showReason = !collapsed && tab == Tab.REVIEW && discardOpen;
-        reason.visible = showReason;
-        reason.active = showReason;
+        com.p2s.compat.P2SWidgetCompat.setVisible(reason, showReason);
+        com.p2s.compat.P2SWidgetCompat.setActive(reason, showReason);
         com.p2s.compat.P2SWidgetCompat.setX(reason, PAD + 4);
         com.p2s.compat.P2SWidgetCompat.setY(reason, height - STATUS - INPUT - 16 + 4);
-        reason.setWidth(Math.max(10, pw - PAD * 2 - 8));
+        com.p2s.compat.P2SWidgetCompat.setWidth(reason, Math.max(10, pw - PAD * 2 - 8));
         reason.setTextColor(c("text"));
     }
 
@@ -765,7 +765,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             y += LINE;
             if (preview.bounds() != null) {
                 net.minecraft.world.phys.AABB b = preview.bounds();
-                String size = (int) b.getXsize() + " × " + (int) b.getYsize() + " × " + (int) b.getZsize();
+                String size = (int) (b.maxX - b.minX) + " × " + (int) (b.maxY - b.minY) + " × " + (int) (b.maxZ - b.minZ);
                 gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.size", size).getString(), PAD, y, c("muted"), false);
                 y += LINE;
             }
@@ -1185,11 +1185,11 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             return true;
         }
         if ((key == P2SInputCompat.KEY_ENTER || key == P2SInputCompat.KEY_KP_ENTER)) {
-            if (input.isFocused() && input.visible) {
+            if (input.isFocused() && com.p2s.compat.P2SWidgetCompat.isVisible(input)) {
                 send();
                 return true;
             }
-            if (reason.isFocused() && reason.visible) {
+            if (reason.isFocused() && com.p2s.compat.P2SWidgetCompat.isVisible(reason)) {
                 discardSelected();
                 return true;
             }
@@ -1316,7 +1316,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         args.addProperty("path", path);
         args.addProperty("committed", committed);
         CompletableFuture<JsonObject> reply = ClientToolBridge.call("workspace_text", args, () -> true);
-        reply.whenComplete((payload, error) -> minecraft.execute(() -> {
+        reply.whenComplete((payload, error) -> com.p2s.compat.P2SClientLifecycleCompat.execute(minecraft, () -> {
             loading.remove(key);
             if (error == null && payload != null && payload.has("workspace_toml")) {
                 texts.put(key, payload.get("workspace_toml").getAsString());

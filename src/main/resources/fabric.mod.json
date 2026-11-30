@@ -30,8 +30,8 @@
 	"depends": {
 		"fabricloader": ">=0.15.11",
 		"minecraft": "${mcDepends}",
-		"java": ">=${javaVersion}",
-		"${fabricApiModId}": "*"
+		"${fabricApiModId}": "*",
+		"java": ">=${javaVersion}"
 	},
 	"suggests": {
 		"another-mod": "*"

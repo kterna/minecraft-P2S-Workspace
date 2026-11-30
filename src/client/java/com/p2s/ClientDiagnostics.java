@@ -51,7 +51,7 @@ final class ClientDiagnostics {
             } catch (IOException e) {
                 throw new CompletionException(e);
             }
-        }).whenComplete((path, error) -> client.execute(() -> {
+        }).whenComplete((path, error) -> com.p2s.compat.P2SClientLifecycleCompat.execute(client, () -> {
             EXPORTING.set(false);
             if (client.getConnection() != connection) return;
             if (error == null) {

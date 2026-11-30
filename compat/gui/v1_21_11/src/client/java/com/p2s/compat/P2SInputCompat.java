@@ -85,4 +85,16 @@ public final class P2SInputCompat {
     public static void releaseAllKeys() {
         KeyMapping.releaseAll();
     }
+
+    public static void grabMouse(Minecraft client) {
+        if (client != null && client.mouseHandler != null) {
+            client.mouseHandler.grabMouse();
+        }
+    }
+
+    public static void releaseMouse(Minecraft client) {
+        if (client != null && client.mouseHandler != null) {
+            client.mouseHandler.releaseMouse();
+        }
+    }
 }

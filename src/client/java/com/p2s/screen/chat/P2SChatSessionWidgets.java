@@ -629,7 +629,7 @@ public final class P2SChatSessionWidgets {
         choiceCustomInput.setMaxLength(256);
         P2SWidgetCompat.setHint(choiceCustomInput, P2SI18n.tr("screen.p2s.chat.choice.custom_hint"));
         choiceCustomInput.setValue(config.choiceCustomDraft() == null ? "" : config.choiceCustomDraft());
-        choiceCustomInput.visible = config.choicePopupVisible();
+        P2SWidgetCompat.setVisible(choiceCustomInput, config.choicePopupVisible());
 
         Button choiceCustomSubmitButton = host.addButton(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.chat.choice.use"), btn -> config.onSubmitCustomChoice().run())
                 .bounds(popupInnerX + customInputWidth + CHOICE_POPUP_GAP, customY, CHOICE_POPUP_SUBMIT_WIDTH, config.inputHeight())
@@ -644,7 +644,7 @@ public final class P2SChatSessionWidgets {
         discardReasonInput.setMaxLength(256);
         P2SWidgetCompat.setHint(discardReasonInput, P2SI18n.tr("screen.p2s.chat.discard_reason_hint"));
         discardReasonInput.setValue(config.discardReasonDraft() == null ? "" : config.discardReasonDraft());
-        discardReasonInput.visible = false;
+        P2SWidgetCompat.setVisible(discardReasonInput, false);
 
         Button discardOkButton = host.addButton(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.ok"), btn -> config.onConfirmDiscard().run())
                 .bounds(rowStart + discardInputWidth + 4, discardRowY, config.buttonWidth(), config.inputHeight())

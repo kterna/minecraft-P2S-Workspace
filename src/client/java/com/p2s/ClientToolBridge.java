@@ -79,7 +79,7 @@ public final class ClientToolBridge {
             future.completeExceptionally(new IllegalStateException("Minecraft client is unavailable"));
             return future;
         }
-        mc.execute(() -> {
+        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
             try {
                 if (future.isDone()) {
                     return;

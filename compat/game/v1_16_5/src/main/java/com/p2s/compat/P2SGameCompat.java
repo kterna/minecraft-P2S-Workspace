@@ -199,4 +199,9 @@ public final class P2SGameCompat {
     public static float yRot(Entity entity) {
         return entity.yRot;
     }
+    public static void execute(MinecraftServer server, Runnable task) {
+        if (server != null && task != null) {
+            server.execute(task);
+        }
+    }
 }

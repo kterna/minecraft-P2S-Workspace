@@ -4,6 +4,8 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 
+import java.util.function.Consumer;
+
 /** Widget helper for MC 1.19.2 (public x/y fields, no Tooltip/setHint, 0-arg moveCursorToEnd). */
 public final class P2SWidgetCompat {
     private P2SWidgetCompat() {
@@ -73,5 +75,32 @@ public final class P2SWidgetCompat {
 
     public static String getMessageString(AbstractWidget widget) {
         return widget == null || widget.getMessage() == null ? "" : widget.getMessage().getString();
+    }
+    public static boolean isVisible(AbstractWidget widget) {
+        return widget != null && widget.visible;
+    }
+
+    public static void setVisible(AbstractWidget widget, boolean visible) {
+        if (widget != null) {
+            widget.visible = visible;
+        }
+    }
+
+    public static void setActive(AbstractWidget widget, boolean active) {
+        if (widget != null) {
+            widget.active = active;
+        }
+    }
+
+    public static void setWidth(EditBox box, int width) {
+        if (box != null) {
+            box.setWidth(width);
+        }
+    }
+
+    public static void setResponder(EditBox box, Consumer<String> responder) {
+        if (box != null) {
+            box.setResponder(responder);
+        }
     }
 }

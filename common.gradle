@@ -11,6 +11,10 @@ def mixinJavaLevel = (findProperty('mixin_java_level') ?: "JAVA_${targetJava >= 
 def rhinoVersion = (findProperty('rhino_version') ?: '1.9.2').toString()
 def splitEnv = (findProperty('split_env_source_sets') ?: 'true').toString().toBoolean()
 def fabricApiModId = (findProperty('fabric_api_dep_id') ?: 'fabric-api').toString()
+def includeFabricApi = (findProperty('include_fabric_api') ?: 'true').toString().toBoolean()
+def intermediaryUrlProp = (findProperty('intermediary_url') ?: '').toString().trim()
+def mappingsDepProp = (findProperty('mappings_dep') ?: '').toString().trim()
+def mappingsOverlayProp = (findProperty('mappings_overlay') ?: '').toString().trim()
 
 base {
 	archivesName = "${project.archives_base_name}-mc${project.minecraft_version}"
@@ -33,10 +37,17 @@ repositories {
 		name = 'Fabric'
 		url = 'https://maven.fabricmc.net/'
 	}
+	maven {
+		name = 'LegacyFabric'
+		url = 'https://maven.legacyfabric.net/'
+	}
 	mavenCentral()
 }
 
 loom {
+	if (intermediaryUrlProp) {
+		intermediaryUrl = intermediaryUrlProp
+	}
 	if (splitEnv) {
 		splitEnvironmentSourceSets()
 
@@ -123,10 +134,21 @@ def modDepConfig = isUnobfuscated ? 'implementation' : 'modImplementation'
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	if (!isUnobfuscated) {
-		mappings loom.officialMojangMappings()
+		if (mappingsDepProp && mappingsOverlayProp) {
+			mappings loom.layered() {
+				mappings mappingsDepProp
+				mappings rootProject.file(mappingsOverlayProp)
+			}
+		} else if (mappingsDepProp) {
+			mappings mappingsDepProp
+		} else {
+			mappings loom.officialMojangMappings()
+		}
 	}
 	"${modDepConfig}" "net.fabricmc:fabric-loader:${project.loader_version}"
-	"${modDepConfig}" "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	if (includeFabricApi) {
+		"${modDepConfig}" "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	}
 
 	"${modDepConfig}" include("com.squareup.okhttp3:okhttp:4.12.0")
 	"${modDepConfig}" include("com.google.code.gson:gson:2.11.0")
@@ -155,7 +177,15 @@ def resourceExpandInputs = { Task task ->
 	task.inputs.property 'javaVersion', targetJava.toString()
 	task.inputs.property 'mixinJavaLevel', mixinJavaLevel
 	task.inputs.property 'fabricApiModId', fabricApiModId
+	task.inputs.property 'includeFabricApi', includeFabricApi
+	task.inputs.property 'extraMainMixins', (findProperty('extra_main_mixins') ?: '').toString()
 	task.inputs.property 'extraClientMixins', (findProperty('extra_client_mixins') ?: '').toString()
+
+	task.filesMatching(['fabric.mod.json']) {
+		if (!includeFabricApi) {
+			filter { line -> line.contains('${fabricApiModId}') ? null : line }
+		}
+	}
 
 	task.filesMatching(['fabric.mod.json', 'p2s.mixins.json', 'p2s.client.mixins.json']) {
 		expand(
@@ -165,6 +195,7 @@ def resourceExpandInputs = { Task task ->
 			'javaVersion': task.inputs.properties.javaVersion,
 			'mixinJavaLevel': task.inputs.properties.mixinJavaLevel,
 			'fabricApiModId': task.inputs.properties.fabricApiModId,
+			'extraMainMixins': task.inputs.properties.extraMainMixins,
 			'extraClientMixins': task.inputs.properties.extraClientMixins
 		)
 	}

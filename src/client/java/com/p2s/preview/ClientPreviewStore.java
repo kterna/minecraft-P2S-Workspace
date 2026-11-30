@@ -205,7 +205,7 @@ public final class ClientPreviewStore {
             args.addProperty("offset", offset);
         }
         CompletableFuture<JsonObject> reply = ClientToolBridge.call("preview_blocks", args, () -> request == generation);
-        reply.whenComplete((payload, error) -> Minecraft.getInstance().execute(() -> {
+        reply.whenComplete((payload, error) -> com.p2s.compat.P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             if (request != generation) {
                 return;
             }

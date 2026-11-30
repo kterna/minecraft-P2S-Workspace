@@ -186,7 +186,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                     }
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             projects = loaded;
                             loading = false;
                             scroll = Math.min(scroll, maxScroll());
@@ -212,7 +212,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             loading = false;
                             statusText = P2SI18n.tr("screen.p2s.projects.status.load_failed", shortError(ex.getMessage()));
                             statusColor = "danger";
@@ -259,7 +259,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             loading = false;
                             if (!isToolOk(result)) {
                                 statusText = resolveToolError(result, "screen.p2s.projects.status.rename_failed");
@@ -305,7 +305,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             loading = false;
                             statusText = P2SI18n.tr("screen.p2s.projects.status.rename_failed", shortError(ex.getMessage()));
                             statusColor = "danger";
@@ -355,7 +355,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             loading = false;
                             if (!isToolOk(result)) {
                                 statusText = resolveToolError(result, "screen.p2s.projects.status.create_failed");
@@ -373,7 +373,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             loading = false;
                             statusText = P2SI18n.tr("screen.p2s.projects.status.create_failed", shortError(ex.getMessage()));
                             statusColor = "danger";
@@ -400,7 +400,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             loading = false;
                             if (!isToolOk(result)) {
                                 statusText = resolveToolError(result, "screen.p2s.projects.status.open_failed");
@@ -418,7 +418,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             loading = false;
                             statusText = P2SI18n.tr("screen.p2s.projects.status.open_failed", shortError(ex.getMessage()));
                             statusColor = "danger";

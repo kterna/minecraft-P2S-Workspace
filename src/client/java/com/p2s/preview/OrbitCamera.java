@@ -78,7 +78,7 @@ public final class OrbitCamera {
             box = new AABB(eye, eye).inflate(4);
         }
         center = box.getCenter();
-        double extent = Math.max(box.getXsize(), Math.max(box.getYsize(), box.getZsize()));
+        double extent = Math.max(box.maxX - box.minX, Math.max(box.maxY - box.minY, box.maxZ - box.minZ));
         distance = Mth.clamp(extent * 1.4 + 4, MIN_DISTANCE, MAX_DISTANCE);
         // Start from the player's side of the build so the first frame is familiar.
         yaw = com.p2s.compat.P2SGameCompat.yRot(mc.player);

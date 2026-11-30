@@ -1878,10 +1878,7 @@ public final class ClientAgentManager {
 
     private static void postToClient(Runnable action) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || action == null) {
-            return;
-        }
-        mc.execute(action);
+        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, action);
     }
 
     private static final class PendingApproval {

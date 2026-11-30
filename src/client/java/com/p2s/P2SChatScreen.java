@@ -18,7 +18,6 @@ import com.p2s.screen.widget.ThemePaint;
 
 import static com.p2s.screen.widget.ThemePaint.color;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.ChatFormatting;
@@ -372,10 +371,10 @@ public class P2SChatScreen extends P2SScreenBase {
             return;
         }
         if (next) {
-            this.minecraft.mouseHandler.grabMouse();
+            P2SInputCompat.grabMouse(this.minecraft);
             P2SInputCompat.setAllKeyStates();
         } else {
-            this.minecraft.mouseHandler.releaseMouse();
+            P2SInputCompat.releaseMouse(this.minecraft);
             P2SInputCompat.releaseAllKeys();
         }
         gameplayInputActive = next;
@@ -958,7 +957,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             if (!isToolOk(result)) {
                                 setContextStatus(resolveToolError(result, "screen.p2s.chat.context.status.workspace_create_failed"), "danger");
                                 return;
@@ -980,7 +979,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_create_failed", shortError(ex.getMessage())), "danger"));
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_create_failed", shortError(ex.getMessage())), "danger"));
                     }
                     return null;
                 });
@@ -1004,7 +1003,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             if (!isToolOk(result)) {
                                 setContextStatus(resolveToolError(result, "screen.p2s.chat.context.status.workspace_save_failed"), "danger");
                                 return;
@@ -1019,7 +1018,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_save_failed", shortError(ex.getMessage())), "danger"));
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.workspace_save_failed", shortError(ex.getMessage())), "danger"));
                     }
                     return null;
                 });
@@ -1558,7 +1557,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .thenAccept(result -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             scriptLoading = false;
                             String scriptText = extractWorkspaceTomlText(result);
                             if (P2SBackport.isBlank(scriptText)) {
@@ -1594,7 +1593,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             scriptLoading = false;
                             setContextStatus(P2SI18n.tr("screen.p2s.chat.context.status.script_fetch_failed", shortError(ex.getMessage())), "danger");
                         });
@@ -1629,7 +1628,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .thenAccept(diff -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             contextDiffLoading = false;
                             if (!selectedWorkspacePath.equals(ClientSessionState.getSelectedWorkspacePath())) {
                                 if (selectedWorkspacePath.equals(contextDiffLoadedPath)) {
@@ -1647,7 +1646,7 @@ public class P2SChatScreen extends P2SScreenBase {
                 .exceptionally(ex -> {
                     Minecraft mc = this.minecraft;
                     if (mc != null) {
-                        mc.execute(() -> {
+                        com.p2s.compat.P2SClientLifecycleCompat.execute(mc, () -> {
                             contextDiffLoading = false;
                             if (selectedWorkspacePath.equals(contextDiffLoadedPath)) {
                                 contextDiffLoadedPath = "";
@@ -3285,7 +3284,7 @@ public class P2SChatScreen extends P2SScreenBase {
             contextDiscardButton.visible = !discardReasonMode;
         }
         if (discardReasonInput != null) {
-            discardReasonInput.visible = discardReasonMode;
+            P2SWidgetCompat.setVisible(discardReasonInput, discardReasonMode);
             discardOkButton.visible = discardReasonMode;
             discardCancelButton.visible = discardReasonMode;
         }
@@ -4638,8 +4637,15 @@ public class P2SChatScreen extends P2SScreenBase {
         return Math.max(TOP_BUTTON_HEIGHT * 3 + 8, maxBottom - PADDING + 6) + CHAT_HEADER_META_HEIGHT;
     }
 
-    private int getVisibleWidgetBottom(AbstractWidget widget) {
-        if (widget == null || !widget.visible) {
+    private int getVisibleWidgetBottom(Button widget) {
+        if (widget == null || !P2SWidgetCompat.isVisible(widget)) {
+            return 0;
+        }
+        return P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
+    }
+
+    private int getVisibleWidgetBottom(EditBox widget) {
+        if (widget == null || !P2SWidgetCompat.isVisible(widget)) {
             return 0;
         }
         return P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
@@ -4975,7 +4981,7 @@ public class P2SChatScreen extends P2SScreenBase {
         }
 
         if (choiceCustomInput != null) {
-            choiceCustomInput.visible = showPopup;
+            P2SWidgetCompat.setVisible(choiceCustomInput, showPopup);
             if (!showPopup) {
                 P2SWidgetCompat.setFocused(choiceCustomInput, false);
             }
@@ -5077,9 +5083,18 @@ public class P2SChatScreen extends P2SScreenBase {
         return false;
     }
 
-    private boolean isInsideWidget(AbstractWidget widget, double mouseX, double mouseY) {
+    private boolean isInsideWidget(Button widget, double mouseX, double mouseY) {
         return widget != null
-                && widget.visible
+                && P2SWidgetCompat.isVisible(widget)
+                && mouseX >= P2SWidgetCompat.getX(widget)
+                && mouseX <= P2SWidgetCompat.getX(widget) + P2SWidgetCompat.getWidth(widget)
+                && mouseY >= P2SWidgetCompat.getY(widget)
+                && mouseY <= P2SWidgetCompat.getY(widget) + P2SWidgetCompat.getHeight(widget);
+    }
+
+    private boolean isInsideWidget(EditBox widget, double mouseX, double mouseY) {
+        return widget != null
+                && P2SWidgetCompat.isVisible(widget)
                 && mouseX >= P2SWidgetCompat.getX(widget)
                 && mouseX <= P2SWidgetCompat.getX(widget) + P2SWidgetCompat.getWidth(widget)
                 && mouseY >= P2SWidgetCompat.getY(widget)

@@ -7,6 +7,8 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.function.Consumer;
+
 /** Widget helper isolating EditBox/Button API differences for MC 26.3+. */
 public final class P2SWidgetCompat {
     private P2SWidgetCompat() {
@@ -81,5 +83,32 @@ public final class P2SWidgetCompat {
 
     public static String getMessageString(AbstractWidget widget) {
         return widget == null || widget.getMessage() == null ? "" : widget.getMessage().getString();
+    }
+    public static boolean isVisible(AbstractWidget widget) {
+        return widget != null && widget.visible;
+    }
+
+    public static void setVisible(AbstractWidget widget, boolean visible) {
+        if (widget != null) {
+            widget.visible = visible;
+        }
+    }
+
+    public static void setActive(AbstractWidget widget, boolean active) {
+        if (widget != null) {
+            widget.active = active;
+        }
+    }
+
+    public static void setWidth(EditBox box, int width) {
+        if (box != null) {
+            box.setWidth(width);
+        }
+    }
+
+    public static void setResponder(EditBox box, Consumer<String> responder) {
+        if (box != null) {
+            box.setResponder(responder);
+        }
     }
 }
