@@ -4,7 +4,7 @@ description: "日式城堡 的体量、材料与动作偏好。"
 ---
 
 # 日式城堡
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 体量特征
@@ -21,32 +21,32 @@ description: "日式城堡 的体量、材料与动作偏好。"
 
 ## 立面模板
 ```toml
-[[operation]]
-op = "insert_part"
-part = "japanese_castle_1"
+[[part]]
+name = "japanese_castle_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "stone_bricks"
 mode = "solid"
 from = [0, 0, 0]
 to = [16, 4, 16]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "white_concrete"
 mode = "walls"
 from = [2, 5, 2]
 to = [14, 10, 14]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "white_concrete"
 mode = "walls"
 from = [4, 11, 4]
 to = [12, 15, 12]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "deepslate_tiles"
 axis = "y"
@@ -54,7 +54,7 @@ mode = "solid"
 from = [1, 10, 1]
 to = [15, 10, 15]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "deepslate_tiles"
 axis = "y"
@@ -62,7 +62,7 @@ mode = "solid"
 from = [3, 15, 3]
 to = [13, 15, 13]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "gold_block"
 at = [[8, 16, 4], [8, 16, 12]]

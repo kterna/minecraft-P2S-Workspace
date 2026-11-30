@@ -29,9 +29,9 @@ public final class SkillStore {
     private static final String SKILL_FILE_NAME = "SKILL.md";
     private static final String ACTIVE_FILE_NAME = "active.json";
     private static final List<DefaultSkillTemplate> DEFAULT_SKILL_TEMPLATES = com.p2s.P2SBackport.listOf(new DefaultSkillTemplate("default-builder", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/default-builder/SKILL.md"))), new DefaultSkillTemplate("size-planner", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/size-planner/SKILL.md"), new TemplateFile("subdocs/footprint-presets.md", "/p2s_default_skills/size-planner/subdocs/footprint-presets.md"), new TemplateFile("subdocs/floor-height.md", "/p2s_default_skills/size-planner/subdocs/floor-height.md"), new TemplateFile("subdocs/proportion-rules.md", "/p2s_default_skills/size-planner/subdocs/proportion-rules.md"), new TemplateFile("subdocs/zoning-grids.md", "/p2s_default_skills/size-planner/subdocs/zoning-grids.md"), new TemplateFile("subdocs/scaling-and-fit.md", "/p2s_default_skills/size-planner/subdocs/scaling-and-fit.md"), new TemplateFile("subdocs/quick-size-recipes.md", "/p2s_default_skills/size-planner/subdocs/quick-size-recipes.md"))), new DefaultSkillTemplate("style-knowledge", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/style-knowledge/SKILL.md"), new TemplateFile("subdocs/modern-minimalist.md", "/p2s_default_skills/style-knowledge/subdocs/modern-minimalist.md"), new TemplateFile("subdocs/modern-skyscraper.md", "/p2s_default_skills/style-knowledge/subdocs/modern-skyscraper.md"), new TemplateFile("subdocs/modern-eco.md", "/p2s_default_skills/style-knowledge/subdocs/modern-eco.md"), new TemplateFile("subdocs/medieval-castle.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-castle.md"), new TemplateFile("subdocs/medieval-rustic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-rustic.md"), new TemplateFile("subdocs/medieval-gothic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-gothic.md"), new TemplateFile("subdocs/japanese-general.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-general.md"), new TemplateFile("subdocs/japanese-shrine.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-shrine.md"), new TemplateFile("subdocs/japanese-castle.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-castle.md"), new TemplateFile("subdocs/japanese-vernacular.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-vernacular.md"), new TemplateFile("subdocs/chinese-royal.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-royal.md"), new TemplateFile("subdocs/chinese-garden.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-garden.md"), new TemplateFile("subdocs/classical-roman.md", "/p2s_default_skills/style-knowledge/subdocs/classical-roman.md"), new TemplateFile("subdocs/nordic-viking.md", "/p2s_default_skills/style-knowledge/subdocs/nordic-viking.md"), new TemplateFile("subdocs/cyberpunk.md", "/p2s_default_skills/style-knowledge/subdocs/cyberpunk.md"), new TemplateFile("subdocs/steampunk-industrial.md", "/p2s_default_skills/style-knowledge/subdocs/steampunk-industrial.md"), new TemplateFile("subdocs/desert-egyptian.md", "/p2s_default_skills/style-knowledge/subdocs/desert-egyptian.md"), new TemplateFile("subdocs/rustic-farmhouse.md", "/p2s_default_skills/style-knowledge/subdocs/rustic-farmhouse.md"), new TemplateFile("subdocs/gothic-noir.md", "/p2s_default_skills/style-knowledge/subdocs/gothic-noir.md"), new TemplateFile("subdocs/fantasy-floating.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-floating.md"), new TemplateFile("subdocs/fantasy-magic.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-magic.md"), new TemplateFile("subdocs/fantasy-nature.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-nature.md"), new TemplateFile("subdocs/underwater-atlantis.md", "/p2s_default_skills/style-knowledge/subdocs/underwater-atlantis.md"), new TemplateFile("subdocs/type-landscape.md", "/p2s_default_skills/style-knowledge/subdocs/type-landscape.md"), new TemplateFile("subdocs/type-statue.md", "/p2s_default_skills/style-knowledge/subdocs/type-statue.md"), new TemplateFile("subdocs/type-vehicle.md", "/p2s_default_skills/style-knowledge/subdocs/type-vehicle.md"))), new DefaultSkillTemplate("interior-furniture", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/interior-furniture/SKILL.md"), new TemplateFile("subdocs/table.md", "/p2s_default_skills/interior-furniture/subdocs/table.md"), new TemplateFile("subdocs/chair.md", "/p2s_default_skills/interior-furniture/subdocs/chair.md"), new TemplateFile("subdocs/bed.md", "/p2s_default_skills/interior-furniture/subdocs/bed.md"), new TemplateFile("subdocs/sofa.md", "/p2s_default_skills/interior-furniture/subdocs/sofa.md"), new TemplateFile("subdocs/storage.md", "/p2s_default_skills/interior-furniture/subdocs/storage.md"), new TemplateFile("subdocs/kitchen.md", "/p2s_default_skills/interior-furniture/subdocs/kitchen.md"), new TemplateFile("subdocs/bathroom.md", "/p2s_default_skills/interior-furniture/subdocs/bathroom.md"), new TemplateFile("subdocs/lighting.md", "/p2s_default_skills/interior-furniture/subdocs/lighting.md"), new TemplateFile("subdocs/outdoor.md", "/p2s_default_skills/interior-furniture/subdocs/outdoor.md"))), new DefaultSkillTemplate("component-library", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/component-library/SKILL.md"), new TemplateFile("subdocs/box-modes.md", "/p2s_default_skills/component-library/subdocs/box-modes.md"), new TemplateFile("subdocs/plane-modes.md", "/p2s_default_skills/component-library/subdocs/plane-modes.md"), new TemplateFile("subdocs/line-and-points.md", "/p2s_default_skills/component-library/subdocs/line-and-points.md"), new TemplateFile("subdocs/hollow-frame.md", "/p2s_default_skills/component-library/subdocs/hollow-frame.md"), new TemplateFile("subdocs/solid-frame.md", "/p2s_default_skills/component-library/subdocs/solid-frame.md"), new TemplateFile("subdocs/window-module.md", "/p2s_default_skills/component-library/subdocs/window-module.md"), new TemplateFile("subdocs/door-module.md", "/p2s_default_skills/component-library/subdocs/door-module.md"), new TemplateFile("subdocs/roof-gable.md", "/p2s_default_skills/component-library/subdocs/roof-gable.md"), new TemplateFile("subdocs/roof-hip.md", "/p2s_default_skills/component-library/subdocs/roof-hip.md"), new TemplateFile("subdocs/stairs-spiral.md", "/p2s_default_skills/component-library/subdocs/stairs-spiral.md"), new TemplateFile("subdocs/geometry-cylinder.md", "/p2s_default_skills/component-library/subdocs/geometry-cylinder.md"), new TemplateFile("subdocs/geometry-sphere.md", "/p2s_default_skills/component-library/subdocs/geometry-sphere.md"), new TemplateFile("subdocs/geometry-pyramid.md", "/p2s_default_skills/component-library/subdocs/geometry-pyramid.md"), new TemplateFile("subdocs/geometry-polygon.md", "/p2s_default_skills/component-library/subdocs/geometry-polygon.md"), new TemplateFile("subdocs/geometry-torus.md", "/p2s_default_skills/component-library/subdocs/geometry-torus.md"), new TemplateFile("subdocs/curve-bezier.md", "/p2s_default_skills/component-library/subdocs/curve-bezier.md"), new TemplateFile("subdocs/scatter-patterns.md", "/p2s_default_skills/component-library/subdocs/scatter-patterns.md"), new TemplateFile("subdocs/geometry-ellipsoid.md", "/p2s_default_skills/component-library/subdocs/geometry-ellipsoid.md"), new TemplateFile("subdocs/hanging-decor.md", "/p2s_default_skills/component-library/subdocs/hanging-decor.md"), new TemplateFile("subdocs/roof-poly.md", "/p2s_default_skills/component-library/subdocs/roof-poly.md"))), new DefaultSkillTemplate("subagent-orchestrator", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/subagent-orchestrator/SKILL.md"))));
-    // Client-global root, split into dedicated subfolders for easier local development.
-    private static final Path ROOT = FabricLoader.getInstance().getConfigDir().resolve("p2s_skills");
-    private static final Path SKILLS_ROOT = ROOT.resolve("skills");
+    // Client-global root, resolved lazily so pure unit tests don't require FabricLoader at class init.
+    private static Path cachedRoot;
+    private static Path cachedSkillsRoot;
 
     private SkillStore() {
     }
@@ -632,25 +632,40 @@ public final class SkillStore {
         return skillsRoot().resolve(id);
     }
 
+    private static Path rootDir() {
+        if (cachedRoot == null) {
+            cachedRoot = FabricLoader.getInstance().getConfigDir().resolve("p2s_skills");
+        }
+        return cachedRoot;
+    }
+
     private static Path skillsRoot() {
-        return SKILLS_ROOT;
+        if (cachedSkillsRoot == null) {
+            cachedSkillsRoot = rootDir().resolve("skills");
+        }
+        return cachedSkillsRoot;
     }
 
     private static Path activeIndexFile() {
-        return ROOT.resolve(ACTIVE_FILE_NAME);
+        return rootDir().resolve(ACTIVE_FILE_NAME);
     }
 
     private static void ensureBootstrap() {
-        ensureDir(ROOT);
+        ensureDir(rootDir());
         ensureDir(skillsRoot());
         ensureDefaultSkillDocuments();
     }
 
+    private static final String LEGACY_HASHES_RESOURCE = "/p2s_default_skills_hashes.json";
+    private static volatile java.util.Map<String, java.util.Set<String>> legacyTemplateHashes;
+
     private static void ensureDefaultSkillDocuments() {
+        java.util.Map<String, java.util.Set<String>> legacyHashes = loadLegacyTemplateHashes();
         for (DefaultSkillTemplate template : DEFAULT_SKILL_TEMPLATES) {
             for (TemplateFile templateFile : template.files()) {
                 Path targetFile = skillDir(template.id()).resolve(templateFile.relativePath());
-                if (Files.exists(targetFile)) {
+                String templateKey = template.id() + "/" + templateFile.relativePath();
+                if (!shouldOverwriteWithDefaultTemplate(templateKey, targetFile, legacyHashes)) {
                     continue;
                 }
                 try {
@@ -661,10 +676,63 @@ public final class SkillStore {
                     }
                     com.p2s.P2SBackport.writeString(targetFile, content);
                 } catch (Exception e) {
-                    throw new IllegalStateException("Failed writing default skill template (" + template.id() + "/" + templateFile.relativePath() + "): " + e.getMessage(), e);
+                    throw new IllegalStateException("Failed writing default skill template (" + templateKey + "): " + e.getMessage(), e);
                 }
             }
         }
+    }
+
+    static boolean shouldOverwriteWithDefaultTemplate(String templateKey, Path targetFile,
+                                                    java.util.Map<String, java.util.Set<String>> legacyHashes) {
+        if (targetFile == null || !Files.exists(targetFile)) {
+            return true;
+        }
+        java.util.Set<String> oldHashes = legacyHashes == null ? null : legacyHashes.get(templateKey);
+        if (oldHashes == null || oldHashes.isEmpty()) {
+            return false;
+        }
+        try {
+            String existing = com.p2s.P2SBackport.readString(targetFile);
+            String hash = normalizedTemplateSha256(existing);
+            return oldHashes.contains(hash);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static String normalizedTemplateSha256(String text) {
+        String normalized = com.p2s.P2SBackport.strip((text == null ? "" : text).replace("\r\n", "\n"));
+        return com.p2s.P2SHex.sha256(normalized.getBytes(StandardCharsets.UTF_8));
+    }
+
+    static java.util.Map<String, java.util.Set<String>> loadLegacyTemplateHashes() {
+        java.util.Map<String, java.util.Set<String>> cached = legacyTemplateHashes;
+        if (cached != null) {
+            return cached;
+        }
+        java.util.Map<String, java.util.Set<String>> parsed = new java.util.LinkedHashMap<>();
+        try (InputStream in = SkillStore.class.getResourceAsStream(LEGACY_HASHES_RESOURCE)) {
+            if (in != null) {
+                String raw = new String(com.p2s.P2SBackport.readAllBytes(in), StandardCharsets.UTF_8);
+                com.google.gson.JsonObject root = com.p2s.P2SJson.parse(raw).getAsJsonObject();
+                for (java.util.Map.Entry<String, com.google.gson.JsonElement> entry : root.entrySet()) {
+                    if (!entry.getValue().isJsonArray()) {
+                        continue;
+                    }
+                    java.util.Set<String> hashes = new java.util.LinkedHashSet<>();
+                    for (com.google.gson.JsonElement item : entry.getValue().getAsJsonArray()) {
+                        if (item.isJsonPrimitive()) {
+                            hashes.add(item.getAsString());
+                        }
+                    }
+                    parsed.put(entry.getKey(), hashes);
+                }
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed reading legacy skill hashes from {}: {}", LEGACY_HASHES_RESOURCE, e.getMessage());
+        }
+        legacyTemplateHashes = java.util.Collections.unmodifiableMap(parsed);
+        return legacyTemplateHashes;
     }
 
     private static String loadTemplate(String resourcePath) {

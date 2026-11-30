@@ -5,21 +5,21 @@ description: "梁柱、轮廓线与细节点位的基础模式。"
 
 # line 与 points
 
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 ## 梁柱
 ```toml
-[[operation]]
-op = "insert_part"
-part = "line_beam_pillar"
+[[part]]
+name = "line_beam_pillar"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "pillar"
 from = [0, 0, 0]
 to = [0, 5, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "beam"
 from = [0, 5, 0]
@@ -28,11 +28,11 @@ to = [8, 5, 0]
 
 ## 点位细节
 ```toml
-[[operation]]
-op = "insert_part"
-part = "points_lights"
+[[part]]
+name = "points_lights"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "light"
 at = [[1, 4, 1], [7, 4, 1], [1, 4, 7], [7, 4, 7]]

@@ -4,7 +4,7 @@ description: "日式民居 的体量、材料与动作偏好。"
 ---
 
 # 日式民居
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 体量特征
@@ -22,30 +22,30 @@ description: "日式民居 的体量、材料与动作偏好。"
 
 ## 立面模板
 ```toml
-[[operation]]
-op = "insert_part"
-part = "japanese_vernacular_1"
+[[part]]
+name = "japanese_vernacular_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "spruce_planks"
 mode = "solid"
 from = [0, 0, 0]
 to = [10, 0, 8]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "stripped_spruce_log"
 from = [0, 1, 0]
 to = [0, 5, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "stripped_spruce_log"
 from = [10, 1, 0]
 to = [10, 5, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "white_concrete"
 axis = "z"
@@ -53,12 +53,12 @@ mode = "solid"
 from = [1, 1, 0]
 to = [9, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "white_stained_glass_pane"
 at = [[3, 2, 0], [5, 2, 0], [7, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "gray_concrete"
 axis = "y"

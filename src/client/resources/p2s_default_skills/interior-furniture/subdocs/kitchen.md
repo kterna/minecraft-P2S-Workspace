@@ -4,7 +4,7 @@ description: "多风格厨房家具模板（12+示例），覆盖灶台、水槽
 ---
 
 # 厨房模板
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 使用约定
@@ -12,18 +12,18 @@ description: "多风格厨房家具模板（12+示例），覆盖灶台、水槽
 
 ## 1) 直线型厨房（整体）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_1"
+[[part]]
+name = "kitchen_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "counter"
 mode = "solid"
 from = [0, 0, 0]
 to = [5, 0, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "backsplash"
 axis = "z"
@@ -31,14 +31,14 @@ mode = "solid"
 from = [0, 1, 0]
 to = [5, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "upper_cabinet"
 mode = "solid"
 from = [0, 3, 0]
 to = [5, 4, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "sink_or_stove"
 at = [[1, 1, 1], [4, 1, 1]]
@@ -46,30 +46,30 @@ at = [[1, 1, 1], [4, 1, 1]]
 
 ## 2) 现代燃气灶
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_2"
+[[part]]
+name = "kitchen_2"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "stove_top"
 mode = "solid"
 from = [0, 1, 0]
 to = [1, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "burner"
 at = [[0, 1, 0], [1, 1, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "oven"
 mode = "solid"
 from = [0, 0, 0]
 to = [1, 0, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "oven_door"
 at = [[0, 0, 1], [1, 0, 1]]
@@ -77,23 +77,23 @@ at = [[0, 0, 1], [1, 0, 1]]
 
 ## 3) 中世纪灶台
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_3"
+[[part]]
+name = "kitchen_3"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "hearth"
 mode = "solid"
 from = [0, 0, 0]
 to = [2, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "fire"
 at = [[1, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "pot"
 at = [[1, 2, 1]]
@@ -101,22 +101,22 @@ at = [[1, 2, 1]]
 
 ## 4) 现代水槽
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_4"
+[[part]]
+name = "kitchen_4"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "counter_top"
 from = [-1, 1, 0]
 to = [1, 1, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "sink_basin"
 at = [[0, 1, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "faucet"
 at = [[0, 2, -1]]
@@ -124,22 +124,22 @@ at = [[0, 2, -1]]
 
 ## 5) 双槽水槽
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_5"
+[[part]]
+name = "kitchen_5"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "counter_top"
 from = [-1, 1, 0]
 to = [2, 1, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "sink_basin"
 at = [[0, 1, 0], [1, 1, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "faucet"
 at = [[0, 2, -1]]
@@ -147,18 +147,18 @@ at = [[0, 2, -1]]
 
 ## 6) 现代冰箱
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_6"
+[[part]]
+name = "kitchen_6"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "fridge_body"
 mode = "solid"
 from = [0, 0, 0]
 to = [0, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "fridge_door"
 axis = "z"
@@ -166,7 +166,7 @@ mode = "solid"
 from = [0, 0, 1]
 to = [0, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "fridge_handle"
 at = [[0, 2, 1]]
@@ -174,23 +174,23 @@ at = [[0, 2, 1]]
 
 ## 7) 复古冰箱
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_7"
+[[part]]
+name = "kitchen_7"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "retro_fridge"
 mode = "solid"
 from = [0, 0, 0]
 to = [0, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "fridge_door"
 at = [[0, 1, 1], [0, 2, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "fridge_top"
 at = [[0, 3, 0]]
@@ -198,18 +198,18 @@ at = [[0, 3, 0]]
 
 ## 8) 岛台
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_8"
+[[part]]
+name = "kitchen_8"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "island_body"
 mode = "solid"
 from = [0, 0, 0]
 to = [3, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "island_top"
 axis = "y"
@@ -217,7 +217,7 @@ mode = "solid"
 from = [0, 2, 0]
 to = [3, 2, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "bar_stool"
 at = [[0, 0, 2], [3, 0, 2]]
@@ -225,23 +225,23 @@ at = [[0, 0, 2], [3, 0, 2]]
 
 ## 9) 上柜 + 下柜（带抽屉）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_9"
+[[part]]
+name = "kitchen_9"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "lower_cabinet"
 mode = "solid"
 from = [0, 0, 0]
 to = [3, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "drawer"
 at = [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 0, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "counter_top"
 axis = "y"
@@ -249,14 +249,14 @@ mode = "solid"
 from = [0, 2, 0]
 to = [3, 2, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "upper_cabinet"
 mode = "solid"
 from = [0, 4, 0]
 to = [3, 5, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "cabinet_door"
 at = [[0, 4, 1], [1, 4, 1], [2, 4, 1], [3, 4, 1]]
@@ -264,22 +264,22 @@ at = [[0, 4, 1], [1, 4, 1], [2, 4, 1], [3, 4, 1]]
 
 ## 10) 锅具挂架
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_10"
+[[part]]
+name = "kitchen_10"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "hanging_bar"
 from = [0, 3, 0]
 to = [3, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "hanging_pot"
 at = [[0, 2, 0], [2, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "hanging_pan"
 at = [[1, 2, 0], [3, 2, 0]]
@@ -287,17 +287,17 @@ at = [[1, 2, 0], [3, 2, 0]]
 
 ## 11) 调料架
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_11"
+[[part]]
+name = "kitchen_11"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf"
 from = [0, 2, 0]
 to = [3, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "spice_jar"
 at = [[0, 3, 0], [1, 3, 0], [2, 3, 0], [3, 3, 0]]
@@ -305,16 +305,16 @@ at = [[0, 3, 0], [1, 3, 0], [2, 3, 0], [3, 3, 0]]
 
 ## 12) 厨房电器（微波炉 + 咖啡机）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "kitchen_12"
+[[part]]
+name = "kitchen_12"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "microwave"
 at = [[0, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "coffee_maker"
 at = [[2, 1, 0]]

@@ -4,7 +4,7 @@ description: "和风民居/庭院通用语汇与构造模板。"
 ---
 
 # 日式通用
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 核心特征
@@ -30,30 +30,30 @@ description: "和风民居/庭院通用语汇与构造模板。"
 
 ## 基础模板
 ```toml
-[[operation]]
-op = "insert_part"
-part = "japanese_general_1"
+[[part]]
+name = "japanese_general_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "main"
 mode = "walls"
 from = [0, 1, 0]
 to = [12, 5, 10]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "pillar"
 from = [0, 1, 0]
 to = [0, 5, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "pillar"
 from = [12, 1, 0]
 to = [12, 5, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "eave"
 axis = "y"
@@ -61,7 +61,7 @@ mode = "outline"
 from = [-1, 6, -1]
 to = [13, 6, 11]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "floor"
 axis = "y"

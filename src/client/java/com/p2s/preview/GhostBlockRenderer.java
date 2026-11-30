@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class GhostBlockRenderer {
     static final int FRAME_BUDGET = 12_000;
-    static final double MAX_DISTANCE = 128;
+    static final double BASE_MAX_DISTANCE = 256;
     static final float FOCUS_ALPHA = 0.55f;
     static final float OTHER_ALPHA = 0.2f;
 
@@ -31,7 +31,10 @@ public final class GhostBlockRenderer {
         Vec3 cam = context.cameraPos();
         String selected = ClientSessionState.getSelectedWorkspacePath();
         boolean anyFocus = files.stream().anyMatch(file -> file.path().equals(selected));
-        double maxSq = MAX_DISTANCE * MAX_DISTANCE;
+        double maxDist = OrbitCamera.active()
+                ? Math.max(BASE_MAX_DISTANCE, OrbitCamera.distance() + 256.0)
+                : BASE_MAX_DISTANCE;
+        double maxSq = maxDist * maxDist;
         int budget = FRAME_BUDGET;
 
         // Focused file first so it keeps its ghosts when the budget runs out.

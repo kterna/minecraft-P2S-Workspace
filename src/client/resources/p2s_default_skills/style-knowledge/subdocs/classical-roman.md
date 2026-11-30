@@ -4,7 +4,7 @@ description: "古典/古罗马 的体量、材料与动作偏好。"
 ---
 
 # 古典/古罗马
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 体量特征
@@ -21,42 +21,42 @@ description: "古典/古罗马 的体量、材料与动作偏好。"
 
 ## 立面模板
 ```toml
-[[operation]]
-op = "insert_part"
-part = "classical_roman_1"
+[[part]]
+name = "classical_roman_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "smooth_quartz"
 mode = "solid"
 from = [0, 0, 0]
 to = [14, 1, 10]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "quartz_pillar"
 from = [0, 2, 0]
 to = [0, 8, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "quartz_pillar"
 from = [4, 2, 0]
 to = [4, 8, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "quartz_pillar"
 from = [8, 2, 0]
 to = [8, 8, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "quartz_pillar"
 from = [12, 2, 0]
 to = [12, 8, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "smooth_quartz"
 axis = "z"
@@ -64,7 +64,7 @@ mode = "solid"
 from = [0, 9, 0]
 to = [14, 12, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "chiseled_quartz_block"
 at = [[7, 11, 0]]

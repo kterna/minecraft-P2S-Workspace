@@ -34,10 +34,11 @@ public final class OrbitCamera {
         NEARBY
     }
 
-    public static final double PREVIEW_FOV_DEG = 36.0;
-    static final double MIN_DISTANCE = 4;
-    /** Keeps the camera inside chunks the client is likely to have loaded even at telephoto FOV. */
-    static final double MAX_DISTANCE = 128;
+    public static final double PREVIEW_FOV_DEG = 46.0;
+    static final double MIN_DISTANCE = 4.0;
+    /** Baseline zoom-out ceiling; scales dynamically for larger structures so whole builds stay frameable. */
+    static final double DEFAULT_MAX_DISTANCE = 512.0;
+    static final double HARD_MAX_DISTANCE = 1024.0;
 
     private static final float[] ISO_CORNER_YAWS = {135f, -135f, -45f, 45f};
     private static final float[] CARDINAL_YAWS = {180f, 90f, 0f, -90f};
@@ -115,7 +116,9 @@ public final class OrbitCamera {
 
     public static void zoom(double wheel) {
         if (active && wheel != 0) {
-            distance = Mth.clamp(distance * (wheel > 0 ? 0.9 : 1.1), MIN_DISTANCE, MAX_DISTANCE);
+            double steps = Math.max(0.25, Math.min(3.0, Math.abs(wheel)));
+            double factor = wheel > 0 ? Math.pow(0.88, steps) : Math.pow(1.0 / 0.88, steps);
+            distance = Mth.clamp(distance * factor, MIN_DISTANCE, maxZoomDistance());
             customZoom = true;
         }
     }
@@ -263,7 +266,19 @@ public final class OrbitCamera {
         dragging = false;
     }
 
+    static double maxZoomDistance() {
+        if (activeTargetBox == null) {
+            return DEFAULT_MAX_DISTANCE;
+        }
+        double fit = computeRawFitDistance(activeTargetBox, yaw, pitch);
+        return Mth.clamp(Math.max(DEFAULT_MAX_DISTANCE, fit * 2.0), DEFAULT_MAX_DISTANCE, HARD_MAX_DISTANCE);
+    }
+
     private static double fitDistance(AABB box, float yawDeg, float pitchDeg) {
+        return Mth.clamp(computeRawFitDistance(box, yawDeg, pitchDeg), MIN_DISTANCE, HARD_MAX_DISTANCE);
+    }
+
+    private static double computeRawFitDistance(AABB box, float yawDeg, float pitchDeg) {
         double dx = Math.max(1.0, box.maxX - box.minX);
         double dy = Math.max(1.0, box.maxY - box.minY);
         double dz = Math.max(1.0, box.maxZ - box.minZ);
@@ -283,7 +298,7 @@ public final class OrbitCamera {
         double effectiveVertTan = halfVertTan * lastVpHFrac;
         double distH = (horizSpan * 0.5 * 1.38) / Math.max(0.06, halfHorizTan);
         double distV = (vertSpan * 0.5 * 1.38) / Math.max(0.06, effectiveVertTan);
-        return Mth.clamp(Math.max(distH, distV), MIN_DISTANCE, MAX_DISTANCE);
+        return Math.max(distH, distV);
     }
 
     /** Project bounds (merged with pending), pending bounds alone, full selection, or single anchor. */

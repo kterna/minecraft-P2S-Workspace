@@ -4,7 +4,7 @@ description: "多风格照明模板（13+示例），覆盖吊灯、壁灯、台
 ---
 
 # 照明模板
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 使用约定
@@ -12,16 +12,16 @@ description: "多风格照明模板（13+示例），覆盖吊灯、壁灯、台
 
 ## 1) 2x2 主灯阵列
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_1"
+[[part]]
+name = "lighting_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "ceiling_light"
 at = [[2, 4, 2], [6, 4, 2], [2, 4, 6], [6, 4, 6]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "wall_light"
 at = [[0, 3, 4], [8, 3, 4]]
@@ -29,22 +29,22 @@ at = [[0, 3, 4], [8, 3, 4]]
 
 ## 2) 现代吊灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_2"
+[[part]]
+name = "lighting_2"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [0, 5, 0]
 to = [0, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_body"
 at = [[0, 3, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_shade"
 at = [[-1, 3, 0], [1, 3, 0], [0, 3, -1], [0, 3, 1]]
@@ -52,27 +52,27 @@ at = [[-1, 3, 0], [1, 3, 0], [0, 3, -1], [0, 3, 1]]
 
 ## 3) 水晶吊灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_3"
+[[part]]
+name = "lighting_3"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [0, 5, 0]
 to = [0, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "light_core"
 at = [[0, 4, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "crystal_arm"
 at = [[-1, 4, 0], [1, 4, 0], [0, 4, -1], [0, 4, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "crystal_drop"
 at = [[-1, 3, 0], [1, 3, 0], [0, 3, -1], [0, 3, 1]]
@@ -80,27 +80,27 @@ at = [[-1, 3, 0], [1, 3, 0], [0, 3, -1], [0, 3, 1]]
 
 ## 4) 中世纪枝形吊灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_4"
+[[part]]
+name = "lighting_4"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [0, 5, 0]
 to = [0, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "chandelier_center"
 at = [[0, 4, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "chandelier_arm"
 at = [[-1, 4, 0], [1, 4, 0], [0, 4, -1], [0, 4, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "candle"
 at = [[-1, 5, 0], [1, 5, 0], [0, 5, -1], [0, 5, 1]]
@@ -108,28 +108,28 @@ at = [[-1, 5, 0], [1, 5, 0], [0, 5, -1], [0, 5, 1]]
 
 ## 5) 日式纸灯笼
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_5"
+[[part]]
+name = "lighting_5"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [0, 4, 0]
 to = [0, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "lantern_body"
 from = [0, 1, 0]
 to = [0, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "light_core"
 at = [[0, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lantern_bottom"
 at = [[0, 0, 0]]
@@ -137,16 +137,16 @@ at = [[0, 0, 0]]
 
 ## 6) 火把壁灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_6"
+[[part]]
+name = "lighting_6"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "bracket"
 at = [[0, 2, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "torch"
 at = [[0, 2, 0]]
@@ -154,21 +154,21 @@ at = [[0, 2, 0]]
 
 ## 7) 现代壁灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_7"
+[[part]]
+name = "lighting_7"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "wall_mount"
 at = [[0, 2, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_body"
 at = [[0, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_shade"
 at = [[0, 2, -1]]
@@ -176,16 +176,16 @@ at = [[0, 2, -1]]
 
 ## 8) 哥特壁灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_8"
+[[part]]
+name = "lighting_8"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "wall_chain"
 at = [[0, 2, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "soul_lamp"
 at = [[0, 1, 0]]
@@ -193,16 +193,16 @@ at = [[0, 1, 0]]
 
 ## 9) 现代台灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_9"
+[[part]]
+name = "lighting_9"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_base"
 at = [[0, 0, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_shade"
 at = [[0, 1, 0]]
@@ -210,16 +210,16 @@ at = [[0, 1, 0]]
 
 ## 10) 蜡烛台
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_10"
+[[part]]
+name = "lighting_10"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "candle_base"
 at = [[0, 0, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "candle"
 at = [[-1, 1, 0], [0, 1, 0], [1, 1, 0]]
@@ -227,22 +227,22 @@ at = [[-1, 1, 0], [0, 1, 0], [1, 1, 0]]
 
 ## 11) 现代落地灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_11"
+[[part]]
+name = "lighting_11"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "floor_base"
 at = [[0, 0, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "lamp_pole"
 from = [0, 1, 0]
 to = [0, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_shade"
 at = [[0, 4, 0]]
@@ -250,22 +250,22 @@ at = [[0, 4, 0]]
 
 ## 12) 路灯
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_12"
+[[part]]
+name = "lighting_12"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "lamp_post"
 from = [0, 0, 0]
 to = [0, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_top"
 at = [[0, 4, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lamp_light"
 at = [[0, 3, 1]]
@@ -273,27 +273,27 @@ at = [[0, 3, 1]]
 
 ## 13) 日式石灯笼
 ```toml
-[[operation]]
-op = "insert_part"
-part = "lighting_13"
+[[part]]
+name = "lighting_13"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "stone_base"
 at = [[0, 0, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "stone_pillar"
 from = [0, 1, 0]
 to = [0, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lantern_chamber"
 at = [[0, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "stone_cap"
 axis = "y"

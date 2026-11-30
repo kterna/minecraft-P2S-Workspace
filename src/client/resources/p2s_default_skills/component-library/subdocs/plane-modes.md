@@ -5,15 +5,15 @@ description: "axis + solid/outline 的平面构造方式。"
 
 # plane 模式
 
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 ## 地板与天花
 ```toml
-[[operation]]
-op = "insert_part"
-part = "plane_floor_ceiling"
+[[part]]
+name = "plane_floor_ceiling"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "floor"
 axis = "y"
@@ -21,7 +21,7 @@ mode = "solid"
 from = [0, 0, 0]
 to = [10, 0, 10]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "ceiling"
 axis = "y"
@@ -32,11 +32,11 @@ to = [10, 6, 10]
 
 ## 立面轮廓
 ```toml
-[[operation]]
-op = "insert_part"
-part = "plane_facade_outline"
+[[part]]
+name = "plane_facade_outline"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "frame"
 axis = "z"

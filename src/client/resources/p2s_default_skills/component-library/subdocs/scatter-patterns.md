@@ -5,15 +5,15 @@ description: "以 points 表达 2D/3D 散布，适合植被和小装饰。"
 
 # 散布模板
 
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 ## 地面散布
 ```toml
-[[operation]]
-op = "insert_part"
-part = "scatter_ground"
+[[part]]
+name = "scatter_ground"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "plant"
 at = [[1, 0, 1], [3, 0, 2], [5, 0, 1], [2, 0, 4], [6, 0, 5], [4, 0, 6]]
@@ -21,11 +21,11 @@ at = [[1, 0, 1], [3, 0, 2], [5, 0, 1], [2, 0, 4], [6, 0, 5], [4, 0, 6]]
 
 ## 立体散布
 ```toml
-[[operation]]
-op = "insert_part"
-part = "scatter_3d"
+[[part]]
+name = "scatter_3d"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lantern"
 at = [[1, 3, 1], [4, 4, 2], [7, 3, 4], [3, 5, 6]]

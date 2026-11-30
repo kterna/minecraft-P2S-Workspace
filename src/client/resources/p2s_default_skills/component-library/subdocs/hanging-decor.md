@@ -5,23 +5,23 @@ description: "从顶部向下延伸的悬挂元素（藤蔓、锁链、吊灯）
 
 # 悬挂装饰
 
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 ## 单点悬挂
 从一个点向下放置若干方块，模拟藤蔓、锁链等。
 
 ```toml
-[[operation]]
-op = "insert_part"
-part = "hanging_single"
+[[part]]
+name = "hanging_single"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [5, 10, 5]
 to = [5, 6, 5]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lantern"
 at = [[5, 5, 5]]
@@ -31,29 +31,29 @@ at = [[5, 5, 5]]
 在同一高度水平扩散多条下垂线段，长度可不等。
 
 ```toml
-[[operation]]
-op = "insert_part"
-part = "hanging_weeping"
+[[part]]
+name = "hanging_weeping"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "oak_leaves"
 from = [4, 12, 5]
 to = [4, 7, 5]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "oak_leaves"
 from = [5, 12, 4]
 to = [5, 8, 4]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "oak_leaves"
 from = [6, 12, 5]
 to = [6, 6, 5]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "oak_leaves"
 from = [5, 12, 6]
@@ -64,35 +64,35 @@ to = [5, 9, 6]
 在圆环路径上均匀分布悬挂线段，适合吊灯环或垂柳树冠。
 
 ```toml
-[[operation]]
-op = "insert_part"
-part = "hanging_ring"
+[[part]]
+name = "hanging_ring"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [6, 10, 0]
 to = [6, 7, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [0, 10, 6]
 to = [0, 7, 6]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [-6, 10, 0]
 to = [-6, 8, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chain"
 from = [0, 10, -6]
 to = [0, 7, -6]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lantern"
 at = [[6, 6, 0], [0, 6, 6], [-6, 7, 0], [0, 6, -6]]

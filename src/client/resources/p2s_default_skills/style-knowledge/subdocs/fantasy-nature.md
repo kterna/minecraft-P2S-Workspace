@@ -4,7 +4,7 @@ description: "精灵/自然建筑 的体量、材料与动作偏好。"
 ---
 
 # 精灵/自然建筑
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 体量特征
@@ -21,46 +21,46 @@ description: "精灵/自然建筑 的体量、材料与动作偏好。"
 
 ## 立面模板
 ```toml
-[[operation]]
-op = "insert_part"
-part = "fantasy_nature_1"
+[[part]]
+name = "fantasy_nature_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "oak_log"
 from = [5, 0, 5]
 to = [5, 12, 5]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "oak_log"
 from = [3, 8, 5]
 to = [0, 11, 5]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "oak_log"
 from = [7, 8, 5]
 to = [10, 11, 5]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "spruce_planks"
 mode = "solid"
 from = [2, 7, 3]
 to = [8, 7, 7]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "oak_leaves"
 at = [[3, 12, 3], [5, 13, 5], [7, 12, 7], [4, 13, 6], [6, 13, 4]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "glow_lichen"
 at = [[5, 6, 5], [4, 5, 5], [6, 5, 5]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "vine"
 at = [[2, 7, 3], [8, 7, 7]]

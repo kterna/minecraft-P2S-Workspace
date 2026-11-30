@@ -4,7 +4,7 @@ description: "多风格户外家具模板（13+示例），覆盖桌椅、秋千
 ---
 
 # 户外家具模板
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 使用约定
@@ -12,11 +12,11 @@ description: "多风格户外家具模板（13+示例），覆盖桌椅、秋千
 
 ## 1) 小庭院整体
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_1"
+[[part]]
+name = "outdoor_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "path"
 axis = "y"
@@ -24,14 +24,14 @@ mode = "solid"
 from = [0, 0, 2]
 to = [8, 0, 4]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "planter"
 mode = "shell"
 from = [1, 0, 1]
 to = [3, 1, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "outdoor_chair"
 at = [[5, 0, 1], [6, 0, 1], [5, 0, 6], [6, 0, 6]]
@@ -39,11 +39,11 @@ at = [[5, 0, 1], [6, 0, 1], [5, 0, 6], [6, 0, 6]]
 
 ## 2) 野餐桌
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_2"
+[[part]]
+name = "outdoor_2"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "table_top"
 axis = "y"
@@ -51,19 +51,19 @@ mode = "solid"
 from = [0, 1, 0]
 to = [4, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "bench_front"
 from = [0, 0, -1]
 to = [4, 0, -1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "bench_back"
 from = [0, 0, 2]
 to = [4, 0, 2]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "table_leg"
 at = [[0, 0, 0], [4, 0, 0]]
@@ -71,22 +71,22 @@ at = [[0, 0, 0], [4, 0, 0]]
 
 ## 3) 木质躺椅
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_3"
+[[part]]
+name = "outdoor_3"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "lounge_base"
 from = [0, 0, 0]
 to = [0, 0, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lounge_back"
 at = [[0, 1, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "lounge_leg"
 at = [[0, 0, -1], [0, 0, 4]]
@@ -94,35 +94,35 @@ at = [[0, 0, -1], [0, 0, 4]]
 
 ## 4) 单人秋千
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_4"
+[[part]]
+name = "outdoor_4"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "swing_post"
 from = [-1, 0, 0]
 to = [-1, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "swing_post"
 from = [1, 0, 0]
 to = [1, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "swing_beam"
 from = [-1, 3, 0]
 to = [1, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "swing_chain"
 from = [0, 3, 0]
 to = [0, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "swing_seat"
 at = [[0, 1, 0]]
@@ -130,60 +130,60 @@ at = [[0, 1, 0]]
 
 ## 5) 双人秋千椅
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_5"
+[[part]]
+name = "outdoor_5"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "frame"
 from = [-2, 0, -1]
 to = [-2, 3, -1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "frame"
 from = [-2, 0, 1]
 to = [-2, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "frame"
 from = [2, 0, -1]
 to = [2, 3, -1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "frame"
 from = [2, 0, 1]
 to = [2, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "swing_beam"
 from = [-2, 3, 0]
 to = [2, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "swing_chain"
 from = [-1, 3, 0]
 to = [-1, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "swing_chain"
 from = [1, 3, 0]
 to = [1, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "swing_bench"
 mode = "solid"
 from = [-1, 1, -1]
 to = [1, 1, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "swing_back"
 axis = "z"
@@ -194,35 +194,35 @@ to = [1, 2, -1]
 
 ## 6) 简易凉亭
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_6"
+[[part]]
+name = "outdoor_6"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [0, 0, 0]
 to = [0, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [3, 0, 0]
 to = [3, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [0, 0, 3]
 to = [0, 2, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [3, 0, 3]
 to = [3, 2, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "canopy"
 axis = "y"
@@ -233,17 +233,17 @@ to = [3, 3, 3]
 
 ## 7) 遮阳伞
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_7"
+[[part]]
+name = "outdoor_7"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "pole"
 from = [0, 0, 0]
 to = [0, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "umbrella"
 axis = "y"
@@ -251,7 +251,7 @@ mode = "solid"
 from = [-1, 3, -1]
 to = [1, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "pole_top"
 at = [[0, 3, 0]]
@@ -259,47 +259,47 @@ at = [[0, 3, 0]]
 
 ## 8) 藤架/葡萄架
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_8"
+[[part]]
+name = "outdoor_8"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [0, 0, 0]
 to = [0, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [4, 0, 0]
 to = [4, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [0, 0, 3]
 to = [0, 2, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "post"
 from = [4, 0, 3]
 to = [4, 2, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "trellis"
 from = [0, 3, 0]
 to = [4, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "trellis"
 from = [0, 3, 3]
 to = [4, 3, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "vine_decor"
 at = [[1, 2, 0], [2, 2, 3], [3, 2, 1]]
@@ -307,23 +307,23 @@ at = [[1, 2, 0], [2, 2, 3], [3, 2, 1]]
 
 ## 9) 花盆组合
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_9"
+[[part]]
+name = "outdoor_9"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "small_pot"
 at = [[0, 0, 0], [1, 0, 0], [2, 0, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "large_planter"
 mode = "shell"
 from = [0, 0, 2]
 to = [1, 1, 3]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "tall_plant"
 at = [[0, 2, 2]]
@@ -331,29 +331,29 @@ at = [[0, 2, 2]]
 
 ## 10) 喷泉
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_10"
+[[part]]
+name = "outdoor_10"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "basin"
 mode = "shell"
 from = [-2, 0, -2]
 to = [2, 1, 2]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "fountain_pillar"
 from = [0, 1, 0]
 to = [0, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "water_top"
 at = [[0, 4, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "water_fill"
 at = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]
@@ -361,23 +361,23 @@ at = [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]
 
 ## 11) BBQ 烤架
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_11"
+[[part]]
+name = "outdoor_11"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "grill_body"
 mode = "solid"
 from = [0, 0, 0]
 to = [2, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "grill_fire"
 at = [[1, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "grill_grate"
 at = [[0, 2, 0], [2, 2, 0]]
@@ -385,23 +385,23 @@ at = [[0, 2, 0], [2, 2, 0]]
 
 ## 12) 户外壁炉
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_12"
+[[part]]
+name = "outdoor_12"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "fireplace_body"
 mode = "solid"
 from = [0, 0, 0]
 to = [2, 2, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "fire"
 at = [[1, 0, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "chimney"
 from = [1, 3, 0]
@@ -410,16 +410,16 @@ to = [1, 5, 0]
 
 ## 13) 鸟浴盆
 ```toml
-[[operation]]
-op = "insert_part"
-part = "outdoor_13"
+[[part]]
+name = "outdoor_13"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "pedestal"
 at = [[0, 0, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "basin"
 at = [[0, 1, 0]]

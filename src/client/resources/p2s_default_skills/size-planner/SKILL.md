@@ -1,18 +1,18 @@
 ---
 name: "尺寸规划规则"
-description: "建筑占地、层高、开间进深与分层比例规则。用于把用户需求转换为可执行尺寸参数。"
+description: "建筑占地、层高、开间进深与分层比例规则。用于把用户需求转换为可执行工作区尺寸参数。"
 ---
 
 # 尺寸规划规则
 
 ## 使用目标
 - 将“大小、层数、紧凑/开阔”这类描述转换为明确尺寸。
-- 输出可直接落到 `box/plane/line/points` 的尺寸参数。
+- 输出可直接落到 `box/plane/line/points` 与 `[[part]]` 的尺寸参数。
 
 ## 读取方式
-1. 先读取本文件获取尺寸流程。
-2. 再通过 `read_subdoc` 读取具体尺寸模板。
-3. 按工作区边界和用户硬约束修正后再生成 patch。
+1. 先读取本文件获取尺寸规划流程，并先用 `project_info` 查看工作区实际尺寸限制。
+2. 再通过 `read("skills/size-planner/subdocs/<name>.md")` 读取具体尺寸模板。
+3. 按工作区边界和用户硬约束校验尺寸后，再通过 `write` / `set_part` / `script` 写入 `workspace/*.toml`。
 
 ## 子文档索引
 - `subdocs/footprint-presets.md`：占地预设与长宽比。

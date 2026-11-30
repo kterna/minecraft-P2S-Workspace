@@ -4,7 +4,7 @@ description: "多风格收纳家具模板（10+示例），覆盖衣柜、书架
 ---
 
 # 收纳模板
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 使用约定
@@ -12,18 +12,18 @@ description: "多风格收纳家具模板（10+示例），覆盖衣柜、书架
 
 ## 1) 现代衣柜（双门）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_1"
+[[part]]
+name = "storage_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "cabinet_body"
 mode = "solid"
 from = [0, 0, 0]
 to = [2, 4, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "cabinet_door"
 axis = "z"
@@ -31,7 +31,7 @@ mode = "solid"
 from = [0, 1, 1]
 to = [0, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "cabinet_door"
 axis = "z"
@@ -39,7 +39,7 @@ mode = "solid"
 from = [2, 1, 1]
 to = [2, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "handle"
 at = [[0, 2, 1], [2, 2, 1]]
@@ -47,18 +47,18 @@ at = [[0, 2, 1], [2, 2, 1]]
 
 ## 2) 中世纪木衣柜
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_2"
+[[part]]
+name = "storage_2"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "wood_body"
 mode = "solid"
 from = [0, 0, 0]
 to = [2, 4, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "wood_door"
 axis = "z"
@@ -66,12 +66,12 @@ mode = "solid"
 from = [0, 1, 1]
 to = [1, 3, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "wood_top"
 at = [[0, 4, 0], [1, 4, 0], [2, 4, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "handle"
 at = [[0, 2, 1], [1, 2, 1]]
@@ -79,23 +79,23 @@ at = [[0, 2, 1], [1, 2, 1]]
 
 ## 3) 满墙书架
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_3"
+[[part]]
+name = "storage_3"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "bookshelf"
 mode = "solid"
 from = [0, 0, 0]
 to = [5, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "light_decor"
 at = [[2, 2, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "plant_decor"
 at = [[4, 3, 0]]
@@ -103,11 +103,11 @@ at = [[4, 3, 0]]
 
 ## 4) 现代开放书架
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_4"
+[[part]]
+name = "storage_4"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "shelf_side"
 axis = "x"
@@ -115,7 +115,7 @@ mode = "solid"
 from = [0, 0, 0]
 to = [0, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "shelf_side"
 axis = "x"
@@ -123,25 +123,25 @@ mode = "solid"
 from = [4, 0, 0]
 to = [4, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_board"
 from = [0, 0, 0]
 to = [4, 0, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_board"
 from = [0, 2, 0]
 to = [4, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_board"
 from = [0, 4, 0]
 to = [4, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "book_item"
 at = [[1, 1, 0], [2, 3, 0]]
@@ -149,21 +149,21 @@ at = [[1, 1, 0], [2, 3, 0]]
 
 ## 5) 宝箱堆
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_5"
+[[part]]
+name = "storage_5"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "chest_large"
 at = [[0, 0, 0], [1, 0, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "barrel"
 at = [[0, 1, 0]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "chest_trap"
 at = [[2, 0, 0]]
@@ -171,41 +171,41 @@ at = [[2, 0, 0]]
 
 ## 6) 储物架（三层）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_6"
+[[part]]
+name = "storage_6"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_board"
 from = [0, 0, 0]
 to = [3, 0, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_board"
 from = [0, 2, 0]
 to = [3, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_board"
 from = [0, 4, 0]
 to = [3, 4, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_support"
 from = [0, 0, -1]
 to = [0, 4, -1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "shelf_support"
 from = [3, 0, -1]
 to = [3, 4, -1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "stored_item"
 at = [[1, 1, 0], [2, 3, 0]]
@@ -213,18 +213,18 @@ at = [[1, 1, 0], [2, 3, 0]]
 
 ## 7) 厨房橱柜组合（上下柜 + 台面）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_7"
+[[part]]
+name = "storage_7"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "lower_cabinet"
 mode = "solid"
 from = [0, 0, 0]
 to = [4, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "countertop"
 axis = "y"
@@ -232,14 +232,14 @@ mode = "solid"
 from = [0, 2, 0]
 to = [4, 2, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "upper_cabinet"
 mode = "solid"
 from = [0, 4, 0]
 to = [4, 5, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "drawer_face"
 at = [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1]]
@@ -247,18 +247,18 @@ at = [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 0, 1], [4, 0, 1]]
 
 ## 8) 玻璃展示柜
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_8"
+[[part]]
+name = "storage_8"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "display_base"
 mode = "solid"
 from = [0, 0, 0]
 to = [2, 0, 2]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "glass_panel"
 axis = "x"
@@ -266,7 +266,7 @@ mode = "solid"
 from = [0, 1, 0]
 to = [0, 3, 2]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "glass_panel"
 axis = "x"
@@ -274,7 +274,7 @@ mode = "solid"
 from = [2, 1, 0]
 to = [2, 3, 2]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "glass_panel"
 axis = "z"
@@ -282,7 +282,7 @@ mode = "solid"
 from = [0, 1, 0]
 to = [2, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "glass_panel"
 axis = "z"
@@ -290,7 +290,7 @@ mode = "solid"
 from = [0, 1, 2]
 to = [2, 3, 2]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "display_top"
 axis = "y"
@@ -298,7 +298,7 @@ mode = "solid"
 from = [0, 3, 0]
 to = [2, 3, 2]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "exhibit"
 at = [[1, 1, 1]]
@@ -306,11 +306,11 @@ at = [[1, 1, 1]]
 
 ## 9) 武器架
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_9"
+[[part]]
+name = "storage_9"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "rack_back"
 axis = "z"
@@ -318,7 +318,7 @@ mode = "solid"
 from = [0, 1, 0]
 to = [3, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "weapon_hook"
 at = [[1, 2, 0], [2, 2, 0]]
@@ -326,23 +326,23 @@ at = [[1, 2, 0], [2, 2, 0]]
 
 ## 10) 行李箱（旅行风）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "storage_10"
+[[part]]
+name = "storage_10"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "trunk_body"
 mode = "solid"
 from = [0, 0, 0]
 to = [2, 1, 1]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "trunk_clasp"
 at = [[1, 1, 1]]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "points"
 block = "trunk_strap"
 at = [[0, 1, 0], [2, 1, 0]]

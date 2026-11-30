@@ -5,15 +5,15 @@ description: "solid/shell/walls 的典型用法。"
 
 # box 模式
 
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 ## solid
 ```toml
-[[operation]]
-op = "insert_part"
-part = "box_solid"
+[[part]]
+name = "box_solid"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "main"
 mode = "solid"
@@ -23,11 +23,11 @@ to = [6, 4, 6]
 
 ## shell
 ```toml
-[[operation]]
-op = "insert_part"
-part = "box_shell"
+[[part]]
+name = "box_shell"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "main"
 mode = "shell"
@@ -37,11 +37,11 @@ to = [6, 4, 6]
 
 ## walls
 ```toml
-[[operation]]
-op = "insert_part"
-part = "box_walls"
+[[part]]
+name = "box_walls"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "wall"
 mode = "walls"

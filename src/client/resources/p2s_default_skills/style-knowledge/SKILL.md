@@ -7,12 +7,12 @@ description: "不同建筑风格的体块特征、材料倾向与屋顶/开窗�
 
 ## 使用目标
 - 给出“风格 -> 形体与材料约束”的可执行映射。
-- 在不改变动作协议的前提下，控制风格一致性。
+- 在统一工作区 `[[part]]` / `[[part.action]]` 协议的前提下，控制风格一致性。
 
 ## 读取方式
 1. 先确定目标风格关键词。
-2. 用 `read_subdoc` 读取对应风格卡片。
-3. 再结合 `size-planner` 输出尺寸，和 `interior-furniture` 输出室内细节。
+2. 用 `read("skills/style-knowledge/subdocs/<name>.md")` 读取对应风格卡片。
+3. 再结合 `skills/size-planner/` 输出尺寸，和 `skills/interior-furniture/` 输出室内细节。
 
 ## 子文档索引
 - `subdocs/modern-minimalist.md`
@@ -48,6 +48,6 @@ description: "不同建筑风格的体块特征、材料倾向与屋顶/开窗�
 - 屋顶形式与主体风格一致，不混用冲突语汇。
 
 ## 与其他 skill 的关系
-- 尺度由 `size-planner` 提供。
-- 家具和内饰由 `interior-furniture` 提供。
-- 复杂几何与构件模板由 `component-library` 提供（通过 `read_subdoc` 按需读取）。
+- 尺度由 `skills/size-planner/` 提供。
+- 家具和内饰由 `skills/interior-furniture/` 提供。
+- 复杂几何与构件模板由 `skills/component-library/` 提供（通过 `ls` / `read` 按需读取）。

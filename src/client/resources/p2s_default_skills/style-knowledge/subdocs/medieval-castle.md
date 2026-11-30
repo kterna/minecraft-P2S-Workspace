@@ -4,7 +4,7 @@ description: "城堡防御语汇、体量要素与动作模板。"
 ---
 
 # 中世纪城堡
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 
 ## 核心特征
@@ -30,46 +30,46 @@ description: "城堡防御语汇、体量要素与动作模板。"
 
 ## 城墙+塔楼模板
 ```toml
-[[operation]]
-op = "insert_part"
-part = "medieval_castle_1"
+[[part]]
+name = "medieval_castle_1"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "wall"
 mode = "walls"
 from = [0, 1, 0]
 to = [24, 10, 24]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "tower"
 mode = "solid"
 from = [0, 1, 0]
 to = [4, 14, 4]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "tower"
 mode = "solid"
 from = [20, 1, 0]
 to = [24, 14, 4]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "tower"
 mode = "solid"
 from = [0, 1, 20]
 to = [4, 14, 24]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "box"
 block = "tower"
 mode = "solid"
 from = [20, 1, 20]
 to = [24, 14, 24]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "battlement"
 from = [0, 11, 0]

@@ -5,15 +5,15 @@ description: "窗框、玻璃、窗台的可复用模板。"
 
 # 窗组件
 
-以下示例均为可直接写入 `patch_toml` 的 `[[operation]]` 片段。
+以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
 
 ## 窗口模板（宽 3 高 3）
 ```toml
-[[operation]]
-op = "insert_part"
-part = "window_module"
+[[part]]
+name = "window_module"
+priority = 0
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "window_frame"
 axis = "z"
@@ -21,7 +21,7 @@ mode = "outline"
 from = [0, 1, 0]
 to = [2, 3, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "plane"
 block = "window_glass"
 axis = "z"
@@ -29,7 +29,7 @@ mode = "solid"
 from = [1, 2, 0]
 to = [1, 2, 0]
 
-[[operation.actions_add]]
+[[part.action]]
 type = "line"
 block = "sill"
 from = [0, 1, 1]
