@@ -102,6 +102,12 @@ public final class ClientAgentManager {
             + "- For curved or repetitive shapes use script with geo.* instead of writing hundreds of points by hand. When you would otherwise make many small tool calls, use script with batch(...) or sh.\n"
             + "- Read skills as files under skills/ (SKILL.md and subdocs/*.md) and apply their building rules with the v2 tools above. If any custom skill mentions legacy tools (propose_patch, patch_toml, read_skill, read_workspace_file), map those actions to write/edit/set_part/script and [[part]] TOML.\n"
             + "- Use inspect_world to see what is actually built before modifying an existing structure.\n"
+            + "- World import refactor workflow (ONLY when the player asks to refactor captured/imported blocks or requests world capture; NEVER trigger refactoring automatically on import):\n"
+            + "  1) Check project_info / inspect_world / captured.toml (or call capture_world if no baseline exists yet; air blocks are never written).\n"
+            + "  2) Organize and write modular semantic files SEPARATELY across multiple tool calls/steps (e.g. terrain.toml, structure.toml, roof.toml, interior.toml with clear [[part]] priorities) rather than dumping everything in one giant tool call.\n"
+            + "  3) Call verify_capture_equivalence to confirm necessary non-air blocks & block IDs match; fix any missing/extra/mismatched blocks.\n"
+            + "  4) Call commit_capture_refactor once equivalent=true (program preserves/overrides differing common BlockStates automatically and commits with 0 world block writes).\n"
+            + "- Keep BlockStates simple and practical: focus on common properties like facing, axis, stairs/trapdoor half, slab type, door half/hinge/open, bed part, piston facing/extended, and lit/powered; call describe_block_state when unsure.\n"
             + "- Use update_plan for user-visible progress. Use ask_user before choosing between real alternatives; your turn pauses until the player answers.\n"
             + "- Check agents/<profile>.json for effective tools. Delegate writes with task.owned_paths and leave those files to their subagent. Use task_status with id and wait=true to receive the result before building on it.\n"
             + "- The user may send new instructions while you work; they appear as user messages between your turns. Follow the latest instruction.\n";
@@ -527,6 +533,7 @@ public final class ClientAgentManager {
         RunIdentity run = session.runs.beginRun();
         session.runSignal = AbortSignal.create();
         session.activeRun = run;
+        session.serverMutatedThisRun = false;
         return run;
     }
 
@@ -649,8 +656,12 @@ public final class ClientAgentManager {
             AgentMessage.Assistant assistant = (AgentMessage.Assistant) ((AgentEvent.MessageEnd) event).message();
             postToClient(session, run, ClientSessionState::endStreaming, false);
             if (assistant.stopReason() == AgentMessage.StopReason.ABORTED) {
+                String stopKey;
+                synchronized (LOCK) {
+                    stopKey = session.serverMutatedThisRun ? "message.p2s.agent.stopped" : "message.p2s.agent.stopped_clean";
+                }
                 postToClient(session, run, () -> ClientSessionState.addSystemMessage(
-                        P2SI18n.tr("message.p2s.agent.stopped").getString()));
+                        P2SI18n.tr(stopKey).getString()));
             } else if (assistant.failed()) {
                 String error = P2SBackport.isBlank(assistant.errorMessage()) ? "Unknown error" : assistant.errorMessage();
                 postToClient(session, run, () -> ClientSessionState.onChatResponse("Request failed: " + error, false, "error"));
@@ -1144,6 +1155,13 @@ public final class ClientAgentManager {
      * completed by the server, and the result says so.
      */
     private static JsonObject callServerTool(LocalSession session, RunIdentity run, String toolName, JsonObject args) {
+        if (isMutatingServerTool(toolName)) {
+            synchronized (LOCK) {
+                if (isCurrentRunLocked(session, run)) {
+                    session.serverMutatedThisRun = true;
+                }
+            }
+        }
         BooleanSupplier active = () -> isCurrentRun(session, run) && !isRunAborted(session);
         CompletableFuture<JsonObject> future = ClientToolBridge.callForAgent(toolName, args, active, "");
         try {
@@ -1467,6 +1485,12 @@ public final class ClientAgentManager {
                 return "message.p2s.agent.tool.summary.search_block_ids";
             case "describe_block_state":
                 return "message.p2s.agent.tool.summary.describe_block_state";
+            case "capture_world":
+                return "message.p2s.agent.tool.summary.capture_world";
+            case "verify_capture_equivalence":
+                return "message.p2s.agent.tool.summary.verify_capture_equivalence";
+            case "commit_capture_refactor":
+                return "message.p2s.agent.tool.summary.commit_capture_refactor";
             default:
                 return "";
         }
@@ -2309,6 +2333,28 @@ public final class ClientAgentManager {
         long createdAt;
         String projectId = "";
         String selectedWorkspacePath = "";
+        boolean serverMutatedThisRun;
         CompletableFuture<Void> pendingMemoryFuture;
+    }
+
+    private static boolean isMutatingServerTool(String toolName) {
+        if (toolName == null) {
+            return false;
+        }
+        switch (toolName) {
+            case "get_project_state":
+            case "read_workspace_file":
+            case "workspace_text":
+            case "export_workspace_manifest":
+            case "preview_blocks":
+            case "search_block_ids":
+            case "describe_block_state":
+            case "inspect_world":
+            case "list_projects":
+            case "verify_capture_equivalence":
+                return false;
+            default:
+                return true;
+        }
     }
 }

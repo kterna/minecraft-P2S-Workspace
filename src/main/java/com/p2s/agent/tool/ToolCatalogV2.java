@@ -174,6 +174,26 @@ public final class ToolCatalogV2 {
                         + "  \"block\":{\"type\":\"string\",\"description\":\"Block ID or full state string, e.g. minecraft:oak_stairs or minecraft:cobblestone_wall[north=low].\"},\n"
                         + "  \"blocks\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Batch up to 20 block IDs/states.\"}},\n"
                         + " \"additionalProperties\":false}");
+        add(tools, "capture_world", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
+                "Capture non-air world blocks in the current project bounds into a baseline and workspace file (default captured.toml) without modifying world blocks. Air blocks are omitted. Use when refactoring an existing area across multiple steps; never auto-run unless the user wants import/capture.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"raw_path\":{\"type\":\"string\",\"description\":\"Target workspace file for captured TOML. Default captured.toml.\"}},\n"
+                        + " \"additionalProperties\":false}");
+        add(tools, "verify_capture_equivalence", true, com.p2s.P2SBackport.setOf(),
+                "Verify refactored modular workspace files (staged or committed) against the captured world baseline. Checks necessary non-air block coordinates and block IDs (ignoring air and noisy derived states) and reports any missing, extra, or mismatched blocks plus overridable common BlockState diffs.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"candidate_paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Optional list of workspace files to verify. Defaults to all files other than captured.toml.\"},\n"
+                        + "  \"exclude_paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Optional list of workspace files to exclude.\"}},\n"
+                        + " \"additionalProperties\":false}");
+        add(tools, "commit_capture_refactor", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
+                "Verify equivalence and finalize a multi-step capture refactor: forcibly overrides differing common BlockState properties from the baseline if override_states=true, commits staged modular files with zero world block writes, and optionally removes raw captured.toml.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"candidate_paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\n"
+                        + "  \"exclude_paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\n"
+                        + "  \"override_states\":{\"type\":\"boolean\",\"description\":\"Programmatically preserve differing baseline common BlockStates via _state_overrides. Default true.\"},\n"
+                        + "  \"remove_raw\":{\"type\":\"boolean\",\"description\":\"Remove captured.toml after committing modular files. Default true.\"},\n"
+                        + "  \"checkpoint_label\":{\"type\":\"string\",\"description\":\"Optional checkpoint label.\"}},\n"
+                        + " \"additionalProperties\":false}");
         add(tools, "ask_user", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE, Effect.INTERACTION),
                 "Ask the player to choose between 2 or 3 options. Your turn pauses until they answer; later calls in the same "
                         + "batch are not executed.",

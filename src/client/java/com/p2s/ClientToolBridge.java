@@ -20,8 +20,8 @@ public final class ClientToolBridge {
     private static final AtomicLong NEXT_ID = new AtomicLong();
     private static final AtomicLong CONNECTION_EPOCH = new AtomicLong();
     private static final Map<String, PendingRequest> PENDING = new ConcurrentHashMap<>();
-    /** 8000 characters stay below the packet limit even when every character takes 3 UTF-8 bytes. */
-    private static final int UPLOAD_CHUNK_CHARS = 8000;
+    /** 6000 characters stay well below the 32 KB packet limit even with JSON escaping or 3-byte UTF-8 text. */
+    private static final int UPLOAD_CHUNK_CHARS = 6000;
 
     private ClientToolBridge() {
     }
@@ -42,7 +42,7 @@ public final class ClientToolBridge {
         PendingRequest pending = new PendingRequest(future,
                 () -> epoch == CONNECTION_EPOCH.get() && isActive.getAsBoolean());
         PENDING.put(requestId, pending);
-        P2SBackport.orTimeout(future, 20, TimeUnit.SECONDS).whenComplete((ignored, ex) -> PENDING.remove(requestId, pending));
+        P2SBackport.orTimeout(future, 60, TimeUnit.SECONDS).whenComplete((ignored, ex) -> PENDING.remove(requestId, pending));
 
         JsonObject payload = args == null ? new JsonObject() : args.deepCopy();
         if ("propose_patch".equals(toolName) || "stage_workspace_file".equals(toolName)) {
@@ -52,10 +52,13 @@ public final class ClientToolBridge {
         // A serverbound custom payload is limited to about 32 KB: split large arguments and let
         // the server reassemble them before the real call (see BridgeUploads).
         java.util.List<String> chunks = new java.util.ArrayList<>();
-        if (argumentsJson.length() > UPLOAD_CHUNK_CHARS) {
+        if (argumentsJson.length() > UPLOAD_CHUNK_CHARS
+                || com.p2s.network.PacketTextSafety.utf8Length(argumentsJson) > UPLOAD_CHUNK_CHARS * 2) {
             String uploadId = requestId + "-" + Long.toString(System.nanoTime(), 36);
-            int total = (argumentsJson.length() + UPLOAD_CHUNK_CHARS - 1) / UPLOAD_CHUNK_CHARS;
-            if (total > 128) {
+            java.util.List<String> rawChunks = com.p2s.network.PacketTextSafety.splitUtfChunks(
+                    argumentsJson, UPLOAD_CHUNK_CHARS, UPLOAD_CHUNK_CHARS * 2);
+            int total = rawChunks.size();
+            if (total > 256) {
                 future.completeExceptionally(new IllegalArgumentException("Tool arguments too large ("
                         + argumentsJson.length() + " characters)"));
                 return future;
@@ -65,8 +68,7 @@ public final class ClientToolBridge {
                 chunk.addProperty("upload_id", uploadId);
                 chunk.addProperty("index", i);
                 chunk.addProperty("total", total);
-                chunk.addProperty("data", argumentsJson.substring(i * UPLOAD_CHUNK_CHARS,
-                        Math.min(argumentsJson.length(), (i + 1) * UPLOAD_CHUNK_CHARS)));
+                chunk.addProperty("data", rawChunks.get(i));
                 chunks.add(GSON.toJson(chunk));
             }
             JsonObject reference = new JsonObject();
@@ -110,12 +112,17 @@ public final class ClientToolBridge {
 
     public static void onDisconnect() {
         CONNECTION_EPOCH.incrementAndGet();
+        BridgeDownloads.clear();
         PENDING.forEach((id, pending) -> pending.future().completeExceptionally(
                 new CancellationException("Client disconnected")));
     }
 
     public static void onToolResponse(String requestId, boolean ok, String responseJson, String error) {
         if (requestId == null || P2SBackport.isBlank(requestId)) {
+            return;
+        }
+        if (requestId.endsWith("-chunk")) {
+            BridgeDownloads.accept(responseJson);
             return;
         }
         PendingRequest pending = PENDING.remove(requestId);
@@ -131,6 +138,14 @@ public final class ClientToolBridge {
                 throw new IllegalStateException(error == null ? "Tool bridge failed" : error);
             }
             JsonObject payload = P2SJson.parse(responseJson == null || P2SBackport.isBlank(responseJson) ? "{}" : responseJson).getAsJsonObject();
+            String downloadId = BridgeDownloads.reference(payload);
+            if (downloadId != null) {
+                String assembled = BridgeDownloads.take(downloadId);
+                if (assembled == null) {
+                    throw new IllegalStateException("Tool response download incomplete or expired; retry the call");
+                }
+                payload = P2SJson.parse(P2SBackport.isBlank(assembled) ? "{}" : assembled).getAsJsonObject();
+            }
             future.complete(payload);
         } catch (Exception ex) {
             future.completeExceptionally(ex);

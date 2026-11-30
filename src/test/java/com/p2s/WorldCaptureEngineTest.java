@@ -1,0 +1,128 @@
+package com.p2s;
+
+import com.p2s.WorldCaptureEngine.BaselineVoxel;
+import com.p2s.WorldCaptureEngine.CaptureBaselineRecord;
+import com.p2s.WorldCaptureEngine.CaptureResult;
+import com.p2s.WorldCaptureEngine.EquivalenceReport;
+import com.p2s.WorldCaptureEngine.GridPos;
+import com.p2s.WorldCaptureEngine.VoxelEntry;
+import net.minecraft.core.BlockPos;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class WorldCaptureEngineTest {
+
+    @Test
+    void captureGreedyMeshesNonAirOnlyAndOmitsAirAndNoiseStates() {
+        List<VoxelEntry> voxels = new ArrayList<>();
+        Map<String, String> stairsProps = new LinkedHashMap<>();
+        stairsProps.put("facing", "east");
+        stairsProps.put("half", "top");
+        stairsProps.put("shape", "outer_left");
+        stairsProps.put("waterlogged", "false");
+        Map<String, String> stairsDefaults = new LinkedHashMap<>();
+        stairsDefaults.put("facing", "north");
+        stairsDefaults.put("half", "bottom");
+        stairsDefaults.put("shape", "straight");
+        stairsDefaults.put("waterlogged", "false");
+
+        String stairsCompact = WorldCaptureEngine.formatCommonCompact("minecraft:oak_stairs", stairsProps, stairsDefaults);
+        assertEquals("minecraft:oak_stairs[facing=east,half=top]", stairsCompact);
+
+        // 2x1x2 solid slab of stone bricks at y=0 (air everywhere else in 4x4x4 box)
+        for (int x = 0; x < 2; x++) {
+            for (int z = 0; z < 2; z++) {
+                voxels.add(new VoxelEntry(x, 0, z, "minecraft:stone_bricks",
+                        Collections.emptyMap(), "minecraft:stone_bricks", "minecraft:stone_bricks"));
+            }
+        }
+        // Single stair block at (3, 1, 3)
+        voxels.add(new VoxelEntry(3, 1, 3, "minecraft:oak_stairs",
+                stairsProps, stairsCompact, "minecraft:oak_stairs[facing=east,half=top,shape=outer_left]"));
+
+        CaptureResult result = WorldCaptureEngine.buildCaptureScriptAndToml(100, 64, 200, 4, 4, 4, voxels);
+        assertNotNull(result.toml);
+        assertFalse(result.toml.contains("minecraft:air"), "Air must never be written into captured TOML");
+        assertTrue(result.toml.contains("type = \"plane\""), "2x1x2 slab should greedy-mesh into a plane");
+        assertTrue(result.toml.contains("type = \"points\""), "Isolated voxel should be grouped as points");
+        assertTrue(result.toml.contains("minecraft:oak_stairs[facing=east,half=top]"));
+        assertFalse(result.toml.contains("shape=outer_left"));
+
+        WorkspaceTomlCodec.WorkspaceTomlDocument parsed = WorkspaceTomlCodec.parse(result.toml);
+        assertEquals("generated", parsed.workspace.type);
+        assertEquals(2, parsed.palette.size());
+        assertFalse(parsed.palette.values().stream().anyMatch(v -> v.endsWith(":air") || "air".equals(v)));
+        assertEquals(2, result.actionCount);
+    }
+
+    @Test
+    void equivalenceChecksNecessaryBlocksOnlyAndSeparatesOverridableStateDiffs() {
+        CaptureBaselineRecord baseline = new CaptureBaselineRecord();
+        baseline.projectId = "test-proj";
+        baseline.sizeX = 4;
+        baseline.sizeY = 4;
+        baseline.sizeZ = 4;
+        baseline.voxels = Arrays.asList(
+                new BaselineVoxel(0, 0, 0, "minecraft:oak_leaves[distance=3,persistent=false]"),
+                new BaselineVoxel(1, 0, 0, "minecraft:oak_stairs[facing=east,half=top,shape=straight]"),
+                new BaselineVoxel(2, 0, 0, "minecraft:oak_door[facing=west,half=upper,hinge=right,open=true]")
+        );
+
+        Map<GridPos, VoxelEntry> candidate = new LinkedHashMap<>();
+        candidate.put(new GridPos(0, 0, 0), new VoxelEntry(0, 0, 0, "minecraft:oak_leaves",
+                Collections.singletonMap("distance", "7"), "minecraft:oak_leaves", "minecraft:oak_leaves[distance=7,persistent=true]"));
+        candidate.put(new GridPos(1, 0, 0), new VoxelEntry(1, 0, 0, "minecraft:oak_stairs",
+                Collections.singletonMap("facing", "north"), "minecraft:oak_stairs", "minecraft:oak_stairs[facing=north,half=bottom]"));
+        Map<String, String> doorProps = new LinkedHashMap<>();
+        doorProps.put("facing", "west");
+        doorProps.put("half", "upper");
+        doorProps.put("hinge", "right");
+        doorProps.put("open", "true");
+        candidate.put(new GridPos(2, 0, 0), new VoxelEntry(2, 0, 0, "minecraft:oak_door",
+                doorProps, "minecraft:oak_door[facing=west,half=upper,hinge=right,open=true]",
+                "minecraft:oak_door[facing=west,half=upper,hinge=right,open=true]"));
+
+        EquivalenceReport report = WorldCaptureEngine.compareVoxels(baseline, candidate, 0);
+        assertTrue(report.equivalent, "Matching block IDs/coordinates pass necessary-block equivalence");
+        assertEquals(0, report.missing);
+        assertEquals(0, report.extra);
+        assertEquals(0, report.blockMismatch);
+        assertEquals(1, report.noiseStateDiffs, "Leaves distance diff is noise, not common state override");
+        assertEquals(1, report.commonStateDiffs, "Stair facing/half mismatch is flagged for program state override");
+        assertEquals(1, report.stateOverrideCandidates.size());
+        assertEquals("minecraft:oak_stairs[facing=east,half=top]", report.stateOverrideCandidates.get(0).compactSpec);
+    }
+
+    @Test
+    void equivalenceFailsOnMissingExtraOrMismatchedBlocks() {
+        CaptureBaselineRecord baseline = new CaptureBaselineRecord();
+        baseline.sizeX = 4;
+        baseline.sizeY = 4;
+        baseline.sizeZ = 4;
+        baseline.voxels = Arrays.asList(
+                new BaselineVoxel(0, 0, 0, "minecraft:stone"),
+                new BaselineVoxel(1, 0, 0, "minecraft:oak_planks")
+        );
+
+        Map<GridPos, VoxelEntry> candidate = new LinkedHashMap<>();
+        candidate.put(new GridPos(0, 0, 0), new VoxelEntry(0, 0, 0, "minecraft:cobblestone",
+                Collections.emptyMap(), "minecraft:cobblestone", "minecraft:cobblestone"));
+        candidate.put(new GridPos(3, 0, 0), new VoxelEntry(3, 0, 0, "minecraft:glass",
+                Collections.emptyMap(), "minecraft:glass", "minecraft:glass"));
+
+        EquivalenceReport report = WorldCaptureEngine.compareVoxels(baseline, candidate, 2);
+        assertFalse(report.equivalent);
+        assertEquals(1, report.missing);
+        assertEquals(1, report.extra);
+        assertEquals(1, report.blockMismatch);
+        assertEquals(2, report.outOfBounds);
+    }
+}

@@ -21,11 +21,11 @@ public final class S2CChatResponsePayload implements P2SPacket {
 
     @Override
     public void write(P2SPacketBuf buf) {
-        buf.writeUtf(assistantText == null ? "" : assistantText, 16384);
+        buf.writeUtf(PacketTextSafety.clampUtf(assistantText, 16384), 16384);
         buf.writeBoolean(hasStructure);
-        buf.writeUtf(status == null ? "" : status, 32);
-        buf.writeUtf(messageKey == null ? "" : messageKey, 256);
-        buf.writeUtf(messageArgsJson == null ? "" : messageArgsJson, 4096);
+        buf.writeUtf(PacketTextSafety.clampUtf(status, 32), 32);
+        buf.writeUtf(PacketTextSafety.clampUtf(messageKey, 256), 256);
+        buf.writeUtf(PacketTextSafety.clampUtf(messageArgsJson, 4096), 4096);
     }
 
     public static S2CChatResponsePayload read(P2SPacketBuf buf) {

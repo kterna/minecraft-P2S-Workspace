@@ -14,13 +14,15 @@ public final class S2CToolBridgePayload implements P2SPacket {
     }
 
     public static final int MAX_RESPONSE_CHARS = 262_144;
+    public static final int SAFE_PACKET_JSON_CHARS = 12_000;
+    public static final int SAFE_PACKET_JSON_BYTES = 24_000;
 
     @Override
     public void write(P2SPacketBuf buf) {
-        buf.writeUtf(requestId == null ? "" : requestId, 128);
+        buf.writeUtf(PacketTextSafety.clampUtf(requestId, 128), 128);
         buf.writeBoolean(ok);
-        buf.writeUtf(responseJson == null ? "" : responseJson, MAX_RESPONSE_CHARS);
-        buf.writeUtf(error == null ? "" : error, 4096);
+        buf.writeUtf(PacketTextSafety.clampUtf(responseJson, MAX_RESPONSE_CHARS), MAX_RESPONSE_CHARS);
+        buf.writeUtf(PacketTextSafety.clampUtf(error, 4096), 4096);
     }
 
     public static S2CToolBridgePayload read(P2SPacketBuf buf) {

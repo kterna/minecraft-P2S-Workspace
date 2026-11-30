@@ -18,10 +18,10 @@ public final class S2CPatchPreviewPayload implements P2SPacket {
     @Override
     public void write(P2SPacketBuf buf) {
         buf.writeBoolean(hasPreview);
-        buf.writeUtf(summary == null ? "" : summary, 2048);
-        buf.writeUtf(detail == null ? "" : detail, 32767);
+        buf.writeUtf(PacketTextSafety.clampUtf(summary, 2048), 2048);
+        buf.writeUtf(PacketTextSafety.clampUtf(detail, 32767), 32767);
         buf.writeVarInt(changedBlocks);
-        buf.writeUtf(riskLevel == null ? "" : riskLevel, 32);
+        buf.writeUtf(PacketTextSafety.clampUtf(riskLevel, 32), 32);
     }
 
     public static S2CPatchPreviewPayload read(P2SPacketBuf buf) {

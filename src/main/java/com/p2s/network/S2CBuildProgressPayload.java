@@ -15,8 +15,8 @@ public final class S2CBuildProgressPayload implements P2SPacket {
 
     @Override
     public void write(P2SPacketBuf buf) {
-        buf.writeUtf(phase == null ? "" : phase, 32);
-        buf.writeUtf(currentPart == null ? "" : currentPart, 64);
+        buf.writeUtf(PacketTextSafety.clampUtf(phase, 32), 32);
+        buf.writeUtf(PacketTextSafety.clampUtf(currentPart, 64), 64);
         buf.writeVarInt(progress);
         buf.writeVarInt(blocksPlaced);
     }

@@ -31,7 +31,8 @@ public final class SessionManager {
     private static final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
     private static final Map<UUID, String> currentProjectIds = new ConcurrentHashMap<>();
     private static final Map<String, ProjectPersistence.ProjectRecord> loadedProjects = new ConcurrentHashMap<>();
-private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
+    private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
+    private static final AtomicLong DOWNLOAD_COUNTER = new AtomicLong();
     private static final int MAX_TOOL_JSON_CHARS = 12000;
     private static final int MAX_SUMMARY_CHARS = 4000;
     private static final int MAX_PREVIEW_SUMMARY_CHARS = 512;
@@ -220,13 +221,23 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
                     payload = WorldInspector.inspect(player, currentProject(player, sessions.get(player.getUUID())),
                         normalizeArgsObject(arguments));
                     break;
+                case "capture_world":
+                    payload = handleCaptureWorld(player, normalizeArgsObject(arguments));
+                    break;
+                case "verify_capture_equivalence":
+                    payload = handleVerifyCaptureEquivalence(player, normalizeArgsObject(arguments));
+                    break;
+                case "commit_capture_refactor":
+                    payload = handleCommitCaptureRefactor(player, normalizeArgsObject(arguments));
+                    break;
                 default:
                     payload = buildToolErrorKey(normalizedTool, "message.p2s.tool.unknown_tool");
                     break;
             }
             if (!"workspace_text".equals(normalizedTool) && !"inspect_world".equals(normalizedTool)
                     && !"export_workspace_manifest".equals(normalizedTool) && !"preview_blocks".equals(normalizedTool)
-                    && !"search_block_ids".equals(normalizedTool) && !"describe_block_state".equals(normalizedTool)) {
+                    && !"search_block_ids".equals(normalizedTool) && !"describe_block_state".equals(normalizedTool)
+                    && !"verify_capture_equivalence".equals(normalizedTool)) {
                 sendSessionSync(player, sessions.get(player.getUUID()));
                 ProjectPersistence.ProjectRecord project = currentProject(player, sessions.get(player.getUUID()));
                 Session session = sessions.get(player.getUUID());
@@ -347,9 +358,23 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         JsonObject args = normalizeArgsObject(argsElem);
         String name = getString(args, "name");
         String description = getString(args, "description");
+        boolean importWorld = Boolean.TRUE.equals(getBoolean(args, "import_world"));
         SelectionManager.Selection selection = SelectionManager.get(player.getUUID());
         if (selection == null || !selection.isComplete()) {
             return buildToolErrorKey("create_project", "message.p2s.project.create_requires_selection");
+        }
+        WorldCaptureEngine.CaptureResult capture = null;
+        if (importWorld) {
+            try {
+                capture = WorldCaptureEngine.captureFromWorld(
+                        P2SGameCompat.serverLevel(player),
+                        "pending",
+                        selection.min(),
+                        selection.size()
+                );
+            } catch (Exception ex) {
+                return buildToolError("create_project", "World import failed: " + ex.getMessage());
+            }
         }
         ProjectPersistence.ProjectRecord project = ProjectPersistence.createProject(
                 P2SBackport.isBlank(name) ? DEFAULT_PROJECT_NAME : name,
@@ -360,6 +385,12 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         if (project == null) {
             return buildToolErrorKey("create_project", "message.p2s.project.create_failed");
         }
+        if (capture != null) {
+            capture.baseline.projectId = project.id;
+            ProjectPersistence.saveBaseline(capture.baseline);
+            applyCapturedWorkspaceFile(project, WorldCaptureEngine.RAW_CAPTURE_PATH, capture);
+            saveProject(project);
+        }
         loadedProjects.put(project.id, project);
         currentProjectIds.put(player.getUUID(), project.id);
         sessions.remove(player.getUUID());
@@ -367,6 +398,13 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         payload.addProperty("id", project.id);
         payload.addProperty("name", project.name);
         payload.addProperty("description", project.description);
+        if (capture != null) {
+            payload.addProperty("imported", true);
+            JsonObject captureJson = WorldCaptureEngine.toCaptureSummaryJson(WorldCaptureEngine.RAW_CAPTURE_PATH, capture);
+            for (java.util.Map.Entry<String, JsonElement> entry : captureJson.entrySet()) {
+                payload.add(entry.getKey(), entry.getValue());
+            }
+        }
         return payload;
     }
 
@@ -1043,6 +1081,276 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         payload.add("warnings", array);
     }
 
+    private static void applyCapturedWorkspaceFile(
+            ProjectPersistence.ProjectRecord project,
+            String rawPath,
+            WorldCaptureEngine.CaptureResult capture
+    ) {
+        String normalized = ProjectPersistence.normalizeWorkspacePath(
+                P2SBackport.isBlank(rawPath) ? WorldCaptureEngine.RAW_CAPTURE_PATH : rawPath);
+        ProjectPersistence.WorkspaceFileRecord workspace = project.workspaceFiles.get(normalized);
+        if (workspace == null) {
+            workspace = new ProjectPersistence.WorkspaceFileRecord();
+            workspace.path = normalized;
+            workspace.name = ProjectPersistence.leafName(normalized);
+            workspace.type = "generated";
+            workspace.checkpoints = new ArrayList<>();
+            workspace.undoStack = new ArrayList<>();
+            workspace.redoStack = new ArrayList<>();
+        }
+        if (capture.baseline != null) {
+            workspace.origin = new ProjectPersistence.Vec3Data();
+            workspace.origin.x = capture.baseline.originX;
+            workspace.origin.y = capture.baseline.originY;
+            workspace.origin.z = capture.baseline.originZ;
+            workspace.size = new ProjectPersistence.Vec3Data();
+            workspace.size.x = capture.baseline.sizeX;
+            workspace.size.y = capture.baseline.sizeY;
+            workspace.size.z = capture.baseline.sizeZ;
+        }
+        workspace.current = copyScript(capture.script);
+        workspace.pendingPatch = null;
+        workspace.createdByStage = false;
+        workspace.revision = nextRevision();
+        int nonAir = capture.baseline == null ? 0 : capture.baseline.nonAirCount;
+        workspace.summary = "Captured " + nonAir + " non-air blocks (" + capture.actionCount + " actions)";
+        addCheckpoint(workspace, "capture:" + nonAir + " blocks", workspace.revision);
+        project.workspaceFiles.put(normalized, workspace);
+    }
+
+    private static JsonObject handleCaptureWorld(ServerPlayer player, JsonObject args) {
+        Session session = sessions.get(player.getUUID());
+        ProjectPersistence.ProjectRecord project = currentProject(player, session);
+        if (project == null) {
+            return buildToolErrorKey("capture_world", "message.p2s.project.no_current_project");
+        }
+        if (project.boundsOrigin == null || project.boundsSize == null) {
+            return buildToolError("capture_world", "Current project has incomplete bounds");
+        }
+        String rawPath = ProjectPersistence.normalizeWorkspacePath(getString(args, "raw_path"));
+        if (P2SBackport.isBlank(rawPath)) {
+            rawPath = WorldCaptureEngine.RAW_CAPTURE_PATH;
+        }
+        WorldCaptureEngine.CaptureResult capture;
+        try {
+            capture = WorldCaptureEngine.captureFromWorld(
+                    P2SGameCompat.serverLevel(player),
+                    project.id,
+                    project.boundsOrigin.toBlockPos(),
+                    project.boundsSize.toVec3i()
+            );
+        } catch (Exception ex) {
+            return buildToolError("capture_world", "World capture failed: " + ex.getMessage());
+        }
+        capture.baseline.rawWorkspacePath = rawPath;
+        ProjectPersistence.saveBaseline(capture.baseline);
+        applyCapturedWorkspaceFile(project, rawPath, capture);
+        if (session != null) {
+            session.selectedWorkspacePath = rawPath;
+        }
+        saveProject(project);
+
+        JsonObject payload = buildToolSuccess("capture_world");
+        JsonObject summary = WorldCaptureEngine.toCaptureSummaryJson(rawPath, capture);
+        for (java.util.Map.Entry<String, JsonElement> entry : summary.entrySet()) {
+            payload.add(entry.getKey(), entry.getValue());
+        }
+        payload.addProperty("world_ops", 0);
+        payload.addProperty("next_step", "Inspect the captured file, then split and write modular semantic files "
+                + "(e.g. terrain.toml, walls.toml, roof.toml, interior.toml) across separate tool calls. "
+                + "Finish with verify_capture_equivalence and commit_capture_refactor.");
+        return payload;
+    }
+
+    private static JsonObject handleVerifyCaptureEquivalence(ServerPlayer player, JsonObject args) {
+        ProjectPersistence.ProjectRecord project = currentProject(player, sessions.get(player.getUUID()));
+        if (project == null) {
+            return buildToolErrorKey("verify_capture_equivalence", "message.p2s.project.no_current_project");
+        }
+        WorldCaptureEngine.CaptureBaselineRecord baseline = ProjectPersistence.loadBaseline(project.id);
+        if (baseline == null) {
+            return buildToolError("verify_capture_equivalence",
+                    "Current project has no captured world baseline. Call capture_world first.");
+        }
+        List<String> candidatePaths = stringArrayArg(args, "candidate_paths");
+        List<String> excludePaths = stringArrayArg(args, "exclude_paths");
+        try {
+            WorldCaptureEngine.EquivalenceReport report = WorldCaptureEngine.verifyProjectEquivalence(
+                    project, baseline, candidatePaths, excludePaths);
+            JsonObject payload = buildToolSuccess("verify_capture_equivalence");
+            JsonObject reportJson = WorldCaptureEngine.toReportJson(report);
+            for (java.util.Map.Entry<String, JsonElement> entry : reportJson.entrySet()) {
+                payload.add(entry.getKey(), entry.getValue());
+            }
+            return payload;
+        } catch (Exception ex) {
+            return buildToolError("verify_capture_equivalence", "Equivalence verification failed: " + ex.getMessage());
+        }
+    }
+
+    private static JsonObject handleCommitCaptureRefactor(ServerPlayer player, JsonObject args) {
+        Session session = sessions.get(player.getUUID());
+        ProjectPersistence.ProjectRecord project = currentProject(player, session);
+        if (project == null) {
+            return buildToolErrorKey("commit_capture_refactor", "message.p2s.project.no_current_project");
+        }
+        WorldCaptureEngine.CaptureBaselineRecord baseline = ProjectPersistence.loadBaseline(project.id);
+        if (baseline == null) {
+            return buildToolError("commit_capture_refactor",
+                    "Current project has no captured world baseline. Call capture_world first.");
+        }
+        List<String> candidatePaths = stringArrayArg(args, "candidate_paths");
+        List<String> excludePaths = stringArrayArg(args, "exclude_paths");
+        boolean overrideStates = !Boolean.FALSE.equals(getBoolean(args, "override_states"));
+        boolean removeRaw = !Boolean.FALSE.equals(getBoolean(args, "remove_raw"));
+        String checkpointLabel = getString(args, "checkpoint_label");
+        if (P2SBackport.isBlank(checkpointLabel)) {
+            checkpointLabel = "Captured & refactored";
+        }
+
+        WorldCaptureEngine.EquivalenceReport report;
+        try {
+            report = WorldCaptureEngine.verifyProjectEquivalence(project, baseline, candidatePaths, excludePaths);
+        } catch (Exception ex) {
+            return buildToolError("commit_capture_refactor", "Equivalence verification failed: " + ex.getMessage());
+        }
+        if (report.filesChecked.isEmpty()) {
+            return buildToolError("commit_capture_refactor",
+                    "No modular candidate workspace files found to commit.");
+        }
+        if (!report.equivalent) {
+            JsonObject failed = buildToolError("commit_capture_refactor",
+                    "Capture equivalence check failed: missing=" + report.missing
+                            + ", extra=" + report.extra
+                            + ", block_mismatch=" + report.blockMismatch
+                            + ", out_of_bounds=" + report.outOfBounds);
+            failed.addProperty("error_code", "verification_failed");
+            JsonObject reportJson = WorldCaptureEngine.toReportJson(report);
+            for (java.util.Map.Entry<String, JsonElement> entry : reportJson.entrySet()) {
+                failed.add(entry.getKey(), entry.getValue());
+            }
+            return failed;
+        }
+
+        String overrideTargetPath = chooseStateOverrideTarget(project, report.filesChecked);
+        int overriddenStates = 0;
+        BlockPos projOrigin = project.boundsOrigin == null ? BlockPos.ZERO : project.boundsOrigin.toBlockPos();
+        JsonArray committedFiles = new JsonArray();
+
+        for (String path : report.filesChecked) {
+            ProjectPersistence.WorkspaceFileRecord ws = project.workspaceFiles.get(path);
+            if (ws == null) {
+                continue;
+            }
+            StructureBuilder.VbsScriptV2 before = copyScript(ws.current);
+            StructureBuilder.VbsScriptV2 after = copyScript(
+                    ws.pendingPatch != null && ws.pendingPatch.nextScript != null
+                            ? ws.pendingPatch.nextScript
+                            : ws.current
+            );
+            int appliedOverrides = 0;
+            if (overrideStates && path.equals(overrideTargetPath) && !report.stateOverrideCandidates.isEmpty()) {
+                appliedOverrides = WorldCaptureEngine.applyStateOverridesToScript(
+                        after, projOrigin, workspaceOrigin(project, ws), report.stateOverrideCandidates);
+                overriddenStates += appliedOverrides;
+            }
+            if (ws.pendingPatch != null || appliedOverrides > 0) {
+                ProjectPersistence.CommitRecord commit = new ProjectPersistence.CommitRecord();
+                commit.revisionBefore = ws.revision == null ? "" : ws.revision;
+                commit.revisionAfter = nextRevision();
+                commit.beforeScript = before;
+                commit.afterScript = after;
+                commit.summary = "refactor:" + path;
+                commit.patch = ws.pendingPatch == null ? null : ws.pendingPatch.patch;
+                pushCommit(ws.undoStack, commit);
+                ws.redoStack.clear();
+                ws.current = after;
+                ws.revision = commit.revisionAfter;
+                ws.pendingPatch = null;
+                ws.createdByStage = false;
+                addCheckpoint(ws, checkpointLabel, ws.revision);
+                committedFiles.add(path);
+            }
+        }
+
+        String rawPath = ProjectPersistence.normalizeWorkspacePath(
+                P2SBackport.isBlank(baseline.rawWorkspacePath) ? WorldCaptureEngine.RAW_CAPTURE_PATH : baseline.rawWorkspacePath);
+        boolean removedRaw = false;
+        if (removeRaw && !report.filesChecked.contains(rawPath) && project.workspaceFiles.size() > 1) {
+            removedRaw = project.workspaceFiles.remove(rawPath) != null;
+        }
+        if (session != null) {
+            if (removedRaw && rawPath.equals(session.selectedWorkspacePath)) {
+                session.selectedWorkspacePath = chooseSelectedWorkspacePath(project, "");
+            }
+            boolean hasAnyPending = false;
+            for (ProjectPersistence.WorkspaceFileRecord ws : project.workspaceFiles.values()) {
+                if (ws != null && ws.pendingPatch != null) {
+                    hasAnyPending = true;
+                    break;
+                }
+            }
+            session.runtimeState = hasAnyPending ? RuntimeState.AWAITING_CONFIRM : RuntimeState.IDLE;
+        }
+        saveProject(project);
+
+        JsonObject payload = buildToolSuccess("commit_capture_refactor");
+        payload.add("committed_files", committedFiles);
+        payload.add("verified_files", WorldCaptureEngine.toReportJson(report).get("files_checked"));
+        payload.addProperty("overridden_states", overriddenStates);
+        payload.addProperty("override_target_path", overrideTargetPath == null ? "" : overrideTargetPath);
+        payload.addProperty("removed_raw", removedRaw);
+        payload.addProperty("raw_path", rawPath);
+        payload.addProperty("world_ops", 0);
+        return payload;
+    }
+
+    private static List<String> stringArrayArg(JsonObject args, String key) {
+        List<String> out = new ArrayList<>();
+        if (args == null || key == null || !args.has(key) || !args.get(key).isJsonArray()) {
+            return out;
+        }
+        for (JsonElement element : args.getAsJsonArray(key)) {
+            if (element != null && element.isJsonPrimitive()) {
+                String value = element.getAsString();
+                if (!P2SBackport.isBlank(value)) {
+                    out.add(value.trim());
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String chooseStateOverrideTarget(ProjectPersistence.ProjectRecord project, List<String> candidates) {
+        if (project == null || candidates == null || candidates.isEmpty()) {
+            return "";
+        }
+        String bestPath = candidates.get(candidates.size() - 1);
+        int bestPriority = Integer.MIN_VALUE;
+        for (String path : candidates) {
+            ProjectPersistence.WorkspaceFileRecord ws = project.workspaceFiles.get(path);
+            if (ws == null) {
+                continue;
+            }
+            StructureBuilder.VbsScriptV2 eff = ws.pendingPatch != null && ws.pendingPatch.nextScript != null
+                    ? ws.pendingPatch.nextScript
+                    : ws.current;
+            int maxP = 0;
+            if (eff != null && eff.structures != null) {
+                for (StructureBuilder.StructurePart part : eff.structures) {
+                    if (part != null && part.priority > maxP) {
+                        maxP = part.priority;
+                    }
+                }
+            }
+            if (maxP >= bestPriority) {
+                bestPriority = maxP;
+                bestPath = path;
+            }
+        }
+        return bestPath;
+    }
+
     private static JsonObject handleSearchBlockIds(JsonElement argsElem) {
         SearchBlockArgs args = parseSearchBlockArgs(argsElem);
         if (args == null || args.query == null || P2SBackport.isBlank(args.query)) {
@@ -1535,6 +1843,7 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
         size.addProperty("y", project.boundsSize == null ? 0 : project.boundsSize.y);
         size.addProperty("z", project.boundsSize == null ? 0 : project.boundsSize.z);
         obj.add("bounds_size", size);
+        obj.addProperty("has_capture_baseline", ProjectPersistence.hasBaseline(project.id));
         obj.add("metadata", project.metadata == null ? new JsonObject() : project.metadata.deepCopy());
         return obj;
     }
@@ -2391,20 +2700,35 @@ private static final AtomicLong CHECKPOINT_COUNTER = new AtomicLong();
 
     private static void sendToolBridgeResponse(ServerPlayer player, String requestId, boolean ok, JsonObject payload, String error) {
         JsonObject safePayload = payload == null ? new JsonObject() : payload;
+        String safeRid = com.p2s.network.PacketTextSafety.clampUtf(requestId == null ? "" : requestId, 120);
         String json = GSON.toJson(safePayload);
-        if (json.length() > S2CToolBridgePayload.MAX_RESPONSE_CHARS) {
-            // Encoding would throw; report it instead of dropping the response.
+        if (json.length() > BridgeDownloads.MAX_TOTAL_CHARS) {
             ok = false;
             error = "Tool response too large (" + json.length() + " characters); request less data";
             json = "{}";
         }
-        String safeError = error == null ? "" : (error.length() > 4000 ? error.substring(0, 4000) : error);
-        ServerNetworkHandler.sendToClient(player, new S2CToolBridgePayload(
-                requestId == null ? "" : requestId,
-                ok,
-                json,
-                safeError
-        ));
+        String safeError = com.p2s.network.PacketTextSafety.clampUtf(error, 4000);
+        if (json.length() <= S2CToolBridgePayload.SAFE_PACKET_JSON_CHARS
+                && com.p2s.network.PacketTextSafety.utf8Length(json) <= S2CToolBridgePayload.SAFE_PACKET_JSON_BYTES) {
+            ServerNetworkHandler.sendToClient(player, new S2CToolBridgePayload(safeRid, ok, json, safeError));
+            return;
+        }
+        java.util.List<String> chunks = com.p2s.network.PacketTextSafety.splitUtfChunks(
+                json, BridgeDownloads.CHUNK_RAW_CHARS, BridgeDownloads.CHUNK_RAW_BYTES);
+        if (chunks.size() > BridgeDownloads.MAX_CHUNKS) {
+            String tooMany = "Tool response too large (" + json.length() + " characters, " + chunks.size() + " chunks); request less data";
+            ServerNetworkHandler.sendToClient(player, new S2CToolBridgePayload(
+                    safeRid, false, "{}", com.p2s.network.PacketTextSafety.clampUtf(tooMany, 4000)));
+            return;
+        }
+        String downloadId = "dl-" + DOWNLOAD_COUNTER.incrementAndGet() + "-" + Long.toString(System.nanoTime(), 36);
+        String chunkRid = safeRid.isEmpty() ? "dl-chunk" : safeRid + "-chunk";
+        for (int i = 0; i < chunks.size(); i++) {
+            String chunkJson = GSON.toJson(BridgeDownloads.buildChunkEnvelope(downloadId, i, chunks.size(), chunks.get(i)));
+            ServerNetworkHandler.sendToClient(player, new S2CToolBridgePayload(chunkRid, true, chunkJson, ""));
+        }
+        String refJson = GSON.toJson(BridgeDownloads.buildReference(downloadId));
+        ServerNetworkHandler.sendToClient(player, new S2CToolBridgePayload(safeRid, ok, refJson, safeError));
     }
 
     private static void sendPatchPreview(ServerPlayer player, PatchModels.Preview preview) {

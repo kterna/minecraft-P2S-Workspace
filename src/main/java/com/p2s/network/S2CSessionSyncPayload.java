@@ -72,9 +72,9 @@ public final class S2CSessionSyncPayload implements P2SPacket {
     public void write(P2SPacketBuf buf) {
         buf.writeBoolean(hasProject);
         buf.writeBoolean(sessionActive);
-        buf.writeUtf(sessionId == null ? "" : sessionId, 64);
-        buf.writeUtf(projectId == null ? "" : projectId, 128);
-        buf.writeUtf(projectName == null ? "" : projectName, 256);
+        buf.writeUtf(PacketTextSafety.clampUtf(sessionId, 64), 64);
+        buf.writeUtf(PacketTextSafety.clampUtf(projectId, 128), 128);
+        buf.writeUtf(PacketTextSafety.clampUtf(projectName, 256), 256);
         buf.writeUtf(fitDisplayText(projectDescription, 1024), 1024);
         buf.writeInt(originX);
         buf.writeInt(originY);
@@ -83,17 +83,17 @@ public final class S2CSessionSyncPayload implements P2SPacket {
         buf.writeInt(sizeX);
         buf.writeInt(sizeY);
         buf.writeInt(sizeZ);
-        buf.writeUtf(selectedWorkspacePath == null ? "" : selectedWorkspacePath, 256);
+        buf.writeUtf(PacketTextSafety.clampUtf(selectedWorkspacePath, 256), 256);
         buf.writeVarInt(partCount);
         buf.writeVarInt(totalBlocks);
         buf.writeUtf(fitDisplayText(partsSummary, 1024), 1024);
         buf.writeUtf(fitDisplayText(structureSummary, 8192), 8192);
-        buf.writeUtf(runtimeState == null ? "" : runtimeState, 64);
-        buf.writeUtf(revision == null ? "" : revision, 128);
+        buf.writeUtf(PacketTextSafety.clampUtf(runtimeState, 64), 64);
+        buf.writeUtf(PacketTextSafety.clampUtf(revision, 128), 128);
         buf.writeBoolean(hasPendingPatch);
-        buf.writeUtf(pendingPath == null ? "" : pendingPath, 256);
+        buf.writeUtf(PacketTextSafety.clampUtf(pendingPath, 256), 256);
         buf.writeUtf(fitDisplayText(pendingSummary, 2048), 2048);
-        buf.writeUtf(pendingRisk == null ? "" : pendingRisk, 32);
+        buf.writeUtf(PacketTextSafety.clampUtf(pendingRisk, 32), 32);
         buf.writeVarInt(pendingChangedBlocks);
         buf.writeUtf(encodeLargeJson(checkpointsJson, 16384, "[]"), 16384);
         buf.writeUtf(encodeLargeJson(currentWorkspaceToml, 65536, ""), 65536);
@@ -136,16 +136,17 @@ public final class S2CSessionSyncPayload implements P2SPacket {
     private static final String COMPRESSED_PREFIX = "@p2s-gzip@";
 
     private static String fitDisplayText(String value, int maxLength) {
-        if (value == null || value.isEmpty()) {
+        if (value == null || value.isEmpty() || maxLength <= 0) {
             return "";
         }
-        if (value.length() <= maxLength) {
+        int maxBytes = maxLength > Integer.MAX_VALUE / 3 ? Integer.MAX_VALUE : maxLength * 3;
+        if (value.length() <= maxLength && PacketTextSafety.utf8Length(value) <= maxBytes) {
             return value;
         }
         if (maxLength <= 3) {
-            return value.substring(0, Math.max(0, maxLength));
+            return PacketTextSafety.clampUtf(value, maxLength);
         }
-        return value.substring(0, maxLength - 3) + "...";
+        return PacketTextSafety.clampUtf(value, maxLength - 3) + "...";
     }
 
     private static String encodeLargeJson(String value, int maxLength, String fallback) {

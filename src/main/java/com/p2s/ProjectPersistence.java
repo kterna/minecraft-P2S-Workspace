@@ -24,11 +24,30 @@ import java.util.UUID;
 
 public final class ProjectPersistence {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path BASE_DIR = FabricLoader.getInstance().getConfigDir().resolve("p2s_projects_v2");
-    private static final Path PROJECTS_DIR = BASE_DIR.resolve("projects");
-    private static final Path WORKSPACES_DIR = BASE_DIR.resolve("workspaces");
-    private static final Path INDEX_PATH = BASE_DIR.resolve("index.json");
-    private static final Path LEGACY_SESSIONS_DIR = FabricLoader.getInstance().getConfigDir().resolve("p2s_sessions");
+    private static Path baseDir() {
+        return FabricLoader.getInstance().getConfigDir().resolve("p2s_projects_v2");
+    }
+
+    private static Path projectsDir() {
+        return baseDir().resolve("projects");
+    }
+
+    private static Path workspacesDir() {
+        return baseDir().resolve("workspaces");
+    }
+
+    private static Path baselinesDir() {
+        return baseDir().resolve("baselines");
+    }
+
+    private static Path indexPath() {
+        return baseDir().resolve("index.json");
+    }
+
+    private static Path legacySessionsDir() {
+        return FabricLoader.getInstance().getConfigDir().resolve("p2s_sessions");
+    }
+
     private static boolean legacyWarned = false;
 
     private ProjectPersistence() {
@@ -37,15 +56,16 @@ public final class ProjectPersistence {
     public static synchronized List<ProjectIndexEntry> listProjects() {
         warnIfLegacyDataExists();
         ensureDirectories();
-        if (!Files.exists(INDEX_PATH)) {
+        Path idx = indexPath();
+        if (!Files.exists(idx)) {
             rebuildIndex();
         }
         List<ProjectIndexEntry> entries = new ArrayList<>();
         try {
-            if (!Files.exists(INDEX_PATH)) {
+            if (!Files.exists(idx)) {
                 return entries;
             }
-            JsonElement root = P2SJson.parse(P2SBackport.readString(INDEX_PATH));
+            JsonElement root = P2SJson.parse(P2SBackport.readString(idx));
             if (!root.isJsonArray()) {
                 return entries;
             }
@@ -87,7 +107,7 @@ public final class ProjectPersistence {
             return null;
         }
         try {
-            Path file = PROJECTS_DIR.resolve(id.trim() + ".json");
+            Path file = projectsDir().resolve(id.trim() + ".json");
             if (!Files.exists(file)) {
                 return null;
             }
@@ -131,7 +151,7 @@ public final class ProjectPersistence {
         project.updatedAt = System.currentTimeMillis();
         try {
             saveWorkspaceFiles(project);
-            P2SBackport.writeString(PROJECTS_DIR.resolve(project.id + ".json"), GSON.toJson(project));
+            P2SBackport.writeString(projectsDir().resolve(project.id + ".json"), GSON.toJson(project));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving project {}: {}", project.id, e.getMessage());
         }
@@ -145,8 +165,9 @@ public final class ProjectPersistence {
             return false;
         }
         try {
-            Files.deleteIfExists(PROJECTS_DIR.resolve(id.trim() + ".json"));
+            Files.deleteIfExists(projectsDir().resolve(id.trim() + ".json"));
             deleteDirectoryRecursively(workspaceRoot(id.trim()));
+            Files.deleteIfExists(baselinePath(id.trim()));
             List<ProjectIndexEntry> entries = listProjects();
             entries.removeIf(entry -> id.trim().equals(entry.id()));
             writeIndex(entries);
@@ -159,10 +180,11 @@ public final class ProjectPersistence {
 
     public static synchronized boolean hasLegacyData() {
         try {
-            if (!Files.exists(LEGACY_SESSIONS_DIR) || !Files.isDirectory(LEGACY_SESSIONS_DIR)) {
+            Path legacyDir = legacySessionsDir();
+            if (!Files.exists(legacyDir) || !Files.isDirectory(legacyDir)) {
                 return false;
             }
-            try (java.util.stream.Stream<java.nio.file.Path> entries = Files.list(LEGACY_SESSIONS_DIR)) {
+            try (java.util.stream.Stream<java.nio.file.Path> entries = Files.list(legacyDir)) {
                 return entries.findAny().isPresent();
             }
         } catch (Exception ignored) {
@@ -184,10 +206,67 @@ public final class ProjectPersistence {
 
     private static void ensureDirectories() {
         try {
-            Files.createDirectories(PROJECTS_DIR);
-            Files.createDirectories(WORKSPACES_DIR);
+            Files.createDirectories(projectsDir());
+            Files.createDirectories(workspacesDir());
+            Files.createDirectories(baselinesDir());
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed creating project directories: {}", e.getMessage());
+        }
+    }
+
+    private static Path baselinePath(String projectId) {
+        String safe = projectId == null ? "" : projectId.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+        return baselinesDir().resolve(safe + ".json");
+    }
+
+    public static synchronized boolean hasBaseline(String projectId) {
+        if (projectId == null || P2SBackport.isBlank(projectId)) {
+            return false;
+        }
+        return Files.exists(baselinePath(projectId));
+    }
+
+    public static synchronized WorldCaptureEngine.CaptureBaselineRecord loadBaseline(String projectId) {
+        ensureDirectories();
+        if (projectId == null || P2SBackport.isBlank(projectId)) {
+            return null;
+        }
+        Path path = baselinePath(projectId);
+        if (!Files.exists(path)) {
+            return null;
+        }
+        try {
+            return GSON.fromJson(P2SBackport.readString(path), WorldCaptureEngine.CaptureBaselineRecord.class);
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed loading capture baseline for project {}: {}", projectId, e.getMessage());
+            return null;
+        }
+    }
+
+    public static synchronized boolean saveBaseline(WorldCaptureEngine.CaptureBaselineRecord baseline) {
+        ensureDirectories();
+        if (baseline == null || baseline.projectId == null || P2SBackport.isBlank(baseline.projectId)) {
+            return false;
+        }
+        try {
+            P2SBackport.writeString(baselinePath(baseline.projectId), GSON.toJson(baseline));
+            return true;
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed saving capture baseline for project {}: {}", baseline.projectId, e.getMessage());
+            return false;
+        }
+    }
+
+    public static synchronized boolean deleteBaseline(String projectId) {
+        ensureDirectories();
+        if (projectId == null || P2SBackport.isBlank(projectId)) {
+            return false;
+        }
+        try {
+            return Files.deleteIfExists(baselinePath(projectId));
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed deleting capture baseline for project {}: {}", projectId, e.getMessage());
+            return false;
         }
     }
 
@@ -245,7 +324,7 @@ public final class ProjectPersistence {
     }
 
     private static Path workspaceRoot(String projectId) {
-        return WORKSPACES_DIR.resolve(projectId == null ? "" : projectId.trim());
+        return workspacesDir().resolve(projectId == null ? "" : projectId.trim());
     }
 
     private static Path workspaceFilePath(String projectId, String workspacePath) {
@@ -282,11 +361,12 @@ public final class ProjectPersistence {
         ensureDirectories();
         List<ProjectIndexEntry> entries = new ArrayList<>();
         try {
-            if (!Files.exists(PROJECTS_DIR)) {
+            Path pDir = projectsDir();
+            if (!Files.exists(pDir)) {
                 writeIndex(entries);
                 return;
             }
-            Files.list(PROJECTS_DIR)
+            Files.list(pDir)
                     .filter(path -> path.toString().endsWith(".json"))
                     .map(path -> {
                         try {
@@ -360,7 +440,7 @@ public final class ProjectPersistence {
                     arr.add(obj);
                 });
         try {
-            P2SBackport.writeString(INDEX_PATH, GSON.toJson(arr));
+            P2SBackport.writeString(indexPath(), GSON.toJson(arr));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing project index: {}", e.getMessage());
         }
@@ -471,7 +551,7 @@ public final class ProjectPersistence {
         }
         String id = base;
         int index = 2;
-        while (Files.exists(PROJECTS_DIR.resolve(id + ".json"))) {
+        while (Files.exists(projectsDir().resolve(id + ".json"))) {
             id = base + "-" + index;
             index++;
         }

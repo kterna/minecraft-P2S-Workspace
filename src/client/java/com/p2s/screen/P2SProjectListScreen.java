@@ -44,6 +44,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
     private EditBox nameInput;
     private EditBox descriptionInput;
     private Button createButton;
+    private Button importButton;
     private Button renameButton;
     private String selectedProjectId = "";
     private int scroll = 0;
@@ -121,14 +122,17 @@ public class P2SProjectListScreen extends P2SScreenBase {
             }
         }).bounds(left + 56, bottomY, 60, 20).build());
 
-        createButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.projects.create"), btn -> createProject())
-                .bounds(left + 124, bottomY, 100, 20).build());
+        createButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.projects.create"), btn -> createProject(false))
+                .bounds(left + 122, bottomY, 80, 20).build());
+
+        importButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.projects.import_area"), btn -> createProject(true))
+                .bounds(left + 206, bottomY, 88, 20).build());
 
         renameButton = p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.rename"), btn -> renameProject())
-                .bounds(left + 230, bottomY, 80, 20).build());
+                .bounds(left + 298, bottomY, 72, 20).build());
 
         p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.refresh"), btn -> loadProjects())
-                .bounds(left + 316, bottomY, 60, 20).build());
+                .bounds(left + 374, bottomY, 56, 20).build());
 
         p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.back"), btn -> onClose())
                 .bounds(left + panelWidth - 60, bottomY, 60, 20).build());
@@ -328,7 +332,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
         return null;
     }
 
-    private void createProject() {
+    private void createProject(boolean importWorld) {
         SelectionSnapshot selection = currentSelection();
         if (!selection.complete()) {
             statusText = P2SI18n.tr("screen.p2s.projects.status.selection_required");
@@ -344,6 +348,9 @@ public class P2SProjectListScreen extends P2SScreenBase {
         }
         if (!com.p2s.P2SBackport.isBlank(description)) {
             args.addProperty("description", description);
+        }
+        if (importWorld) {
+            args.addProperty("import_world", true);
         }
 
         loading = true;
@@ -432,6 +439,9 @@ public class P2SProjectListScreen extends P2SScreenBase {
     private void refreshRows() {
         if (createButton != null) {
             createButton.active = !loading && currentSelection().complete();
+        }
+        if (importButton != null) {
+            importButton.active = !loading && currentSelection().complete();
         }
         if (renameButton != null) {
             renameButton.active = !loading && findSelectedProject() != null;
@@ -623,6 +633,9 @@ public class P2SProjectListScreen extends P2SScreenBase {
         if (createButton != null) {
             createButton.active = !loading && selection.complete();
         }
+        if (importButton != null) {
+            importButton.active = !loading && selection.complete();
+        }
 
         if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
             ThemePaint.text(gfx, this.font, statusText, left, this.height - 20, color(statusColor), false);
@@ -640,7 +653,7 @@ public class P2SProjectListScreen extends P2SScreenBase {
             if (findSelectedProject() != null) {
                 renameProject();
             } else {
-                createProject();
+                createProject(false);
             }
             return true;
         }

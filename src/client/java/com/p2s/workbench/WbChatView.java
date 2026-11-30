@@ -202,6 +202,7 @@ public final class WbChatView {
         stickToBottom = (maxScroll == 0 || scrollOffset >= maxScroll - 6);
 
         gfx.enableScissor(listX, listY, listX + listW, listY + listH);
+        regions.pushClip(listX, listY, listW, listH);
         int drawY = listY + 4 - scrollOffset;
 
         if (entries.isEmpty() && !showLiveProgress && !ClientSessionState.isStreaming()) {
@@ -228,6 +229,7 @@ public final class WbChatView {
                 }
             }
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, listX + listW - 4, listY, listH, listH, totalH, scrollOffset);
     }

@@ -762,6 +762,19 @@ public final class StructurePatchEngine {
         return map;
     }
 
+    public static List<PatchModels.BlockOp> materializeOps(StructureBuilder.VbsScriptV2 script) {
+        Map<Int3, BlockState> map = materialize(script);
+        List<PatchModels.BlockOp> ops = new ArrayList<>(map.size());
+        for (Map.Entry<Int3, BlockState> entry : map.entrySet()) {
+            if (entry.getValue() == null || entry.getValue().isAir()) {
+                continue;
+            }
+            ops.add(new PatchModels.BlockOp(entry.getKey().x(), entry.getKey().y(), entry.getKey().z(), entry.getValue()));
+        }
+        ops.sort(BLOCK_OP_COMPARATOR);
+        return ops;
+    }
+
     // ── Override analysis (unchanged) ───────────────────────────────────
 
     public static OverrideStats analyzeOverrides(StructureBuilder.VbsScriptV2 script) {

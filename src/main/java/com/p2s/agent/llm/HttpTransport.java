@@ -190,7 +190,7 @@ public abstract class HttpTransport implements StreamFunction {
                 return result;
             }
         } catch (IOException | RuntimeException ex) {
-            if (signal.isAborted() || call.isCanceled()) {
+            if (signal.isAborted()) {
                 return AgentMessage.Assistant.failure(StopReason.ABORTED, "Operation aborted");
             }
             if (ex instanceof InterruptedIOException) {

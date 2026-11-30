@@ -84,21 +84,72 @@ public final class WbUi {
     public static final class Regions {
         private final List<ClickZone> clicks = new ArrayList<>();
         private final List<TooltipZone> tooltips = new ArrayList<>();
+        private final List<int[]> clipStack = new ArrayList<>();
 
         public void clear() {
             clicks.clear();
             tooltips.clear();
+            clipStack.clear();
+        }
+
+        public void pushClip(int x, int y, int w, int h) {
+            int x1 = x;
+            int y1 = y;
+            int x2 = x + Math.max(0, w);
+            int y2 = y + Math.max(0, h);
+            if (!clipStack.isEmpty()) {
+                int[] cur = clipStack.get(clipStack.size() - 1);
+                x1 = Math.max(x1, cur[0]);
+                y1 = Math.max(y1, cur[1]);
+                x2 = Math.min(x2, cur[2]);
+                y2 = Math.min(y2, cur[3]);
+            }
+            clipStack.add(new int[]{x1, y1, x2, y2});
+        }
+
+        public void popClip() {
+            if (!clipStack.isEmpty()) {
+                clipStack.remove(clipStack.size() - 1);
+            }
         }
 
         public void addClick(int x, int y, int w, int h, Runnable action) {
-            if (action != null && w > 0 && h > 0) {
-                clicks.add(new ClickZone(x, y, x + w, y + h, 0, action));
+            if (action == null || w <= 0 || h <= 0) {
+                return;
+            }
+            int x1 = x;
+            int y1 = y;
+            int x2 = x + w;
+            int y2 = y + h;
+            if (!clipStack.isEmpty()) {
+                int[] cur = clipStack.get(clipStack.size() - 1);
+                x1 = Math.max(x1, cur[0]);
+                y1 = Math.max(y1, cur[1]);
+                x2 = Math.min(x2, cur[2]);
+                y2 = Math.min(y2, cur[3]);
+            }
+            if (x2 > x1 && y2 > y1) {
+                clicks.add(new ClickZone(x1, y1, x2, y2, 0, action));
             }
         }
 
         public void addTooltip(int x, int y, int w, int h, Component tip) {
-            if (tip != null && !tip.getString().isEmpty() && w > 0 && h > 0) {
-                tooltips.add(new TooltipZone(x, y, x + w, y + h, tip));
+            if (tip == null || tip.getString().isEmpty() || w <= 0 || h <= 0) {
+                return;
+            }
+            int x1 = x;
+            int y1 = y;
+            int x2 = x + w;
+            int y2 = y + h;
+            if (!clipStack.isEmpty()) {
+                int[] cur = clipStack.get(clipStack.size() - 1);
+                x1 = Math.max(x1, cur[0]);
+                y1 = Math.max(y1, cur[1]);
+                x2 = Math.min(x2, cur[2]);
+                y2 = Math.min(y2, cur[3]);
+            }
+            if (x2 > x1 && y2 > y1) {
+                tooltips.add(new TooltipZone(x1, y1, x2, y2, tip));
             }
         }
 

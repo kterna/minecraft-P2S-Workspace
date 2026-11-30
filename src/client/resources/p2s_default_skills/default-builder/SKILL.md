@@ -35,6 +35,24 @@ description: "建筑总控规则：定义工作区 TOML 动作协议、v2 工具
 - `sh`：批量检索或轻量文本处理。
 - 每次修改均只进入本地暂存预览，不在回合中途打断玩家应用；全部完成后向玩家汇总改动。
 
+## 常用方块状态约束（简单实用原则）
+- 只在必要时显式填写常见核心状态；勿过度猜测冷门或依赖邻接自动生成的属性（如树叶 `distance`、围墙连接、`waterlogged`）。
+- 高频常用属性参考：
+  - 朝向/轴向：`facing=north|south|east|west|up|down`、`axis=x|y|z`
+  - 楼梯/半砖/活板门：`half=top|bottom`、`type=top|bottom|double`、`open=true|false`
+  - 门：`facing=...`、`half=lower|upper`、`hinge=left|right`、`open=true|false`
+  - 床：`facing=...`、`part=head|foot`
+  - 活塞：`facing=...`、`extended=true|false`
+  - 激活/点亮态：`lit=true|false`、`powered=true|false`
+- 方块 ID 与状态严格校验、无静默回退；不确定某版本属性名或枚举值时先调 `describe_block_state` 查询。
+
+## 导入区域与多步重构工作流（仅在用户要求时执行）
+- 玩家导入世界选区后只会生成原始 `workspace/captured.toml`（空气不写入文件）与基线，**切勿未经请求自动重构**；当玩家要求整理/重构或分析现有建筑时按以下多步流程执行：
+1. 先分析：调 `project_info`、`inspect_world` 与 `read("workspace/captured.toml")` 掌握体量、层次与用料（若项目尚无基线且需捕获现成建筑，可调 `capture_world`）。
+2. 分步拆文件：先规划 `update_plan`，再**分多次调用**按语义模块分别写入工作区文件（如 `workspace/terrain.toml`、`workspace/walls.toml`、`workspace/roof.toml`、`workspace/interior.toml`），使用清晰 `[[part]]` 与 `priority`，勿在单次巨大调用中硬塞全部方块。
+3. 必要方块校验：调 `verify_capture_equivalence` 校验非空气方块的位置与方块种类是否与基线一致（空气不校验，若存在 `missing`/`extra`/`block_mismatch` 则继续迭代修正）。
+4. 程序覆写状态并提交：`verify_capture_equivalence` 返回 `equivalent=true` 后，调 `commit_capture_refactor`（默认 `override_states=true` 会由程序自动保留/覆写基线常见状态差异，并在不破坏现有世界的前提下零写入提交模块化文件）。
+
 ## 任务分流（必须）
 - 内饰、桌椅、厨房、卧室等：`skills/interior-furniture/SKILL.md`
 - 建筑风格、材料语义、屋顶语汇：`skills/style-knowledge/SKILL.md`

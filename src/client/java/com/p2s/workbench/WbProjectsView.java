@@ -559,19 +559,25 @@ public final class WbProjectsView {
         createDescBox.renderBox(gfx, (int) mx, (int) my, 0f);
         curY += 26;
 
-        int clearW = 68;
-        int createW = Math.max(70, w - 16 - clearW - 6);
-        WbUi.button(gfx, regions, font, mx, my, x + 8, curY, createW, 20,
+        int clearW = 54;
+        int gap = 4;
+        int actionW = Math.max(58, (w - 16 - clearW - gap * 2) / 2);
+        WbUi.button(gfx, regions, font, mx, my, x + 8, curY, actionW, 20,
                 P2SI18n.tr("screen.p2s.projects.create").getString(),
                 WbIcons.Icon.PLUS, WbUi.ButtonStyle.PRIMARY, complete && !loading, false, null,
-                () -> createProject(onOpenedToChat));
-        WbUi.button(gfx, regions, font, mx, my, x + 14 + createW, curY, clearW, 20,
+                () -> createProject(onOpenedToChat, false));
+        WbUi.button(gfx, regions, font, mx, my, x + 8 + actionW + gap, curY, actionW, 20,
+                P2SI18n.tr("screen.p2s.projects.import_area").getString(),
+                WbIcons.Icon.FOLDER, WbUi.ButtonStyle.SECONDARY, complete && !loading, false,
+                P2SI18n.tr("screen.p2s.projects.import_area_tip"),
+                () -> createProject(onOpenedToChat, true));
+        WbUi.button(gfx, regions, font, mx, my, x + 8 + (actionW + gap) * 2, curY, clearW, 20,
                 P2SI18n.tr("screen.p2s.wb.projects.clear_sel").getString(),
                 null, WbUi.ButtonStyle.SECONDARY, p1 != null || p2 != null, false, null,
                 ClientSelectionManager::clearSelection);
     }
 
-    private void createProject(Runnable onOpenedToChat) {
+    private void createProject(Runnable onOpenedToChat, boolean importWorld) {
         if (ClientSelectionManager.getPos1() == null || ClientSelectionManager.getPos2() == null) {
             statusMsg = P2SI18n.tr("screen.p2s.projects.status.selection_required").getString();
             statusField = "warning";
@@ -582,6 +588,7 @@ public final class WbProjectsView {
         String desc = createDescBox.getValue().trim();
         if (!P2SBackport.isBlank(name)) args.addProperty("name", name);
         if (!P2SBackport.isBlank(desc)) args.addProperty("description", desc);
+        if (importWorld) args.addProperty("import_world", true);
         loading = true;
         ClientToolBridge.call("create_project", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             loading = false;
