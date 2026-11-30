@@ -21,25 +21,42 @@ base {
 }
 
 repositories {
-	maven {
-		name = 'AliyunPublic'
-		url = 'https://maven.aliyun.com/repository/public'
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'LegacyFabric'
+				url = 'https://maven.legacyfabric.net/'
+			}
+		}
+		filter {
+			includeGroupAndSubgroups 'net.legacyfabric'
+		}
 	}
-	maven {
-		name = 'AliyunCentral'
-		url = 'https://maven.aliyun.com/repository/central'
-	}
-	maven {
-		name = 'BMCLAPI'
-		url = 'https://bmclapi2.bangbang93.com/maven/'
+	if (!providers.environmentVariable('GITHUB_ACTIONS').present) {
+		maven {
+			name = 'AliyunPublic'
+			url = 'https://maven.aliyun.com/repository/public'
+		}
+		maven {
+			name = 'AliyunCentral'
+			url = 'https://maven.aliyun.com/repository/central'
+		}
+		maven {
+			name = 'BMCLAPI'
+			url = 'https://bmclapi2.bangbang93.com/maven/'
+		}
+	} else {
+		// GitHub-hosted runners periodically receive HTTP 429 from repo.maven.apache.org.
+		// Point Loom's MavenRepo (which sits after Loom's local, Fabric, and Mojang repos)
+		// at Google's Maven Central mirror, leaving mavenCentral() below as fallback.
+		def loomCentral = findByName('MavenRepo')
+		if (loomCentral instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository) {
+			loomCentral.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+		}
 	}
 	maven {
 		name = 'Fabric'
 		url = 'https://maven.fabricmc.net/'
-	}
-	maven {
-		name = 'LegacyFabric'
-		url = 'https://maven.legacyfabric.net/'
 	}
 	mavenCentral()
 }
