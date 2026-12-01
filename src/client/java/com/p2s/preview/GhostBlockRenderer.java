@@ -37,7 +37,10 @@ public final class GhostBlockRenderer {
         double maxSq = maxDist * maxDist;
         int budget = FRAME_BUDGET;
 
-        // Focused file first so it keeps its ghosts when the budget runs out.
+        // Pass 1: translucent ghost blocks (focused file first so it keeps budget when frame budget runs out).
+        int[] add = PreviewColors.add();
+        int[] remove = PreviewColors.remove();
+        int[] fileOutline = PreviewColors.file();
         for (int pass = 0; pass < 2; pass++) {
             for (ClientPreviewStore.FilePreview file : files) {
                 boolean focus = !anyFocus || file.path().equals(selected);
@@ -45,8 +48,30 @@ public final class GhostBlockRenderer {
                     continue;
                 }
                 float alpha = focus ? FOCUS_ALPHA : OTHER_ALPHA;
-                int[] add = PreviewColors.add();
-                int[] remove = PreviewColors.remove();
+                for (ClientPreviewStore.Ghost ghost : file.ghosts()) {
+                    double dx = ghost.pos().getX() + 0.5 - cam.x;
+                    double dy = ghost.pos().getY() + 0.5 - cam.y;
+                    double dz = ghost.pos().getZ() + 0.5 - cam.z;
+                    if (dx * dx + dy * dy + dz * dz > maxSq) {
+                        continue;
+                    }
+                    if (ghost.removal() || ghost.state().getRenderShape() != RenderShape.MODEL) {
+                        continue;
+                    }
+                    if (budget-- <= 0) {
+                        continue;
+                    }
+                    context.renderGhostBlock(ghost.state(), ghost.pos(), alpha);
+                }
+            }
+        }
+        // Pass 2: batched line boxes (removals, non-model outlines, and focused file bounds) to avoid thrashing buffers.
+        for (int pass = 0; pass < 2; pass++) {
+            for (ClientPreviewStore.FilePreview file : files) {
+                boolean focus = !anyFocus || file.path().equals(selected);
+                if (focus != (pass == 0)) {
+                    continue;
+                }
                 for (ClientPreviewStore.Ghost ghost : file.ghosts()) {
                     double dx = ghost.pos().getX() + 0.5 - cam.x;
                     double dy = ghost.pos().getY() + 0.5 - cam.y;
@@ -59,17 +84,11 @@ public final class GhostBlockRenderer {
                         // An outline inside an opaque block is hidden by that very block's depth.
                         context.drawLineBox(new AABB(ghost.pos()).inflate(0.006),
                                 color[0] / 255f, color[1] / 255f, color[2] / 255f, focus ? 0.95f : 0.55f);
-                        continue;
                     }
-                    if (budget-- <= 0) {
-                        continue;
-                    }
-                    context.renderGhostBlock(ghost.state(), ghost.pos(), alpha);
                 }
                 if (focus && anyFocus && file.bounds() != null) {
-                    int[] outline = PreviewColors.file();
                     context.drawLineBox(file.bounds().inflate(0.03),
-                            outline[0] / 255f, outline[1] / 255f, outline[2] / 255f, 1f);
+                            fileOutline[0] / 255f, fileOutline[1] / 255f, fileOutline[2] / 255f, 1f);
                 }
             }
         }

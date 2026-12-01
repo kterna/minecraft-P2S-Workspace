@@ -47,4 +47,23 @@ class LineDiffTest {
         assertEquals(2, LineDiff.changedLines(created));
         assertTrue(created.stream().allMatch(row -> row.kind() == LineDiff.Kind.ADD));
     }
+
+    @Test
+    void localizedEditInHugeFileTrimsCommonPrefixAndSuffixWithoutReplaceAll() {
+        StringBuilder before = new StringBuilder();
+        StringBuilder after = new StringBuilder();
+        for (int i = 1; i <= 2600; i++) {
+            String line = "line-" + i + "\n";
+            before.append(line);
+            if (i == 10) {
+                after.append("inserted-a\n").append("inserted-b\n");
+            }
+            after.append(line);
+        }
+        List<LineDiff.Row> rows = LineDiff.diff(before.toString(), after.toString(), 3);
+        assertEquals(2, LineDiff.changedLines(rows));
+        assertTrue(rows.stream().anyMatch(r -> r.kind() == LineDiff.Kind.ADD && "inserted-a".equals(r.text())));
+        assertTrue(rows.stream().anyMatch(r -> r.kind() == LineDiff.Kind.ADD && "inserted-b".equals(r.text())));
+        assertTrue(rows.stream().noneMatch(r -> r.kind() == LineDiff.Kind.REMOVE));
+    }
 }

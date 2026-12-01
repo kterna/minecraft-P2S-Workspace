@@ -86,7 +86,36 @@ public final class LineDiff {
     public static List<Row> diff(String before, String after, int context) {
         String[] a = split(before);
         String[] b = split(after);
-        List<Row> rows = (long) a.length * b.length > MAX_CELLS ? replaceAll(a, b) : lcs(a, b);
+        // Trim identical prefix and suffix first so localized edits in huge (>2000 line) files
+        // still get exact minimal LCS diffs instead of tripping MAX_CELLS into replaceAll.
+        int prefix = 0;
+        int minLen = Math.min(a.length, b.length);
+        while (prefix < minLen && a[prefix].equals(b[prefix])) {
+            prefix++;
+        }
+        int suffix = 0;
+        int maxSuffix = minLen - prefix;
+        while (suffix < maxSuffix && a[a.length - 1 - suffix].equals(b[b.length - 1 - suffix])) {
+            suffix++;
+        }
+        int midN = a.length - prefix - suffix;
+        int midM = b.length - prefix - suffix;
+        List<Row> rows = new ArrayList<>(Math.max(a.length, b.length));
+        for (int i = 0; i < prefix; i++) {
+            rows.add(new Row(Kind.SAME, i + 1, i + 1, a[i], 0));
+        }
+        if (midN > 0 || midM > 0) {
+            if ((long) midN * midM > MAX_CELLS) {
+                replaceAllRange(rows, a, prefix, midN, b, prefix, midM);
+            } else {
+                lcsRange(rows, a, prefix, midN, b, prefix, midM);
+            }
+        }
+        int sufA = a.length - suffix;
+        int sufB = b.length - suffix;
+        for (int i = 0; i < suffix; i++) {
+            rows.add(new Row(Kind.SAME, sufA + i + 1, sufB + i + 1, a[sufA + i], 0));
+        }
         return fold(rows, context);
     }
 
@@ -107,43 +136,37 @@ public final class LineDiff {
         return text.replace("\r\n", "\n").split("\n", -1);
     }
 
-    private static List<Row> lcs(String[] a, String[] b) {
-        int n = a.length;
-        int m = b.length;
+    private static void lcsRange(List<Row> rows, String[] a, int aOff, int n, String[] b, int bOff, int m) {
         int[][] len = new int[n + 1][m + 1];
         for (int i = n - 1; i >= 0; i--) {
             for (int j = m - 1; j >= 0; j--) {
-                len[i][j] = a[i].equals(b[j]) ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+                len[i][j] = a[aOff + i].equals(b[bOff + j]) ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
             }
         }
-        List<Row> rows = new ArrayList<>();
         int i = 0;
         int j = 0;
         while (i < n || j < m) {
-            if (i < n && j < m && a[i].equals(b[j])) {
-                rows.add(new Row(Kind.SAME, i + 1, j + 1, a[i], 0));
+            if (i < n && j < m && a[aOff + i].equals(b[bOff + j])) {
+                rows.add(new Row(Kind.SAME, aOff + i + 1, bOff + j + 1, a[aOff + i], 0));
                 i++;
                 j++;
             } else if (j < m && (i == n || len[i][j + 1] >= len[i + 1][j])) {
-                rows.add(new Row(Kind.ADD, 0, j + 1, b[j], 0));
+                rows.add(new Row(Kind.ADD, 0, bOff + j + 1, b[bOff + j], 0));
                 j++;
             } else {
-                rows.add(new Row(Kind.REMOVE, i + 1, 0, a[i], 0));
+                rows.add(new Row(Kind.REMOVE, aOff + i + 1, 0, a[aOff + i], 0));
                 i++;
             }
         }
-        return rows;
     }
 
-    private static List<Row> replaceAll(String[] a, String[] b) {
-        List<Row> rows = new ArrayList<>();
-        for (int i = 0; i < a.length; i++) {
-            rows.add(new Row(Kind.REMOVE, i + 1, 0, a[i], 0));
+    private static void replaceAllRange(List<Row> rows, String[] a, int aOff, int n, String[] b, int bOff, int m) {
+        for (int i = 0; i < n; i++) {
+            rows.add(new Row(Kind.REMOVE, aOff + i + 1, 0, a[aOff + i], 0));
         }
-        for (int j = 0; j < b.length; j++) {
-            rows.add(new Row(Kind.ADD, 0, j + 1, b[j], 0));
+        for (int j = 0; j < m; j++) {
+            rows.add(new Row(Kind.ADD, 0, bOff + j + 1, b[bOff + j], 0));
         }
-        return rows;
     }
 
     private static List<Row> fold(List<Row> rows, int context) {

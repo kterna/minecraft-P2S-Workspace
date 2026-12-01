@@ -70,7 +70,8 @@ public final class WbFilesView {
     }
 
     public boolean hasFocusedInput() {
-        return P2SWidgetCompat.isFocused(promptBox) || (editing && inlineEditor.isFocused());
+        return (promptMode != PromptMode.NONE && P2SWidgetCompat.isVisible(promptBox) && P2SWidgetCompat.isFocused(promptBox))
+                || (editing && inlineEditor.isFocused());
     }
 
     public void openPath(String path) {
@@ -283,7 +284,10 @@ public final class WbFilesView {
             rightCursor -= cancelW;
             WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, cancelW, 18,
                     P2SI18n.tr("screen.p2s.wb.cancel").getString(),
-                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> editing = false);
+                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
+                        editing = false;
+                        inlineEditor.setFocused(false);
+                    });
             rightCursor -= saveW + 4;
             WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, saveW, 18,
                     P2SI18n.tr("screen.p2s.wb.files.stage_save").getString(),
@@ -435,6 +439,7 @@ public final class WbFilesView {
         }
         PromptMode mode = promptMode;
         promptMode = PromptMode.NONE;
+        P2SWidgetCompat.setFocused(promptBox, false);
         if (mode == PromptMode.CREATE_FILE) {
             JsonObject args = new JsonObject();
             args.addProperty("path", val);
@@ -597,20 +602,24 @@ public final class WbFilesView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (promptMode != PromptMode.NONE && P2SWidgetCompat.isFocused(promptBox)) {
+        if (promptMode != PromptMode.NONE) {
             if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 promptMode = PromptMode.NONE;
+                P2SWidgetCompat.setFocused(promptBox, false);
                 return true;
             }
-            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
-                submitPrompt(ClientSessionState.getSelectedWorkspacePath());
-                return true;
+            if (P2SWidgetCompat.isFocused(promptBox)) {
+                if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
+                    submitPrompt(ClientSessionState.getSelectedWorkspacePath());
+                    return true;
+                }
+                return P2SWidgetCompat.keyPressed(promptBox, keyCode, scanCode, modifiers);
             }
-            return P2SWidgetCompat.keyPressed(promptBox, keyCode, scanCode, modifiers);
         }
         if (editing && inlineEditor.isFocused()) {
             if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 editing = false;
+                inlineEditor.setFocused(false);
                 return true;
             }
             return inlineEditor.keyPressed(keyCode, modifiers);

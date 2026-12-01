@@ -56,7 +56,8 @@ public final class WbSessionsView {
     }
 
     public boolean hasFocusedInput() {
-        return P2SWidgetCompat.isFocused(checkpointInput) || P2SWidgetCompat.isFocused(cpRenameBox);
+        return (P2SWidgetCompat.isVisible(checkpointInput) && P2SWidgetCompat.isFocused(checkpointInput))
+                || (P2SWidgetCompat.isVisible(cpRenameBox) && P2SWidgetCompat.isFocused(cpRenameBox));
     }
 
     public void onActivated() {
@@ -341,6 +342,7 @@ public final class WbSessionsView {
         String nextLabel = cpRenameBox.getValue().trim();
         if (nextLabel.isEmpty()) return;
         renamingCheckpointId = "";
+        P2SWidgetCompat.setFocused(cpRenameBox, false);
         JsonObject payload = new JsonObject();
         payload.addProperty("checkpoint_id", cp.id());
         payload.addProperty("label", nextLabel);
@@ -363,14 +365,15 @@ public final class WbSessionsView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (P2SWidgetCompat.isFocused(cpRenameBox)) {
+        if (!P2SBackport.isBlank(renamingCheckpointId) && P2SWidgetCompat.isVisible(cpRenameBox) && P2SWidgetCompat.isFocused(cpRenameBox)) {
             if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 renamingCheckpointId = "";
+                P2SWidgetCompat.setFocused(cpRenameBox, false);
                 return true;
             }
             return P2SWidgetCompat.keyPressed(cpRenameBox, keyCode, scanCode, modifiers);
         }
-        if (P2SWidgetCompat.isFocused(checkpointInput)) {
+        if (P2SWidgetCompat.isVisible(checkpointInput) && P2SWidgetCompat.isFocused(checkpointInput)) {
             if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 createCheckpoint();
                 return true;
@@ -381,8 +384,8 @@ public final class WbSessionsView {
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        if (P2SWidgetCompat.isFocused(cpRenameBox)) return P2SWidgetCompat.charTyped(cpRenameBox, ch, modifiers);
-        if (P2SWidgetCompat.isFocused(checkpointInput)) return P2SWidgetCompat.charTyped(checkpointInput, ch, modifiers);
+        if (!P2SBackport.isBlank(renamingCheckpointId) && P2SWidgetCompat.isVisible(cpRenameBox) && P2SWidgetCompat.isFocused(cpRenameBox)) return P2SWidgetCompat.charTyped(cpRenameBox, ch, modifiers);
+        if (P2SWidgetCompat.isVisible(checkpointInput) && P2SWidgetCompat.isFocused(checkpointInput)) return P2SWidgetCompat.charTyped(checkpointInput, ch, modifiers);
         return false;
     }
 

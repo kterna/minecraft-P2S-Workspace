@@ -124,10 +124,10 @@ public final class WbProjectsView {
     }
 
     public boolean hasFocusedInput() {
-        return P2SWidgetCompat.isFocused(searchBox)
-                || P2SWidgetCompat.isFocused(createNameBox)
-                || P2SWidgetCompat.isFocused(createDescBox)
-                || P2SWidgetCompat.isFocused(renameBox);
+        return (P2SWidgetCompat.isVisible(searchBox) && P2SWidgetCompat.isFocused(searchBox))
+                || (P2SWidgetCompat.isVisible(createNameBox) && P2SWidgetCompat.isFocused(createNameBox))
+                || (P2SWidgetCompat.isVisible(createDescBox) && P2SWidgetCompat.isFocused(createDescBox))
+                || (P2SWidgetCompat.isVisible(renameBox) && P2SWidgetCompat.isFocused(renameBox));
     }
 
     public void onActivated() {
@@ -629,6 +629,7 @@ public final class WbProjectsView {
         String nextName = renameBox.getValue().trim();
         if (nextName.isEmpty()) return;
         renamingId = "";
+        P2SWidgetCompat.setFocused(renameBox, false);
         JsonObject args = new JsonObject();
         args.addProperty("id", entry.id());
         args.addProperty("name", nextName);
@@ -648,24 +649,25 @@ public final class WbProjectsView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (P2SWidgetCompat.isFocused(renameBox)) {
+        if (!P2SBackport.isBlank(renamingId) && P2SWidgetCompat.isVisible(renameBox) && P2SWidgetCompat.isFocused(renameBox)) {
             if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 renamingId = "";
+                P2SWidgetCompat.setFocused(renameBox, false);
                 return true;
             }
             return P2SWidgetCompat.keyPressed(renameBox, keyCode, scanCode, modifiers);
         }
-        if (P2SWidgetCompat.isFocused(searchBox)) return P2SWidgetCompat.keyPressed(searchBox, keyCode, scanCode, modifiers);
-        if (P2SWidgetCompat.isFocused(createNameBox)) return P2SWidgetCompat.keyPressed(createNameBox, keyCode, scanCode, modifiers);
-        if (P2SWidgetCompat.isFocused(createDescBox)) return P2SWidgetCompat.keyPressed(createDescBox, keyCode, scanCode, modifiers);
+        if (P2SWidgetCompat.isVisible(searchBox) && P2SWidgetCompat.isFocused(searchBox)) return P2SWidgetCompat.keyPressed(searchBox, keyCode, scanCode, modifiers);
+        if (P2SWidgetCompat.isVisible(createNameBox) && P2SWidgetCompat.isFocused(createNameBox)) return P2SWidgetCompat.keyPressed(createNameBox, keyCode, scanCode, modifiers);
+        if (P2SWidgetCompat.isVisible(createDescBox) && P2SWidgetCompat.isFocused(createDescBox)) return P2SWidgetCompat.keyPressed(createDescBox, keyCode, scanCode, modifiers);
         return false;
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        if (P2SWidgetCompat.isFocused(renameBox)) return P2SWidgetCompat.charTyped(renameBox, ch, modifiers);
-        if (P2SWidgetCompat.isFocused(searchBox)) return P2SWidgetCompat.charTyped(searchBox, ch, modifiers);
-        if (P2SWidgetCompat.isFocused(createNameBox)) return P2SWidgetCompat.charTyped(createNameBox, ch, modifiers);
-        if (P2SWidgetCompat.isFocused(createDescBox)) return P2SWidgetCompat.charTyped(createDescBox, ch, modifiers);
+        if (!P2SBackport.isBlank(renamingId) && P2SWidgetCompat.isVisible(renameBox) && P2SWidgetCompat.isFocused(renameBox)) return P2SWidgetCompat.charTyped(renameBox, ch, modifiers);
+        if (P2SWidgetCompat.isVisible(searchBox) && P2SWidgetCompat.isFocused(searchBox)) return P2SWidgetCompat.charTyped(searchBox, ch, modifiers);
+        if (P2SWidgetCompat.isVisible(createNameBox) && P2SWidgetCompat.isFocused(createNameBox)) return P2SWidgetCompat.charTyped(createNameBox, ch, modifiers);
+        if (P2SWidgetCompat.isVisible(createDescBox) && P2SWidgetCompat.isFocused(createDescBox)) return P2SWidgetCompat.charTyped(createDescBox, ch, modifiers);
         return false;
     }
 

@@ -61,7 +61,8 @@ public final class WbChatView {
     }
 
     public boolean hasFocusedInput() {
-        return P2SWidgetCompat.isFocused(inputBox) || P2SWidgetCompat.isFocused(customChoiceBox);
+        return (P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox))
+                || (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox));
     }
 
     public void render(
@@ -802,9 +803,9 @@ public final class WbChatView {
             curY += 17;
         }
 
-        int atW = 54;
-        int sendW = 56;
-        int boxW = Math.max(60, w - 18 - atW - sendW);
+        int atW = w < 210 ? 44 : 54;
+        int sendW = w < 210 ? 48 : 56;
+        int boxW = Math.max(36, w - 20 - atW - sendW);
 
         WbUi.button(gfx, regions, font, mx, my, x + 6, curY + 1, atW, 20,
                 P2SI18n.tr("screen.p2s.wb.chat.attach").getString(),
@@ -836,7 +837,8 @@ public final class WbChatView {
             WbUi.drawProgressBar(gfx, barX, footY + 2, barW, 5, Math.min(1f, (float) used / max),
                     ((float) used / max) > 0.78f ? WbUi.c("warning") : WbUi.c("accent"));
         } else {
-            gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.chat.composer_tip").getString(), x + 8, footY, WbUi.c("faint"), false);
+            gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.chat.composer_tip").getString(), Math.max(20, w - 16)),
+                    x + 8, footY, WbUi.c("faint"), false);
         }
     }
 
@@ -902,18 +904,19 @@ public final class WbChatView {
             atPickerOpen = false;
             return true;
         }
-        if (P2SWidgetCompat.isFocused(customChoiceBox)) {
+        if (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox)) {
             if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 String val = customChoiceBox.getValue().trim();
                 if (!P2SBackport.isBlank(val)) {
                     customChoiceBox.setValue("");
+                    P2SWidgetCompat.setFocused(customChoiceBox, false);
                     ClientAgentManager.submitCustomChoice(val);
                 }
                 return true;
             }
             return P2SWidgetCompat.keyPressed(customChoiceBox, keyCode, scanCode, modifiers);
         }
-        if (P2SWidgetCompat.isFocused(inputBox)) {
+        if (P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
             if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 submitComposer();
                 return true;
@@ -924,10 +927,10 @@ public final class WbChatView {
     }
 
     public boolean charTyped(char ch, int modifiers) {
-        if (P2SWidgetCompat.isFocused(customChoiceBox)) {
+        if (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox)) {
             return P2SWidgetCompat.charTyped(customChoiceBox, ch, modifiers);
         }
-        if (P2SWidgetCompat.isFocused(inputBox)) {
+        if (P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
             return P2SWidgetCompat.charTyped(inputBox, ch, modifiers);
         }
         return false;

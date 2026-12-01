@@ -50,7 +50,6 @@ public final class P2SWorldRenderCompat {
         pose.pushPose();
         pose.translate(-cam.x, -cam.y, -cam.z);
         renderer.accept(new RenderContext() {
-            private VertexConsumer lineBuffer;
             private MultiBufferSource lastAlphaBuffers;
             private float lastAlpha = -1f;
 
@@ -61,9 +60,8 @@ public final class P2SWorldRenderCompat {
 
             @Override
             public void drawLineBox(AABB worldBox, float r, float g, float b, float a) {
-                if (lineBuffer == null) {
-                    lineBuffer = buffers.getBuffer(RenderTypes.lines());
-                }
+                // Re-acquire fresh buffer: interleaved translucent draws flush non-fixed RenderTypes.lines().
+                VertexConsumer lineBuffer = buffers.getBuffer(RenderTypes.lines());
                 drawEdges(pose.last(), lineBuffer, worldBox, r, g, b, a);
             }
 

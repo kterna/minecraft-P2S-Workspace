@@ -94,7 +94,7 @@ public final class WbReviewView {
     }
 
     public boolean hasFocusedInput() {
-        return P2SWidgetCompat.isFocused(discardReasonBox);
+        return discardReasonOpen && P2SWidgetCompat.isVisible(discardReasonBox) && P2SWidgetCompat.isFocused(discardReasonBox);
     }
 
     public void render(
@@ -455,11 +455,15 @@ public final class WbReviewView {
                         String reason = discardReasonBox.getValue().trim();
                         discardReasonOpen = false;
                         discardReasonBox.setValue("");
+                        P2SWidgetCompat.setFocused(discardReasonBox, false);
                         ClientAgentManager.submitPatchDiscard(reason);
                     });
             WbUi.button(gfx, regions, font, mx, my, x + 12 + confW, btnY, 56, 19,
                     P2SI18n.tr("screen.p2s.wb.cancel").getString(),
-                    null, WbUi.ButtonStyle.SECONDARY, true, false, null, () -> discardReasonOpen = false);
+                    null, WbUi.ButtonStyle.SECONDARY, true, false, null, () -> {
+                        discardReasonOpen = false;
+                        P2SWidgetCompat.setFocused(discardReasonBox, false);
+                    });
             return;
         }
 
@@ -496,8 +500,9 @@ public final class WbReviewView {
         sArgs.addProperty("path", path);
         sArgs.addProperty("committed", false);
 
-        CompletableFuture<JsonObject> committedFut = ClientToolBridge.call("read_workspace_file", cArgs);
-        CompletableFuture<JsonObject> stagedFut = ClientToolBridge.call("read_workspace_file", sArgs);
+        // Use workspace_text (full untruncated TOML) so large files (>12KB) produce accurate diffs.
+        CompletableFuture<JsonObject> committedFut = ClientToolBridge.call("workspace_text", cArgs);
+        CompletableFuture<JsonObject> stagedFut = ClientToolBridge.call("workspace_text", sArgs);
         committedFut.thenCombine(stagedFut, (cRes, sRes) -> {
             String cToml = extractToml(cRes);
             String sToml = extractToml(sRes);
@@ -562,12 +567,24 @@ public final class WbReviewView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (discardReasonOpen && P2SWidgetCompat.isFocused(discardReasonBox)) {
+        if (discardReasonOpen) {
             if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 discardReasonOpen = false;
+                P2SWidgetCompat.setFocused(discardReasonBox, false);
                 return true;
             }
-            return P2SWidgetCompat.keyPressed(discardReasonBox, keyCode, scanCode, modifiers);
+            if (P2SWidgetCompat.isFocused(discardReasonBox)) {
+                if ((keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER)
+                        && !ClientAgentManager.isAgentRunning()) {
+                    String reason = discardReasonBox.getValue().trim();
+                    discardReasonOpen = false;
+                    discardReasonBox.setValue("");
+                    P2SWidgetCompat.setFocused(discardReasonBox, false);
+                    ClientAgentManager.submitPatchDiscard(reason);
+                    return true;
+                }
+                return P2SWidgetCompat.keyPressed(discardReasonBox, keyCode, scanCode, modifiers);
+            }
         }
         return false;
     }

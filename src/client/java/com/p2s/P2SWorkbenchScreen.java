@@ -269,6 +269,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                     previewFullscreen,
                     () -> {
                         previewFullscreen = !previewFullscreen;
+                        if (previewFullscreen) {
+                            blurAllEditBoxes();
+                        }
                         ensureRegionPreviewActive();
                     },
                     () -> {
@@ -832,6 +835,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         if (keyCode == P2SInputCompat.KEY_F11 && stage.showsPreview && !previewWindow.isCollapsed()) {
             previewFullscreen = !previewFullscreen;
+            if (previewFullscreen) {
+                blurAllEditBoxes();
+            }
             ensureRegionPreviewActive();
             return true;
         }
@@ -869,13 +875,13 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
 
         if (keyCode == P2SInputCompat.KEY_ESCAPE) {
-            if (hasAnyFocusedInput()) {
-                blurAllEditBoxes();
-                return true;
-            }
             if (previewFullscreen) {
                 previewFullscreen = false;
                 ensureRegionPreviewActive();
+                return true;
+            }
+            if (hasAnyFocusedInput()) {
+                blurAllEditBoxes();
                 return true;
             }
             onClose();

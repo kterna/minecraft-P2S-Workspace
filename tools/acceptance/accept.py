@@ -33,6 +33,7 @@ EXTRA_SCENARIOS = {
     'preview-focused': ('preview_suite', 'PreviewAcceptance'),
     'race': ('race_suite', 'RaceAcceptance'),
     'workbench': ('workbench_suite', 'WorkbenchAcceptance'),
+    'edge-ux': ('edge_ux_suite', 'EdgeUxAcceptance'),
 }
 PREVIEW_BRIDGE_SCENARIOS = {'preview','preview-focused','race','workbench'}
 

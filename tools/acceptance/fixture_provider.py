@@ -119,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if self.path != '/v1/chat/completions':
+        if urlsplit(self.path).path != '/v1/chat/completions':
             self.send_error(404)
             return
         if self.headers.get('Authorization') != 'Bearer ' + self.server.key:
@@ -134,14 +134,17 @@ class Handler(BaseHTTPRequestHandler):
             outcome = None
             from workbench_fixture import workbench_reply
             outcome = workbench_reply(body, self.server.run_dir)
-            if any(m.get('role') == 'user' and str(m.get('content', '')).startswith('P2S-RACE-') for m in body.get('messages', [])):
+            if outcome is None and any(m.get('role') == 'user' and 'P2S-EDGE-' in str(m.get('content', '')) for m in body.get('messages', [])):
+                from edge_ux_fixture import edge_ux_reply
+                outcome = edge_ux_reply(body, self.server.run_dir)
+            if outcome is None and any(m.get('role') == 'user' and str(m.get('content', '')).startswith('P2S-RACE-') for m in body.get('messages', [])):
                 from race_fixture import race_reply
                 outcome = race_reply(body, self.server.run_dir)
             case, tag, msg, finish = outcome if outcome is not None else reply(body)
         except (ValueError, TypeError, KeyError):
             self.send_error(400)
             return
-        audit = {'case':case, 'tag':tag, 'messages':len(body['messages']), 'stream':bool(body.get('stream')),
+        audit = {'case':case, 'tag':tag, 'request_path':self.path, 'messages':len(body['messages']), 'stream':bool(body.get('stream')),
                  'finish':finish, 'tool_results':[
                      m.get('tool_call_id') for m in body['messages'] if m.get('role') == 'tool'],
                  'sent_tools':[c['function']['name'] for c in msg.get('tool_calls', [])]}

@@ -235,10 +235,10 @@ public final class WbSettingsView {
 
     public boolean hasFocusedInput() {
         for (P2SThemedEditBox b : widgets()) {
-            if (P2SWidgetCompat.isFocused(b)) return true;
+            if (P2SWidgetCompat.isVisible(b) && P2SWidgetCompat.isFocused(b)) return true;
         }
-        return (activeTab == SubTab.LLM && extraInstructionsEditor.isFocused())
-                || (activeTab == SubTab.SKILLS && skillBodyEditor.isFocused());
+        return (activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.isFocused())
+                || (activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.isFocused());
     }
 
     public void setActiveTab(SubTab tab) {
