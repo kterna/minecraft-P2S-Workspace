@@ -125,4 +125,46 @@ class WorldCaptureEngineTest {
         assertEquals(1, report.blockMismatch);
         assertEquals(2, report.outOfBounds);
     }
+
+    @Test
+    void airCarvingOmittedModeAndWorkspaceBoundsAndTomlEdgeCases() {
+        // Omitted action mode defaults to solid in PatchValidator
+        StructureBuilder.VbsScriptV2 script = new StructureBuilder.VbsScriptV2();
+        script.palette.put("stone", "minecraft:stone");
+        script.palette.put("oak.planks", "minecraft:oak_planks");
+        StructureBuilder.StructurePart part = new StructureBuilder.StructurePart();
+        part.name = "walls";
+        StructureBuilder.VbsAction box = new StructureBuilder.VbsAction();
+        box.type = "box";
+        box.block = "stone";
+        box.from = Arrays.asList(0, 0, 0);
+        box.to = Arrays.asList(1, 0, 1);
+        box.mode = "";
+        part.actions.add(box);
+        script.structures.add(part);
+
+        PatchModels.ValidationResult validation = new PatchModels.ValidationResult();
+        PatchValidator.validatePartBasics(script, validation);
+        PatchValidator.validateBounds(script, new net.minecraft.core.Vec3i(4, 4, 4), validation);
+        assertTrue(validation.ok, String.join("; ", validation.errors));
+
+        // Out-of-bounds overrides filtered when workspaceSize is supplied
+        List<VoxelEntry> overrides = Arrays.asList(
+                new VoxelEntry(1, 0, 1, "minecraft:oak_stairs", Collections.singletonMap("facing", "east"),
+                        "minecraft:oak_stairs[facing=east]", "minecraft:oak_stairs[facing=east]"),
+                new VoxelEntry(5, 0, 5, "minecraft:oak_stairs", Collections.singletonMap("facing", "west"),
+                        "minecraft:oak_stairs[facing=west]", "minecraft:oak_stairs[facing=west]")
+        );
+        int applied = WorldCaptureEngine.applyStateOverridesToScript(
+                script, BlockPos.ZERO, BlockPos.ZERO, new net.minecraft.core.Vec3i(4, 4, 4), overrides, 1000);
+        assertEquals(1, applied);
+
+        // Quoted palette keys and trailing escaped backslashes before comments roundtrip cleanly
+        part.actions.get(0).mode = "solid";
+        String toml = WorkspaceTomlCodec.write(WorkspaceTomlCodec.fromWorkspace(null, script))
+                .replace("name = \"walls\"", "name = \"walls\\\\\" # trailing comment");
+        WorkspaceTomlCodec.WorkspaceTomlDocument parsed = WorkspaceTomlCodec.parse(toml);
+        assertEquals("minecraft:oak_planks", parsed.palette.get("oak.planks"));
+        assertEquals("walls\\", parsed.parts.get(0).name);
+    }
 }

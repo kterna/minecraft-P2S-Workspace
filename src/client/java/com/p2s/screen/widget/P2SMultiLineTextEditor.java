@@ -47,7 +47,6 @@ public class P2SMultiLineTextEditor {
         this.width = Math.max(24, width);
         this.height = Math.max(28, height);
         clampScroll();
-        ensureCursorVisible();
     }
 
     public void setMaxLength(int maxLength) {

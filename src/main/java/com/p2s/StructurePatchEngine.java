@@ -133,7 +133,9 @@ public final class StructurePatchEngine {
         if (a == null && b == null) return true;
         if (a == null || b == null) return false;
         if (!Objects.equals(normalize(a.type), normalize(b.type))) return false;
-        if (!Objects.equals(normalize(a.block), normalize(b.block))) return false;
+        String blockA = a.block == null ? "" : a.block.trim();
+        String blockB = b.block == null ? "" : b.block.trim();
+        if (!Objects.equals(blockA, blockB)) return false;
         if (!Objects.equals(normalize(a.mode), normalize(b.mode))) return false;
         if (!Objects.equals(normalize(a.axis), normalize(b.axis))) return false;
         if (!Objects.equals(normalize(a.facing), normalize(b.facing))) return false;
@@ -1200,7 +1202,7 @@ public final class StructurePatchEngine {
         return new int[]{list.get(0), list.get(1), list.get(2)};
     }
 
-    private static final class Int3 {
+    public static final class Int3 {
         private final int x;
         private final int y;
         private final int z;

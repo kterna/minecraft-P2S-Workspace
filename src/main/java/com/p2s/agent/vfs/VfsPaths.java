@@ -75,11 +75,12 @@ public final class VfsPaths {
             char c = glob.charAt(i);
             if (c == '*') {
                 if (i + 1 < glob.length() && glob.charAt(i + 1) == '*') {
-                    regex.append(".*");
                     i++;
                     if (i + 1 < glob.length() && glob.charAt(i + 1) == '/') {
                         i++;
-                        regex.append("/?");
+                        regex.append("(?:.*/)?");
+                    } else {
+                        regex.append(".*");
                     }
                 } else {
                     regex.append("[^/]*");

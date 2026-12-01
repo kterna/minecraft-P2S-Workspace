@@ -305,14 +305,17 @@ public final class ScriptSandbox {
             cx.putThreadLocal(SIGNAL_KEY, scriptSignal);
             ScriptableObject scope = cx.initSafeStandardObjects();
             state.install(cx, scope);
+            if (scriptSignal.isAborted()) {
+                return state.result(false, abortedReason(scriptSignal), started, options);
+            }
             cx.evaluateString(scope, PRELUDE, "prelude", 1, null);
             Object value = cx.evaluateString(scope, "(function(){ " + source + "\n})()", "script", 1, null);
             if (!Undefined.isUndefined(value) && value != null) {
                 state.text(cx, scope, value);
             }
-            return state.commitAndFinish(started);
+            return state.commitAndFinish(started, options);
         } catch (ExitSignal exit) {
-            return state.commitAndFinish(started);
+            return state.commitAndFinish(started, options);
         } catch (StopSignal stop) {
             return state.result(false, stop.getMessage(), started, options);
         } catch (JavaScriptException ex) {
@@ -433,15 +436,25 @@ public final class ScriptSandbox {
             if (signalObj instanceof AbortSignal) {
                 AbortSignal signal = (AbortSignal) signalObj;
                 if (signal.isAborted()) {
-                    throw new StopSignal(com.p2s.P2SBackport.isBlank(signal.reason()) ? "Script stopped" : signal.reason());
+                    throw new StopSignal(abortedReason(signal));
                 }
             }
             Runtime runtime = Runtime.getRuntime();
+            long maxMemory = runtime.maxMemory();
             long used = runtime.totalMemory() - runtime.freeMemory();
-            if (used > runtime.maxMemory() * 0.9) {
-                throw new StopSignal("Script stopped: the game is low on memory; process less data per script");
+            if (used > maxMemory * 0.9) {
+                // Reclaim uncollected garbage (such as test fixture registries) before rejecting the script.
+                System.gc();
+                used = runtime.totalMemory() - runtime.freeMemory();
+                if (used > maxMemory * 0.9) {
+                    throw new StopSignal("Script stopped: the game is low on memory; process less data per script");
+                }
             }
         }
+    }
+
+    private static String abortedReason(AbortSignal signal) {
+        return signal == null || com.p2s.P2SBackport.isBlank(signal.reason()) ? "Script stopped" : signal.reason();
     }
 
     /** Per-run state and host functions. */
@@ -661,7 +674,7 @@ public final class ScriptSandbox {
 
         private JsonObject callTool(String name, JsonObject args) {
             AgentTool tool = tools.get(name);
-            if (calls.size() >= MAX_NESTED_CALLS) {
+            if (callCount() >= MAX_NESTED_CALLS) {
                 throw new StopSignal("Script exceeded " + MAX_NESTED_CALLS + " tool calls");
             }
             long started = System.nanoTime();
@@ -671,12 +684,18 @@ public final class ScriptSandbox {
             } catch (AbortSignal.AbortedException ex) {
                 throw new StopSignal(ex.getMessage());
             } catch (Exception ex) {
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                if (toolSignal.isAborted()) {
+                    throw new StopSignal(abortedReason(toolSignal));
+                }
                 String message = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
                 record(name, false, message, started);
                 throw new ToolFailure(name + ": " + message, null);
             }
             if (toolSignal.isAborted()) {
-                throw new StopSignal(toolSignal.reason());
+                throw new StopSignal(abortedReason(toolSignal));
             }
             JsonObject payload = result.content();
             if (result.isError()) {
@@ -686,6 +705,14 @@ public final class ScriptSandbox {
             }
             record(name, true, "", started);
             return payload;
+        }
+
+        private synchronized int callCount() {
+            return calls.size();
+        }
+
+        private synchronized List<NestedCall> snapshotCalls() {
+            return com.p2s.P2SBackport.listCopyOf(calls);
         }
 
         private synchronized void record(String name, boolean ok, String error, long started) {
@@ -698,7 +725,7 @@ public final class ScriptSandbox {
             for (JsonElement element : requests) {
                 items.add(element.isJsonObject() ? element.getAsJsonObject() : new JsonObject());
             }
-            if (calls.size() + items.size() > MAX_NESTED_CALLS) {
+            if (callCount() + items.size() > MAX_NESTED_CALLS) {
                 throw new StopSignal("Script exceeded " + MAX_NESTED_CALLS + " tool calls");
             }
             JsonObject[] results = new JsonObject[items.size()];
@@ -796,19 +823,23 @@ public final class ScriptSandbox {
             }
         }
 
-        Result commitAndFinish(long started) {
+        Result commitAndFinish(long started, Options options) {
+            if (signal.isAborted() || (toolSignal != null && toolSignal.isAborted())) {
+                AbortSignal abortedSignal = toolSignal != null && toolSignal.isAborted() ? toolSignal : signal;
+                return result(false, abortedReason(abortedSignal), started, options);
+            }
             List<OverlayFs.CommitResult> commits = fs.hasChanges() ? fs.commit() : com.p2s.P2SBackport.listOf();
             boolean ok = commits.stream().allMatch(OverlayFs.CommitResult::ok);
             String error = ok ? "" : "Some files could not be staged; see files[]";
             return new Result(ok, clip(output.toString(), maxOutput), String.join("\n", console), error,
-                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), com.p2s.P2SBackport.listCopyOf(calls), commits,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), snapshotCalls(), commits,
                     ok ? com.p2s.P2SBackport.mapCopyOf(nonNullUpdates()) : com.p2s.P2SBackport.mapOf());
         }
 
         Result result(boolean ok, String error, long started, Options options) {
             return new Result(ok, clip(output.toString(), options.maxOutputChars()), String.join("\n", console),
                     error == null ? "" : error, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
-                    com.p2s.P2SBackport.listCopyOf(calls), com.p2s.P2SBackport.listOf(), com.p2s.P2SBackport.mapOf());
+                    snapshotCalls(), com.p2s.P2SBackport.listOf(), com.p2s.P2SBackport.mapOf());
         }
 
         private Map<String, JsonElement> nonNullUpdates() {

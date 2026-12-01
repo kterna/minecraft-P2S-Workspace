@@ -1,6 +1,7 @@
 package com.p2s.workbench;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -18,13 +19,19 @@ public final class LineDiff {
         private final int newLine;
         private final String text;
         private final int folded;
+        private final List<Row> hiddenRows;
 
         public Row(Kind kind, int oldLine, int newLine, String text, int folded) {
+            this(kind, oldLine, newLine, text, folded, Collections.emptyList());
+        }
+
+        public Row(Kind kind, int oldLine, int newLine, String text, int folded, List<Row> hiddenRows) {
             this.kind = kind;
             this.oldLine = oldLine;
             this.newLine = newLine;
             this.text = text;
             this.folded = folded;
+            this.hiddenRows = hiddenRows == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(hiddenRows));
         }
 
         public Kind kind() {
@@ -45,6 +52,10 @@ public final class LineDiff {
 
         public int folded() {
             return folded;
+        }
+
+        public List<Row> hiddenRows() {
+            return hiddenRows;
         }
 
         @Override
@@ -156,7 +167,7 @@ public final class LineDiff {
             }
             out.addAll(rows.subList(start, start + keepHead));
             int folded = end - start - keepHead - keepTail;
-            out.add(new Row(Kind.FOLD, 0, 0, "", folded));
+            out.add(new Row(Kind.FOLD, 0, 0, "", folded, rows.subList(start + keepHead, end - keepTail)));
             out.addAll(rows.subList(end - keepTail, end));
         }
         return out;

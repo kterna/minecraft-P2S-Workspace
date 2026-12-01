@@ -18,6 +18,8 @@ public final class OverlayFs implements VirtualFs {
     private final VirtualFs base;
     private final Map<String, String> changes = new LinkedHashMap<>();
     private final List<String[]> moves = new ArrayList<>();
+    /** Paths deleted from {@code base} before a subsequent move/write targeted the same path. */
+    private final Set<String> preDeletes = new LinkedHashSet<>();
     /** Targets of pending server-side moves, readable before commit. */
     private final Map<String, String> movedTargets = new LinkedHashMap<>();
     private final long maxBytes;
@@ -29,7 +31,7 @@ public final class OverlayFs implements VirtualFs {
     }
 
     public boolean hasChanges() {
-        return !changes.isEmpty() || !moves.isEmpty();
+        return !changes.isEmpty() || !moves.isEmpty() || !preDeletes.isEmpty();
     }
 
     /** Paths written or deleted so far, in first-touch order. */
@@ -98,6 +100,9 @@ public final class OverlayFs implements VirtualFs {
             if (changed != null) {
                 return !DELETED.equals(changed);
             }
+            if (base.isDirectory(normalized)) {
+                return isDirectory(normalized);
+            }
             return base.exists(normalized) || isDirectory(normalized);
         } catch (VfsException ex) {
             return false;
@@ -108,8 +113,22 @@ public final class OverlayFs implements VirtualFs {
     public boolean isDirectory(String path) {
         try {
             String normalized = VfsPaths.normalize(path, true);
-            if (normalized.isEmpty() || base.isDirectory(normalized)) {
+            if (normalized.isEmpty() || VfsPaths.ROOTS.contains(normalized)) {
                 return true;
+            }
+            if (base.isDirectory(normalized)) {
+                for (Entry entry : base.list(normalized)) {
+                    if (entry == null) {
+                        continue;
+                    }
+                    if (entry.directory()) {
+                        if (isDirectory(entry.path())) {
+                            return true;
+                        }
+                    } else if (!DELETED.equals(changes.get(entry.path())) || movedTargets.containsKey(entry.path())) {
+                        return true;
+                    }
+                }
             }
             String prefix = normalized + "/";
             for (Map.Entry<String, String> change : changes.entrySet()) {
@@ -171,6 +190,9 @@ public final class OverlayFs implements VirtualFs {
         boolean pristine = !changes.containsKey(source) && base.exists(source);
         if (pristine) {
             // Keep the server record (origin, size, history) by moving it at commit time.
+            if (DELETED.equals(changes.get(target)) && base.exists(target)) {
+                preDeletes.add(target);
+            }
             moves.add(new String[]{source, target});
             changes.put(source, DELETED);
             changes.remove(target);
@@ -187,9 +209,16 @@ public final class OverlayFs implements VirtualFs {
         return changed != null ? changed : movedTargets.get(normalized);
     }
 
-    /** Applies moves, then deletes, then final file contents. Returns one line per change. */
+    /** Applies pre-move deletes, then moves, then deletes, then final file contents. */
     public List<CommitResult> commit() {
         List<CommitResult> results = new ArrayList<>();
+        for (String path : preDeletes) {
+            try {
+                base.delete(path);
+            } catch (VfsException ex) {
+                results.add(new CommitResult(path, ex.getMessage(), false));
+            }
+        }
         Set<String> moveSources = new LinkedHashSet<>();
         for (String[] move : moves) {
             moveSources.add(move[0]);
@@ -222,6 +251,7 @@ public final class OverlayFs implements VirtualFs {
         }
         changes.clear();
         moves.clear();
+        preDeletes.clear();
         movedTargets.clear();
         return results;
     }

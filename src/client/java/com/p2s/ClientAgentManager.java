@@ -147,9 +147,24 @@ public final class ClientAgentManager {
                 runSignal.abort("Stopped by user");
             }
             session.agent.abort("Stopped by user");
+            clearPendingQueuesLocked(session);
         }
         SubagentManager.cancelSession(session.id);
-        postToClient(() -> ClientSessionState.setStatus("stopping"));
+        postToClient(() -> {
+            ClientSessionState.setQueuedMessages(P2SBackport.listOf());
+            ClientSessionState.setStatus("stopping");
+        });
+    }
+
+    private static void clearPendingQueuesLocked(LocalSession session) {
+        if (session == null) {
+            return;
+        }
+        if (session.agent != null) {
+            session.agent.clearSteeringQueue();
+            session.agent.clearFollowUpQueue();
+        }
+        session.queuedUserEntries.clear();
     }
 
     public static String withdrawQueuedMessage(int index) {
@@ -728,6 +743,12 @@ public final class ClientAgentManager {
                     if (reason == AgentEvent.EndReason.STOPPED_BY_POLICY) {
                         ClientSessionState.addSystemMessage(
                                 P2SI18n.tr("message.p2s.agent.safety_limit", SAFETY_TURN_LIMIT).getString());
+                    }
+                }
+                if (reason == AgentEvent.EndReason.ABORTED) {
+                    clearPendingQueuesLocked(session);
+                    if (sameProject) {
+                        ClientSessionState.setQueuedMessages(P2SBackport.listOf());
                     }
                 }
                 saveSessionLocked(session);
@@ -1727,7 +1748,7 @@ public final class ClientAgentManager {
             session.runSignal.abort("Session closed");
         }
         session.agent.abort("Session closed");
-        session.queuedUserEntries.clear();
+        clearPendingQueuesLocked(session);
         ClientSessionState.setQueuedMessages(P2SBackport.listOf());
         SubagentManager.cancelSession(session.id);
     }
@@ -1964,6 +1985,7 @@ public final class ClientAgentManager {
         ClientSessionState.clearPendingChoice();
         ClientSessionState.clearPendingPatch();
         ClientSessionState.endStreaming();
+        ClientSessionState.clearRunTelemetry();
     }
 
     private static String buildStartPayload(LocalSession session) {

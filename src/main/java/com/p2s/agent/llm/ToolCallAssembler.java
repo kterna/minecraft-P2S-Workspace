@@ -49,6 +49,29 @@ public final class ToolCallAssembler {
         return partial == null ? "" : partial.name;
     }
 
+    public boolean hasIndex(int index) {
+        return partials.containsKey(index);
+    }
+
+    public int indexOfId(String id) {
+        if (id == null || id.isEmpty()) {
+            return -1;
+        }
+        for (Map.Entry<Integer, Partial> entry : partials.entrySet()) {
+            if (id.equals(entry.getValue().id)) {
+                return entry.getKey();
+            }
+        }
+        return -1;
+    }
+
+    public int nextIndex() {
+        if (partials.isEmpty()) {
+            return 0;
+        }
+        return ((TreeMap<Integer, Partial>) partials).lastKey() + 1;
+    }
+
     /** Completed calls in index order. {@code truncated} marks every call invalid. */
     public List<AgentMessage.ToolCall> finish(boolean truncated) {
         List<AgentMessage.ToolCall> calls = new ArrayList<>();

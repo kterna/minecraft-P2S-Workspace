@@ -374,6 +374,11 @@ public final class OpenAiChatCompletions extends HttpTransport {
             sink.accept(new AssistantMessageEvent.TextDelta(content.toString()));
         }
         String finish = Json.string(choice, "finish_reason");
+        if (isErrorFinishReason(finish)) {
+            return new AgentMessage.Assistant(content.toString(), thinking.toString(),
+                    com.p2s.P2SBackport.listOf(), StopReason.ERROR,
+                    "Model response stopped (finish_reason=" + finish + ")", System.currentTimeMillis());
+        }
         boolean truncated = isLength(finish);
         List<AgentMessage.ToolCall> calls = new ArrayList<>();
         if (message.has("tool_calls") && message.get("tool_calls").isJsonArray()) {
@@ -439,6 +444,17 @@ public final class OpenAiChatCompletions extends HttpTransport {
         return "length".equals(finish) || "model_length".equals(finish);
     }
 
+    private static boolean isErrorFinishReason(String finish) {
+        if (finish == null) {
+            return false;
+        }
+        String normalized = finish.trim().toLowerCase(java.util.Locale.ROOT);
+        return "content_filter".equals(normalized)
+                || "error".equals(normalized)
+                || "failed".equals(normalized)
+                || "network_error".equals(normalized);
+    }
+
     /** Mistral sends content as typed chunks; thinking chunks go to {@code thinking}. */
     private static void splitContent(JsonElement content, StringBuilder text, StringBuilder thinking) {
         if (content == null || content.isJsonNull()) {
@@ -493,6 +509,7 @@ public final class OpenAiChatCompletions extends HttpTransport {
         String reasoningField = "";
         String finishReason = "";
         String providerError = "";
+        int activeToolIndex = -1;
         AgentMessage.Usage usage = AgentMessage.Usage.NONE;
         boolean done;
         int malformedChunks;
@@ -546,20 +563,23 @@ public final class OpenAiChatCompletions extends HttpTransport {
                 appendText(chunkText.toString());
             }
             if (delta.has("tool_calls") && delta.get("tool_calls").isJsonArray()) {
+                JsonArray toolCallsArray = delta.getAsJsonArray("tool_calls");
                 int position = 0;
-                for (JsonElement element : delta.getAsJsonArray("tool_calls")) {
+                for (JsonElement element : toolCallsArray) {
                     if (!element.isJsonObject()) {
                         position++;
                         continue;
                     }
                     JsonObject call = element.getAsJsonObject();
+                    boolean hasExplicitIndex = false;
                     int index = position;
                     try {
                         if (call.has("index") && !call.get("index").isJsonNull()) {
                             index = call.get("index").getAsInt();
+                            hasExplicitIndex = true;
                         }
                     } catch (RuntimeException ignored) {
-                        // Keep the positional index.
+                        // Keep fallback resolution below.
                     }
                     JsonObject function = Json.object(call, "function");
                     if (function == null) {
@@ -569,8 +589,24 @@ public final class OpenAiChatCompletions extends HttpTransport {
                             ? function.get("arguments").getAsString()
                             : function.has("arguments") && function.get("arguments").isJsonObject()
                             ? function.get("arguments").toString() : null;
-                    String id = Json.string(call, "id");
-                    boolean created = tools.append(index, "null".equals(id) ? "" : id, Json.string(function, "name"), args);
+                    String rawId = Json.string(call, "id");
+                    String id = "null".equals(rawId) ? "" : rawId;
+                    if (!hasExplicitIndex) {
+                        if (!id.isEmpty()) {
+                            int matched = tools.indexOfId(id);
+                            if (matched >= 0) {
+                                index = matched;
+                            } else {
+                                index = (!tools.hasIndex(position) && tools.idAt(position).isEmpty())
+                                        ? position
+                                        : tools.nextIndex();
+                            }
+                        } else if (position == 0 && toolCallsArray.size() == 1 && activeToolIndex >= 0) {
+                            index = activeToolIndex;
+                        }
+                    }
+                    activeToolIndex = index;
+                    boolean created = tools.append(index, id, Json.string(function, "name"), args);
                     if (created) {
                         sink.accept(new AssistantMessageEvent.ToolCallStart(index, tools.idAt(index), tools.nameAt(index)));
                     }
@@ -628,6 +664,10 @@ public final class OpenAiChatCompletions extends HttpTransport {
             if (!com.p2s.P2SBackport.isBlank(providerError)) {
                 return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
                         providerError, now);
+            }
+            if (isErrorFinishReason(finishReason)) {
+                return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.ERROR,
+                        "Model response stopped (finish_reason=" + finishReason + ")", now);
             }
             boolean completed = done || !com.p2s.P2SBackport.isBlank(finishReason);
             if (!completed && !tools.isEmpty()) {

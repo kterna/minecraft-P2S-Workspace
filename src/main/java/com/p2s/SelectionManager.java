@@ -43,6 +43,12 @@ public final class SelectionManager {
         syncToClient(player);
     }
 
+    public static void clearServerSelection(UUID playerId) {
+        if (playerId != null) {
+            serverSelections.remove(playerId);
+        }
+    }
+
     public static Selection get(UUID playerId) {
         return serverSelections.get(playerId);
     }

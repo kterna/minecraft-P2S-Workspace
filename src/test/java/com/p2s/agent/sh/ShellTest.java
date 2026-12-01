@@ -87,4 +87,18 @@ class ShellTest {
         assertTrue(result.failed());
         assertEquals("", result.stdout());
     }
+
+    @Test
+    void shellFixesHeadTailFindSedAndOrRecovery() throws Exception {
+        assertEquals("beta\ngamma\n", sh("printf 'alpha\\nbeta\\ngamma\\n' | tail -n -2").stdout());
+        assertEquals("", sh("find workspace -name '*.TOML'").stdout());
+        assertEquals("workspace/house.toml\n", sh("find workspace -iname '*.TOML'").stdout());
+        assertEquals("workspace/house.toml\n", sh("find workspace/house.toml").stdout());
+        assertEquals("aaaaaaaaaaax\n", sh("printf 'aaaaaaaaaaaa\\n' | sed 's/a/x/12'").stdout());
+
+        Shell.Result recovered = sh("cat workspace/missing.toml || cat workspace/house.toml > workspace/recovered.toml");
+        assertFalse(recovered.failed(), recovered.stderr());
+        assertEquals(0, recovered.exitCode());
+        assertEquals(MemoryFs.sampleToml(), fs.read("workspace/recovered.toml"));
+    }
 }

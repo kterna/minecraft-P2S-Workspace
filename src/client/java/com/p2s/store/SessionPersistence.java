@@ -17,14 +17,35 @@ import java.util.List;
 
 public final class SessionPersistence {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path BASE_DIR = FabricLoader.getInstance().getConfigDir().resolve("p2s_sessions_v2");
-    private static final Path INDEX_PATH = BASE_DIR.resolve("index.json");
-    private static final Path SESSIONS_DIR = BASE_DIR.resolve("sessions");
-    private static final Path LEGACY_DIR = FabricLoader.getInstance().getConfigDir().resolve("p2s_sessions");
     private static final int MAX_SAVED_SESSIONS = 100;
+    private static Path baseDirOverride = null;
     private static boolean legacyWarned = false;
 
     private SessionPersistence() {
+    }
+
+    static synchronized void setBaseDirForTesting(Path baseDir) {
+        baseDirOverride = baseDir;
+    }
+
+    private static Path baseDir() {
+        return baseDirOverride != null
+                ? baseDirOverride
+                : FabricLoader.getInstance().getConfigDir().resolve("p2s_sessions_v2");
+    }
+
+    private static Path indexPath() {
+        return baseDir().resolve("index.json");
+    }
+
+    private static Path sessionsDir() {
+        return baseDir().resolve("sessions");
+    }
+
+    private static Path legacyDir() {
+        return baseDirOverride != null
+                ? baseDirOverride.resolve("legacy_unused")
+                : FabricLoader.getInstance().getConfigDir().resolve("p2s_sessions");
     }
 
     public static final class SessionIndexEntry {
@@ -455,7 +476,7 @@ public final class SessionPersistence {
                 sessionJson.add("scriptStore", session.scriptStore());
             }
 
-            com.p2s.P2SBackport.writeString(SESSIONS_DIR.resolve(session.id() + ".json"), GSON.toJson(sessionJson));
+            com.p2s.P2SBackport.writeString(sessionsDir().resolve(session.id() + ".json"), GSON.toJson(sessionJson));
             updateIndex(session);
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving session {}: {}", session.id(), e.getMessage());
@@ -467,10 +488,10 @@ public final class SessionPersistence {
         ensureDirectories();
         List<SessionIndexEntry> entries = new ArrayList<>();
         try {
-            if (!Files.exists(INDEX_PATH)) {
+            if (!Files.exists(indexPath())) {
                 return entries;
             }
-            JsonElement root = com.p2s.P2SJson.parse(com.p2s.P2SBackport.readString(INDEX_PATH));
+            JsonElement root = com.p2s.P2SJson.parse(com.p2s.P2SBackport.readString(indexPath()));
             if (!root.isJsonArray()) {
                 return entries;
             }
@@ -520,7 +541,7 @@ public final class SessionPersistence {
             return null;
         }
         try {
-            Path sessionFile = SESSIONS_DIR.resolve(id + ".json");
+            Path sessionFile = sessionsDir().resolve(id + ".json");
             if (!Files.exists(sessionFile)) {
                 return null;
             }
@@ -617,7 +638,7 @@ public final class SessionPersistence {
             return false;
         }
         try {
-            Files.deleteIfExists(SESSIONS_DIR.resolve(id + ".json"));
+            Files.deleteIfExists(sessionsDir().resolve(id + ".json"));
             List<SessionIndexEntry> entries = listSessions();
             entries.removeIf(entry -> id.equals(entry.id()));
             writeIndex(entries);
@@ -630,10 +651,11 @@ public final class SessionPersistence {
 
     public static synchronized boolean hasLegacyData() {
         try {
-            if (!Files.exists(LEGACY_DIR) || !Files.isDirectory(LEGACY_DIR)) {
+            Path legacy = legacyDir();
+            if (!Files.exists(legacy) || !Files.isDirectory(legacy)) {
                 return false;
             }
-            try (java.util.stream.Stream<java.nio.file.Path> entries = Files.list(LEGACY_DIR)) {
+            try (java.util.stream.Stream<java.nio.file.Path> entries = Files.list(legacy)) {
                 return entries.findAny().isPresent();
             }
         } catch (Exception ignored) {
@@ -656,10 +678,11 @@ public final class SessionPersistence {
                 session.updatedAt(),
                 session.messageCount()
         ));
+        entries.sort(Comparator.comparingLong(SessionIndexEntry::updatedAt).reversed());
         while (entries.size() > MAX_SAVED_SESSIONS) {
             SessionIndexEntry oldest = entries.remove(entries.size() - 1);
             try {
-                Files.deleteIfExists(SESSIONS_DIR.resolve(oldest.id() + ".json"));
+                Files.deleteIfExists(sessionsDir().resolve(oldest.id() + ".json"));
             } catch (Exception ignored) {
             }
         }
@@ -682,7 +705,7 @@ public final class SessionPersistence {
                         obj.addProperty("messageCount", entry.messageCount());
                         arr.add(obj);
                     });
-            com.p2s.P2SBackport.writeString(INDEX_PATH, GSON.toJson(arr));
+            com.p2s.P2SBackport.writeString(indexPath(), GSON.toJson(arr));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing session index: {}", e.getMessage());
         }
@@ -690,7 +713,7 @@ public final class SessionPersistence {
 
     private static void ensureDirectories() {
         try {
-            Files.createDirectories(SESSIONS_DIR);
+            Files.createDirectories(sessionsDir());
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed creating session directories: {}", e.getMessage());
         }

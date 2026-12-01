@@ -484,14 +484,34 @@ public final class Shell {
 
     private int execute(List<Step> steps, StringBuilder stdout) {
         int status = 0;
+        boolean stepThrew = false;
         for (Step step : steps) {
             if (step.connector().equals("&&") && status != 0) {
                 continue;
             }
-            if (step.connector().equals("||") && status == 0) {
-                continue;
+            if (step.connector().equals("||")) {
+                if (status == 0) {
+                    continue;
+                }
+                // A following '||' handles the failing step, so clear its unrecovered flag.
+                stepThrew = false;
+            } else {
+                if (stepThrew) {
+                    failed = true;
+                }
+                stepThrew = false;
             }
+            boolean priorFailed = failed;
+            failed = false;
             status = runPipeline(step.pipeline(), stdout);
+            boolean currentThrew = failed;
+            failed = priorFailed;
+            if (currentThrew) {
+                stepThrew = true;
+            }
+        }
+        if (stepThrew) {
+            failed = true;
         }
         return status;
     }
@@ -984,11 +1004,16 @@ public final class Shell {
             List<String> lines = lines(text);
             List<String> picked;
             if (head) {
-                picked = n >= 0 ? lines.subList(0, Math.min(n, lines.size())) : lines.subList(0, Math.max(0, lines.size() + n));
+                int end = (int) Math.max(0L, Math.min((long) lines.size(),
+                        n >= 0 ? (long) n : (long) lines.size() + (long) n));
+                picked = lines.subList(0, end);
             } else if (fromStart) {
-                picked = lines.subList(Math.min(lines.size(), Math.max(0, n - 1)), lines.size());
+                int start = (int) Math.max(0L, Math.min((long) lines.size(), (long) n - 1L));
+                picked = lines.subList(start, lines.size());
             } else {
-                picked = lines.subList(Math.max(0, lines.size() - n), lines.size());
+                long count = n < 0 ? -(long) n : (long) n;
+                int start = (int) Math.max(0L, (long) lines.size() - count);
+                picked = lines.subList(start, lines.size());
             }
             out.append(join(picked, true));
         }
@@ -1114,6 +1139,7 @@ public final class Shell {
     private Out find(List<String> args) {
         String root = "";
         String name = null;
+        boolean ignoreCase = false;
         String type = null;
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i);
@@ -1125,6 +1151,7 @@ public final class Shell {
                         throw new ShellError("missing argument to " + arg);
                     }
                     name = args.get(++i);
+                    ignoreCase = "-iname".equals(arg);
                 }
                     break;
                 case "-type":
@@ -1147,20 +1174,29 @@ public final class Shell {
         }
         Set<String> all = new TreeSet<>();
         try {
-            collect(root, all, 0);
+            String normRoot = root.isEmpty() ? "" : VfsPaths.normalize(root, true);
+            if (!normRoot.isEmpty() && !fs.isDirectory(normRoot)) {
+                if (fs.exists(normRoot)) {
+                    all.add(normRoot);
+                } else {
+                    throw new ShellError("No such file or directory: " + normRoot);
+                }
+            } else {
+                collect(normRoot, all, 0);
+            }
         } catch (VfsException ex) {
             throw new ShellError(ex.getMessage());
         }
         StringBuilder out = new StringBuilder();
-        String regex = name == null ? null : VfsPaths.globToRegex(name);
+        Pattern namePattern = name == null ? null : Pattern.compile(VfsPaths.globToRegex(name),
+                ignoreCase ? Pattern.CASE_INSENSITIVE : 0);
         for (String path : all) {
             boolean dir = fs.isDirectory(path);
             if ("f".equals(type) && dir || "d".equals(type) && !dir) {
                 continue;
             }
             String leaf = path.substring(path.lastIndexOf('/') + 1);
-            if (regex != null && !leaf.toLowerCase(Locale.ROOT).matches(regex.toLowerCase(Locale.ROOT))
-                    && !leaf.matches(regex)) {
+            if (namePattern != null && !namePattern.matcher(leaf).matches()) {
                 continue;
             }
             out.append(path).append('\n');
@@ -1575,6 +1611,8 @@ public final class Shell {
                     String pattern = readUntil(s, pos, delimiter);
                     String replacement = readUntil(s, pos, delimiter);
                     boolean ignoreCase = false;
+                    boolean hasOccurrence = false;
+                    int occurrence = 0;
                     while (pos[0] < s.length() && "gipI0123456789".indexOf(s.charAt(pos[0])) >= 0) {
                         char flag = s.charAt(pos[0]++);
                         if (flag == 'g') {
@@ -1584,8 +1622,12 @@ public final class Shell {
                         } else if (flag == 'p') {
                             command.print = true;
                         } else {
-                            command.occurrence = flag - '0';
+                            hasOccurrence = true;
+                            occurrence = occurrence * 10 + (flag - '0');
                         }
+                    }
+                    if (hasOccurrence) {
+                        command.occurrence = Math.max(1, occurrence);
                     }
                     command.regex = PosixRegex.compile(pattern, extended, false, ignoreCase, false);
                     command.replacement = PosixRegex.replacement(replacement);

@@ -18,7 +18,27 @@ class VfsTest {
         assertEquals("", VfsPaths.normalize("", true));
         assertTrue(VfsPaths.globMatches("workspace/**/*.toml", "workspace/a/b/c.toml"));
         assertTrue(VfsPaths.globMatches("workspace/**/*.toml", "workspace/c.toml"));
+        assertFalse(VfsPaths.globMatches("workspace/**/foo.toml", "workspace/barfoo.toml"));
         assertFalse(VfsPaths.globMatches("workspace/*.toml", "workspace/a/c.toml"));
+    }
+
+    @Test
+    void overlayDeleteThenPristineMoveAndEmptyDirVisibility() throws Exception {
+        MemoryFs base = new MemoryFs()
+                .put("workspace/sub/a.toml", "A")
+                .put("workspace/sub/b.toml", "B");
+        OverlayFs overlay = new OverlayFs(base, 1_000);
+        overlay.delete("workspace/sub/b.toml");
+        overlay.move("workspace/sub/a.toml", "workspace/sub/b.toml");
+        assertTrue(overlay.isDirectory("workspace/sub"));
+        assertTrue(overlay.commit().stream().allMatch(OverlayFs.CommitResult::ok));
+        assertEquals("A", base.files.get("workspace/sub/b.toml"));
+        assertFalse(base.files.containsKey("workspace/sub/a.toml"));
+
+        OverlayFs emptyCheck = new OverlayFs(base, 1_000);
+        emptyCheck.delete("workspace/sub/b.toml");
+        assertFalse(emptyCheck.isDirectory("workspace/sub"));
+        assertFalse(emptyCheck.exists("workspace/sub"));
     }
 
     @Test

@@ -264,7 +264,6 @@ public abstract class HttpTransport implements StreamFunction {
                 .connectTimeout(Duration.ofSeconds(seconds))
                 .readTimeout(Duration.ofSeconds(seconds))
                 .writeTimeout(Duration.ofSeconds(seconds))
-                .callTimeout(Duration.ofSeconds(seconds))
                 .build());
     }
 

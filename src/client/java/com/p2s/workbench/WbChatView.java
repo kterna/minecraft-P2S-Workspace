@@ -157,6 +157,8 @@ public final class WbChatView {
         renderComposer(gfx, regions, x + 8, cursorY, w - 16, composerH - 6, running, mx, my);
 
         if (atPickerOpen) {
+            // Clicking anywhere outside the picker dismisses it before underlying controls fire.
+            regions.addClick(x, y, w, h, () -> atPickerOpen = false);
             renderAtPickerPopup(gfx, regions, x + 8, cursorY - 2, Math.min(260, w - 24), mx, my);
         }
     }
@@ -193,13 +195,17 @@ public final class WbChatView {
         totalH += 4;
 
         maxScroll = Math.max(0, totalH - listH);
-        if (scrollOffset > maxScroll) {
+        if (stickToBottom) {
+            scrollOffset = maxScroll;
+        } else if (scrollOffset > maxScroll) {
             scrollOffset = maxScroll;
         }
         if (scrollOffset < 0) {
             scrollOffset = 0;
         }
-        stickToBottom = (maxScroll == 0 || scrollOffset >= maxScroll - 6);
+        if (maxScroll == 0) {
+            stickToBottom = true;
+        }
 
         gfx.enableScissor(listX, listY, listX + listW, listY + listH);
         regions.pushClip(listX, listY, listW, listH);
@@ -841,6 +847,7 @@ public final class WbChatView {
         int popH = Math.max(26, count * rowH + 22);
         int topY = Math.max(40, bottomY - popH);
         WbUi.card(gfx, x, topY, w, popH, "panel", "accent");
+        regions.addClick(x, topY, w, popH, () -> {});
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.chat.pick_file").getString(), x + 8, topY + 5, WbUi.c("accent"), false);
         WbUi.button(gfx, regions, font, mx, my, x + w - 18, topY + 3, 14, 14, "×", null,
                 WbUi.ButtonStyle.GHOST, true, false, null, () -> atPickerOpen = false);
@@ -931,6 +938,7 @@ public final class WbChatView {
             return false;
         }
         scrollOffset = Math.max(0, Math.min(maxScroll, scrollOffset - (int) Math.round(deltaY * 22)));
+        stickToBottom = (maxScroll == 0 || scrollOffset >= maxScroll - 6);
         return true;
     }
 

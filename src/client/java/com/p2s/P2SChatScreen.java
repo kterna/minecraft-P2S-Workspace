@@ -1201,6 +1201,9 @@ public class P2SChatScreen extends P2SScreenBase {
     }
 
     private boolean handleExplorerClick(double mouseX, double mouseY) {
+        if (!isInsideExplorerList(mouseX, mouseY)) {
+            return false;
+        }
         for (int index = explorerHitAreas.size() - 1; index >= 0; index--) {
             ExplorerHitArea area = explorerHitAreas.get(index);
             if (!area.contains(mouseX, mouseY)) {
@@ -1215,7 +1218,7 @@ public class P2SChatScreen extends P2SScreenBase {
             }
             return true;
         }
-        return isInsideExplorerList(mouseX, mouseY);
+        return true;
     }
 
     private String defaultNewWorkspaceFilePath() {

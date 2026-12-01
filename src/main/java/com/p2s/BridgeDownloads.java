@@ -80,10 +80,10 @@ public final class BridgeDownloads {
         if (!chunk.has(CHUNK_KEY)) {
             return;
         }
-        String id = chunk.has("download_id") ? chunk.get("download_id").getAsString() : "";
-        int index = chunk.has("index") ? chunk.get("index").getAsInt() : -1;
-        int total = chunk.has("total") ? chunk.get("total").getAsInt() : 0;
-        String data = chunk.has("data") ? chunk.get("data").getAsString() : "";
+        String id = chunk.has("download_id") && chunk.get("download_id").isJsonPrimitive() ? chunk.get("download_id").getAsString() : "";
+        int index = chunk.has("index") && chunk.get("index").isJsonPrimitive() ? chunk.get("index").getAsInt() : -1;
+        int total = chunk.has("total") && chunk.get("total").isJsonPrimitive() ? chunk.get("total").getAsInt() : 0;
+        String data = chunk.has("data") && chunk.get("data").isJsonPrimitive() ? chunk.get("data").getAsString() : "";
         if (P2SBackport.isBlank(id) || total <= 0 || total > MAX_CHUNKS || index < 0 || index >= total) {
             return;
         }
@@ -114,7 +114,10 @@ public final class BridgeDownloads {
         if (obj.size() != 1 || !obj.has(REFERENCE_KEY)) {
             return null;
         }
-        return obj.get(REFERENCE_KEY).getAsString();
+        JsonElement ref = obj.get(REFERENCE_KEY);
+        return ref != null && ref.isJsonPrimitive() && ref.getAsJsonPrimitive().isString()
+                ? ref.getAsString()
+                : null;
     }
 
     public static String take(String downloadId) {

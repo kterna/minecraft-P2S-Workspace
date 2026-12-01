@@ -165,6 +165,9 @@ public final class Agent {
     public AgentLoop.Outcome continueRun() {
         AgentMessage last;
         synchronized (lock) {
+            if (running) {
+                throw new IllegalStateException("Agent is already running; use steer() or followUp()");
+            }
             last = messages.isEmpty() ? null : messages.get(messages.size() - 1);
         }
         if (last == null) {
@@ -234,16 +237,19 @@ public final class Agent {
                 aborted ? AgentMessage.StopReason.ABORTED : AgentMessage.StopReason.ERROR, AgentLoop.describe(error));
         AgentEvent.EndReason reason = aborted ? AgentEvent.EndReason.ABORTED : AgentEvent.EndReason.ERROR;
         for (AgentEvent event : com.p2s.P2SBackport.listOf(new AgentEvent.MessageStart(failure), new AgentEvent.MessageEnd(failure), new AgentEvent.TurnEnd(failure, com.p2s.P2SBackport.listOf()), new AgentEvent.AgentEnd(com.p2s.P2SBackport.listOf(failure), reason))) {
-            try {
-                processEvent(event);
-            } catch (RuntimeException ignored) {
-                // The failure path must always reach AgentEnd for the remaining listeners.
+            recordEvent(event);
+            for (Consumer<AgentEvent> listener : listeners) {
+                try {
+                    listener.accept(event);
+                } catch (RuntimeException ignored) {
+                    // The failure path must always reach AgentEnd for the remaining listeners.
+                }
             }
         }
         return new AgentLoop.Outcome(com.p2s.P2SBackport.listOf(failure), reason);
     }
 
-    private void processEvent(AgentEvent event) {
+    private void recordEvent(AgentEvent event) {
         synchronized (lock) {
             if (event instanceof AgentEvent.MessageEnd) {
                 messages.add(((AgentEvent.MessageEnd) event).message());
@@ -254,6 +260,10 @@ public final class Agent {
                 }
             }
         }
+    }
+
+    private void processEvent(AgentEvent event) {
+        recordEvent(event);
         for (Consumer<AgentEvent> listener : listeners) {
             listener.accept(event);
         }

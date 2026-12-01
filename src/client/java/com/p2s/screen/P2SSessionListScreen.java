@@ -122,6 +122,13 @@ public class P2SSessionListScreen extends P2SScreenBase {
     }
 
     private void refreshRows() {
+        int maxScroll = Math.max(0, sessions.size() - VISIBLE_ROWS);
+        if (scroll > maxScroll) {
+            scroll = maxScroll;
+        }
+        if (scroll < 0) {
+            scroll = 0;
+        }
         for (int i = 0; i < VISIBLE_ROWS; i++) {
             int idx = scroll + i;
             Button rowBtn = rowButtons.get(i);

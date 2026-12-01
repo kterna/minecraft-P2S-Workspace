@@ -380,7 +380,7 @@ public final class WbPreviewWindow {
                 gfx.drawString(font, chip, px + 5, curY + 3, sel ? WbUi.c("accent") : WbUi.c("text"), false);
                 regions.addClick(px, curY, chipW, 13, () -> {
                     if (ClientSessionState.setSelectedWorkspacePath(p)) {
-                        ClientServerBridge.sendSessionAction("select_workspace_file", p);
+                        ClientServerBridge.sendSessionAction("session_select_workspace", p);
                     }
                     if (!userPreferPlayerView && fp.bounds() != null) {
                         OrbitCamera.focusRegion(fp.bounds());

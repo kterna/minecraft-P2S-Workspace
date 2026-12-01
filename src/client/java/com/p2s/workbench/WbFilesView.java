@@ -78,7 +78,7 @@ public final class WbFilesView {
         editing = false;
         promptMode = PromptMode.NONE;
         if (ClientSessionState.setSelectedWorkspacePath(path)) {
-            ClientServerBridge.sendSessionAction("select_workspace_file", path);
+            ClientServerBridge.sendSessionAction("session_select_workspace", path);
         }
         codeScroll = 0;
         fetchTomlAsync(path, true);
@@ -185,7 +185,9 @@ public final class WbFilesView {
         treeMaxScroll = Math.max(0, totalH - listH);
         if (treeScroll > treeMaxScroll) treeScroll = treeMaxScroll;
 
-        gfx.enableScissor(treeX + 1, listTop, treeX + treeW - 1, treeY + treeH - 2);
+        int clipBottom = treeY + treeH - 2;
+        gfx.enableScissor(treeX + 1, listTop, treeX + treeW - 1, clipBottom);
+        regions.pushClip(treeX + 1, listTop, treeW - 2, Math.max(0, clipBottom - listTop));
         int ry = listTop - treeScroll;
         for (TreeRow row : rows) {
             if (ry + rowH >= listTop && ry <= treeY + treeH) {
@@ -228,6 +230,7 @@ public final class WbFilesView {
             }
             ry += rowH;
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, treeX + treeW - 4, listTop, listH, listH, totalH, treeScroll);
     }
@@ -387,7 +390,7 @@ public final class WbFilesView {
             editing = false;
             statusMsg = P2SI18n.tr("screen.p2s.wb.files.staged_ok").getString();
             statusColorField = "success";
-            ClientServerBridge.sendSessionAction("select_workspace_file", path);
+            ClientServerBridge.sendSessionAction("session_select_workspace", path);
             if (res.has("staged") && res.get("staged").getAsBoolean() && onGoReview != null) {
                 onGoReview.run();
             }

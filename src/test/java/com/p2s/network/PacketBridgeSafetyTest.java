@@ -91,6 +91,31 @@ class PacketBridgeSafetyTest {
         assertTrue(buf.maxLengths.stream().allMatch(Boolean::booleanValue));
     }
 
+    @Test
+    void c2sPayloadsClampOversizedAndMultibyteFieldsBeforeWrite() {
+        StringBuilder multibyte = new StringBuilder();
+        for (int i = 0; i < 40_000; i++) {
+            multibyte.append("墙");
+        }
+        StringBuilder oversizedAction = new StringBuilder();
+        for (int i = 0; i < 64; i++) {
+            oversizedAction.append("中");
+        }
+        RecordingBuf actionBuf = new RecordingBuf();
+        new C2SSessionActionPayload(oversizedAction.toString(), multibyte.toString()).write(actionBuf);
+        assertEquals(32, actionBuf.strings.get(0).length());
+        assertEquals(40_000, actionBuf.strings.get(1).length());
+        assertTrue(actionBuf.maxLengths.stream().allMatch(Boolean::booleanValue));
+
+        RecordingBuf bridgeBuf = new RecordingBuf();
+        new C2SToolBridgePayload(multibyte.substring(0, 200), multibyte.substring(0, 200), multibyte.toString())
+                .write(bridgeBuf);
+        assertEquals(128, bridgeBuf.strings.get(0).length());
+        assertEquals(128, bridgeBuf.strings.get(1).length());
+        assertEquals(32767, bridgeBuf.strings.get(2).length());
+        assertTrue(bridgeBuf.maxLengths.stream().allMatch(Boolean::booleanValue));
+    }
+
     private static final class RecordingBuf implements P2SPacketBuf {
         final List<String> strings = new ArrayList<>();
         final List<Boolean> maxLengths = new ArrayList<>();

@@ -28,6 +28,9 @@ class LineDiffTest {
 
         assertEquals(LineDiff.Kind.FOLD, rows.get(0).kind());
         assertEquals(7, rows.get(0).folded()); // lines 1-7 folded, 8-9 kept before the change
+        assertEquals(7, rows.get(0).hiddenRows().size());
+        assertEquals("line1", rows.get(0).hiddenRows().get(0).text());
+        assertEquals("line7", rows.get(0).hiddenRows().get(6).text());
         assertEquals("line8", rows.get(1).text());
         assertTrue(rows.stream().anyMatch(row -> row.kind() == LineDiff.Kind.ADD && row.text().equals("changed")));
         assertEquals(LineDiff.Kind.FOLD, rows.get(rows.size() - 1).kind());

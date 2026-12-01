@@ -128,6 +128,8 @@ public final class OrbitCamera {
         active = false;
         dragging = false;
         customZoom = false;
+        targetKind = TargetKind.NONE;
+        activeTargetBox = null;
         nearbyFallbackBox = null;
         lastSyncedSignature = "";
     }

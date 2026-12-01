@@ -63,7 +63,7 @@ public final class WorkspaceTomlCodec {
             if (P2SBackport.isBlank(key)) {
                 continue;
             }
-            sb.append(key).append(" = ").append(stringValue(entry.getValue() == null ? "" : entry.getValue())).append('\n');
+            sb.append(formatTomlKey(key)).append(" = ").append(stringValue(entry.getValue() == null ? "" : entry.getValue())).append('\n');
         }
 
         for (WorkspacePart part : normalized.parts) {
@@ -340,6 +340,93 @@ public final class WorkspaceTomlCodec {
         return value == null ? "" : value.trim();
     }
 
+    private static String formatTomlKey(String key) {
+        if (key == null || key.isEmpty()) {
+            return "\"\"";
+        }
+        for (int i = 0; i < key.length(); i++) {
+            char ch = key.charAt(i);
+            boolean bare = (ch >= 'a' && ch <= 'z')
+                    || (ch >= 'A' && ch <= 'Z')
+                    || (ch >= '0' && ch <= '9')
+                    || ch == '_'
+                    || ch == '-';
+            if (!bare) {
+                return stringValue(key);
+            }
+        }
+        return key;
+    }
+
+    static String stripTomlComment(String line) {
+        if (line == null || line.isEmpty()) {
+            return "";
+        }
+        char quote = 0;
+        boolean escaped = false;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (quote != 0) {
+                sb.append(ch);
+                if (escaped) {
+                    escaped = false;
+                } else if (quote == '"' && ch == '\\') {
+                    escaped = true;
+                } else if (ch == quote) {
+                    quote = 0;
+                }
+            } else {
+                if (ch == '#') {
+                    break;
+                }
+                if (ch == '"' || ch == '\'') {
+                    quote = ch;
+                }
+                sb.append(ch);
+            }
+        }
+        return sb.toString();
+    }
+
+    static int findTomlAssignment(String line) {
+        if (line == null) {
+            return -1;
+        }
+        char quote = 0;
+        boolean escaped = false;
+        int depth = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (quote != 0) {
+                if (escaped) {
+                    escaped = false;
+                } else if (quote == '"' && ch == '\\') {
+                    escaped = true;
+                } else if (ch == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (ch == '"' || ch == '\'') {
+                quote = ch;
+                continue;
+            }
+            if (ch == '[') {
+                depth++;
+                continue;
+            }
+            if (ch == ']') {
+                depth = Math.max(0, depth - 1);
+                continue;
+            }
+            if (ch == '=' && depth == 0) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private static String stringValue(String value) {
         return '"' + escape(value == null ? "" : value) + '"';
     }
@@ -466,11 +553,11 @@ public final class WorkspaceTomlCodec {
                     continue;
                 }
 
-                int assignment = findAssignment(line);
+                int assignment = findTomlAssignment(line);
                 if (assignment < 0) {
                     fail(lineNumber, "Expected key = value");
                 }
-                String key = line.substring(0, assignment).trim();
+                String key = unquoteKey(line.substring(0, assignment).trim(), lineNumber);
                 String rawValue = line.substring(assignment + 1).trim();
                 if (P2SBackport.isBlank(key)) {
                     fail(lineNumber, "Missing key before '='");
@@ -755,49 +842,24 @@ public final class WorkspaceTomlCodec {
             return value;
         }
 
-        private int findAssignment(String line) {
-            boolean inString = false;
-            int depth = 0;
-            for (int i = 0; i < line.length(); i++) {
-                char ch = line.charAt(i);
-                if (ch == '"' && (i == 0 || line.charAt(i - 1) != '\\')) {
-                    inString = !inString;
-                    continue;
+        private String unquoteKey(String rawKey, int lineNumber) {
+            if (rawKey.length() >= 2 && rawKey.startsWith("\"") && rawKey.endsWith("\"")) {
+                ValueParser parser = new ValueParser(rawKey, lineNumber);
+                Object parsed = parser.parseValue();
+                parser.skipWhitespace();
+                if (!parser.isEof() || !(parsed instanceof String)) {
+                    fail(lineNumber, "Invalid quoted key: " + rawKey);
                 }
-                if (inString) {
-                    continue;
-                }
-                if (ch == '[') {
-                    depth++;
-                    continue;
-                }
-                if (ch == ']') {
-                    depth = Math.max(0, depth - 1);
-                    continue;
-                }
-                if (ch == '=' && depth == 0) {
-                    return i;
-                }
+                return ((String) parsed).trim();
             }
-            return -1;
+            if (rawKey.length() >= 2 && rawKey.startsWith("'") && rawKey.endsWith("'")) {
+                return rawKey.substring(1, rawKey.length() - 1).trim();
+            }
+            return rawKey;
         }
 
         private String stripComment(String line) {
-            boolean inString = false;
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < line.length(); i++) {
-                char ch = line.charAt(i);
-                if (ch == '"' && (i == 0 || line.charAt(i - 1) != '\\')) {
-                    inString = !inString;
-                    sb.append(ch);
-                    continue;
-                }
-                if (ch == '#' && !inString) {
-                    break;
-                }
-                sb.append(ch);
-            }
-            return sb.toString();
+            return stripTomlComment(line);
         }
 
         private void fail(int lineNumber, String message) {

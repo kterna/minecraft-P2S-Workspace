@@ -160,6 +160,7 @@ public final class WbSessionsView {
         if (sessScroll > sessMaxScroll) sessScroll = sessMaxScroll;
 
         gfx.enableScissor(sessX, sessY, sessX + sessW, sessY + sessH);
+        regions.pushClip(sessX, sessY, sessW, sessH);
         int ry = sessY - sessScroll;
         String activeSessId = ClientSessionState.getSessionId();
         for (SessionPersistence.SessionIndexEntry entry : sessions) {
@@ -200,6 +201,7 @@ public final class WbSessionsView {
             }
             ry += rowH + gap;
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, sessX + sessW - 4, sessY, sessH, sessH, totalH, sessScroll);
     }
@@ -257,6 +259,7 @@ public final class WbSessionsView {
         if (cpScroll > cpMaxScroll) cpScroll = cpMaxScroll;
 
         gfx.enableScissor(cpX, cpY, cpX + cpW, cpY + cpH);
+        regions.pushClip(cpX, cpY, cpW, cpH);
         ClientSessionState.CheckpointInfo selCp = ClientSessionState.getSelectedCheckpoint();
         String selId = selCp == null ? "" : selCp.id();
 
@@ -277,10 +280,12 @@ public final class WbSessionsView {
                 int cardW = cpW - 26;
                 WbUi.card(gfx, cardX, ry, cardW, rowH, selected ? "selected" : (hov ? "raised" : "inset"),
                         selected ? "accent" : "line");
+                regions.addClick(cardX, ry, cardW, rowH, () -> ClientSessionState.selectCheckpointById(cp.id()));
 
                 int rightBtnX = cardX + cardW - 6;
                 if (editing) {
                     P2SWidgetCompat.setVisible(cpRenameBox, true);
+                    cpRenameBox.setScrollClip(cpX, cpY, cpX + cpW, cpY + cpH);
                     P2SWidgetCompat.setX(cpRenameBox, cardX + 6);
                     P2SWidgetCompat.setY(cpRenameBox, ry + 5);
                     P2SWidgetCompat.setWidth(cpRenameBox, Math.max(40, cardW - 96));
@@ -313,11 +318,10 @@ public final class WbSessionsView {
 
                 String rev = cp.revision() == null ? "-" : (cp.revision().length() > 14 ? cp.revision().substring(0, 14) + "…" : cp.revision());
                 gfx.drawString(font, "rev: " + rev, cardX + 7, ry + 23, WbUi.c("faint"), false);
-
-                regions.addClick(cardX, ry, cardW, rowH, () -> ClientSessionState.selectCheckpointById(cp.id()));
             }
             ry += rowH + gap;
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, cpX + cpW - 4, cpY, cpH, cpH, totalH, cpScroll);
     }

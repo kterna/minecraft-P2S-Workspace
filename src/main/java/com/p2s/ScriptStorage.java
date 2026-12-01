@@ -77,10 +77,23 @@ public final class ScriptStorage {
         }
     }
 
+    private static Path resolveEntryFile(String name) {
+        if (name == null || P2SBackport.isBlank(name)) {
+            return null;
+        }
+        String safe = name.trim();
+        if (safe.contains("/") || safe.contains("\\") || "..".equals(safe)) {
+            return null;
+        }
+        Path root = ROOT.normalize();
+        Path file = root.resolve(safe + ".json").normalize();
+        return file.getParent() != null && file.getParent().equals(root) ? file : null;
+    }
+
     public static synchronized Entry load(String name) {
         ensureDir();
-        Path file = ROOT.resolve(name + ".json");
-        if (!Files.exists(file)) {
+        Path file = resolveEntryFile(name);
+        if (file == null || !Files.exists(file)) {
             return null;
         }
         return readEntry(file);
@@ -88,8 +101,8 @@ public final class ScriptStorage {
 
     public static synchronized boolean delete(String name) {
         ensureDir();
-        Path file = ROOT.resolve(name + ".json");
-        if (!Files.exists(file)) {
+        Path file = resolveEntryFile(name);
+        if (file == null || !Files.exists(file)) {
             return false;
         }
         try {

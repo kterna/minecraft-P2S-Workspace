@@ -107,8 +107,8 @@ public final class ProjectPersistence {
             return null;
         }
         try {
-            Path file = projectsDir().resolve(id.trim() + ".json");
-            if (!Files.exists(file)) {
+            Path file = projectJsonPath(id);
+            if (file == null || !Files.exists(file)) {
                 return null;
             }
             ProjectRecord project = GSON.fromJson(P2SBackport.readString(file), ProjectRecord.class);
@@ -150,8 +150,12 @@ public final class ProjectPersistence {
         normalizeProject(project);
         project.updatedAt = System.currentTimeMillis();
         try {
+            Path projectFile = projectJsonPath(project.id);
+            if (projectFile == null) {
+                throw new IllegalArgumentException("Invalid project id: " + project.id);
+            }
             saveWorkspaceFiles(project);
-            P2SBackport.writeString(projectsDir().resolve(project.id + ".json"), GSON.toJson(project));
+            P2SBackport.writeString(projectFile, GSON.toJson(project));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving project {}: {}", project.id, e.getMessage());
         }
@@ -165,9 +169,15 @@ public final class ProjectPersistence {
             return false;
         }
         try {
-            Files.deleteIfExists(projectsDir().resolve(id.trim() + ".json"));
-            deleteDirectoryRecursively(workspaceRoot(id.trim()));
-            Files.deleteIfExists(baselinePath(id.trim()));
+            Path projectFile = projectJsonPath(id);
+            Path wsRoot = workspaceRoot(id);
+            Path baseline = baselinePath(id);
+            if (projectFile == null || wsRoot == null || baseline == null) {
+                return false;
+            }
+            Files.deleteIfExists(projectFile);
+            deleteDirectoryRecursively(wsRoot);
+            Files.deleteIfExists(baseline);
             List<ProjectIndexEntry> entries = listProjects();
             entries.removeIf(entry -> id.trim().equals(entry.id()));
             writeIndex(entries);
@@ -214,9 +224,25 @@ public final class ProjectPersistence {
         }
     }
 
+    private static Path resolveProjectChild(Path dir, String rawId, String suffix) {
+        if (rawId == null || P2SBackport.isBlank(rawId)) {
+            return null;
+        }
+        String trimmed = rawId.trim();
+        if (trimmed.contains("/") || trimmed.contains("\\") || ".".equals(trimmed) || "..".equals(trimmed) || trimmed.contains("..")) {
+            return null;
+        }
+        Path root = dir.normalize();
+        Path resolved = root.resolve(suffix == null || suffix.isEmpty() ? trimmed : trimmed + suffix).normalize();
+        return resolved.getParent() != null && resolved.getParent().equals(root) ? resolved : null;
+    }
+
+    private static Path projectJsonPath(String projectId) {
+        return resolveProjectChild(projectsDir(), projectId, ".json");
+    }
+
     private static Path baselinePath(String projectId) {
-        String safe = projectId == null ? "" : projectId.trim().replaceAll("[^a-zA-Z0-9._-]", "_");
-        return baselinesDir().resolve(safe + ".json");
+        return resolveProjectChild(baselinesDir(), projectId, ".json");
     }
 
     public static synchronized boolean hasBaseline(String projectId) {
@@ -294,17 +320,16 @@ public final class ProjectPersistence {
         }
     }
 
-    private static void saveWorkspaceFiles(ProjectRecord project) {
+    private static void saveWorkspaceFiles(ProjectRecord project) throws IOException {
         if (project == null || project.id == null || P2SBackport.isBlank(project.id)) {
             return;
         }
         Path root = workspaceRoot(project.id);
-        try {
-            deleteDirectoryRecursively(root);
-            Files.createDirectories(root);
-            if (project.workspaceFiles == null) {
-                return;
-            }
+        if (root == null) {
+            throw new IllegalArgumentException("Invalid project id: " + project.id);
+        }
+        List<Map.Entry<Path, String>> serialized = new ArrayList<>();
+        if (project.workspaceFiles != null) {
             for (WorkspaceFileRecord workspace : project.workspaceFiles.values()) {
                 if (workspace == null || workspace.path == null || P2SBackport.isBlank(workspace.path)) {
                     continue;
@@ -313,25 +338,42 @@ public final class ProjectPersistence {
                     workspace.current = new StructureBuilder.VbsScriptV2();
                 }
                 Path file = workspaceFilePath(project.id, workspace.path);
-                if (file.getParent() != null) {
-                    Files.createDirectories(file.getParent());
-                }
-                P2SBackport.writeString(file, WorkspaceTomlCodec.write(WorkspaceTomlCodec.fromWorkspace(workspace, workspace.current)));
+                String content = WorkspaceTomlCodec.write(WorkspaceTomlCodec.fromWorkspace(workspace, workspace.current));
+                serialized.add(new java.util.AbstractMap.SimpleEntry<>(file, content));
             }
-        } catch (Exception e) {
-            P2SMod.LOGGER.warn("Failed saving workspace TOML files for {}: {}", project.id, e.getMessage());
+        }
+        deleteDirectoryRecursively(root);
+        Files.createDirectories(root);
+        for (Map.Entry<Path, String> entry : serialized) {
+            Path file = entry.getKey();
+            if (file.getParent() != null) {
+                Files.createDirectories(file.getParent());
+            }
+            P2SBackport.writeString(file, entry.getValue());
         }
     }
 
     private static Path workspaceRoot(String projectId) {
-        return workspacesDir().resolve(projectId == null ? "" : projectId.trim());
+        return resolveProjectChild(workspacesDir(), projectId, "");
     }
 
     private static Path workspaceFilePath(String projectId, String workspacePath) {
-        Path root = workspaceRoot(projectId).normalize();
+        Path wsRoot = workspaceRoot(projectId);
+        if (wsRoot == null) {
+            throw new IllegalArgumentException("Invalid project id: " + projectId);
+        }
+        Path root = wsRoot.normalize();
         String normalized = normalizeWorkspacePath(workspacePath);
+        if (P2SBackport.isBlank(normalized)) {
+            throw new IllegalArgumentException("Invalid workspace path: " + workspacePath);
+        }
+        for (String seg : normalized.split("/")) {
+            if (seg.isEmpty() || ".".equals(seg) || "..".equals(seg)) {
+                throw new IllegalArgumentException("Invalid workspace path: " + workspacePath);
+            }
+        }
         Path resolved = root.resolve(normalized).normalize();
-        if (!resolved.startsWith(root)) {
+        if (!resolved.startsWith(root) || resolved.equals(root)) {
             throw new IllegalArgumentException("Invalid workspace path: " + workspacePath);
         }
         return resolved;

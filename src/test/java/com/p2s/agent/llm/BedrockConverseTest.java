@@ -75,6 +75,33 @@ class BedrockConverseTest {
         assertThrows(IOException.class, () -> parse(Arrays.copyOf(corrupt, corrupt.length - 6)));
     }
 
+    @Test
+    void zeroBasedToolIndexWithPrecedingTextAndMaxTokensTruncatedToolUse() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        frame(bytes, "contentBlockDelta", "{\"contentBlockIndex\":0,\"delta\":{\"text\":\"working\"}}");
+        frame(bytes, "contentBlockStop", "{\"contentBlockIndex\":0}");
+        frame(bytes, "contentBlockStart", "{\"contentBlockIndex\":1,\"start\":{\"toolUse\":{\"toolUseId\":\"t1\",\"name\":\"read\"}}}");
+        frame(bytes, "contentBlockDelta", "{\"contentBlockIndex\":1,\"delta\":{\"toolUse\":{\"input\":\"{\\\"path\\\":\\\"unclosed\"}}}");
+        frame(bytes, "contentBlockStop", "{\"contentBlockIndex\":1}");
+        frame(bytes, "messageStop", "{\"stopReason\":\"max_tokens\"}");
+
+        java.util.List<Integer> startIndices = new java.util.ArrayList<>();
+        java.util.List<Integer> deltaIndices = new java.util.ArrayList<>();
+        AgentMessage.Assistant reply = transport.parseStream(new ByteArrayInputStream(bytes.toByteArray()), event -> {
+            if (event instanceof com.p2s.agent.core.AssistantMessageEvent.ToolCallStart) {
+                startIndices.add(((com.p2s.agent.core.AssistantMessageEvent.ToolCallStart) event).index());
+            } else if (event instanceof com.p2s.agent.core.AssistantMessageEvent.ToolCallDelta) {
+                deltaIndices.add(((com.p2s.agent.core.AssistantMessageEvent.ToolCallDelta) event).index());
+            }
+        }, AbortSignal.none(), cfg);
+
+        assertEquals(com.p2s.P2SBackport.listOf(0), startIndices);
+        assertEquals(com.p2s.P2SBackport.listOf(0), deltaIndices);
+        assertEquals(AgentMessage.StopReason.LENGTH, reply.stopReason());
+        assertEquals(1, reply.toolCalls().size());
+        assertFalse(reply.toolCalls().get(0).hasValidArguments());
+    }
+
     private AgentMessage.Assistant parse(byte[] data) throws IOException {
         return transport.parseStream(new ByteArrayInputStream(data), ignored -> {}, AbortSignal.none(), cfg);
     }

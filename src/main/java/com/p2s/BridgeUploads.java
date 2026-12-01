@@ -37,16 +37,22 @@ final class BridgeUploads {
     }
 
     static void accept(UUID player, String chunkJson) {
-        JsonObject chunk;
+        if (player == null) {
+            return;
+        }
+        String id;
+        int index;
+        int total;
+        String data;
         try {
-            chunk = P2SJson.parse(chunkJson == null ? "" : chunkJson).getAsJsonObject();
+            JsonObject chunk = P2SJson.parse(chunkJson == null ? "" : chunkJson).getAsJsonObject();
+            id = chunk.has("upload_id") && chunk.get("upload_id").isJsonPrimitive() ? chunk.get("upload_id").getAsString() : "";
+            index = chunk.has("index") && chunk.get("index").isJsonPrimitive() ? chunk.get("index").getAsInt() : -1;
+            total = chunk.has("total") && chunk.get("total").isJsonPrimitive() ? chunk.get("total").getAsInt() : 0;
+            data = chunk.has("data") && chunk.get("data").isJsonPrimitive() ? chunk.get("data").getAsString() : "";
         } catch (RuntimeException ex) {
             return;
         }
-        String id = chunk.has("upload_id") ? chunk.get("upload_id").getAsString() : "";
-        int index = chunk.has("index") ? chunk.get("index").getAsInt() : -1;
-        int total = chunk.has("total") ? chunk.get("total").getAsInt() : 0;
-        String data = chunk.has("data") ? chunk.get("data").getAsString() : "";
         if (P2SBackport.isBlank(id) || total <= 0 || total > 256 || index < 0 || index >= total) {
             return;
         }
@@ -79,7 +85,10 @@ final class BridgeUploads {
         if (object.size() != 1 || !object.has(REFERENCE_KEY)) {
             return null;
         }
-        return object.get(REFERENCE_KEY).getAsString();
+        JsonElement ref = object.get(REFERENCE_KEY);
+        return ref != null && ref.isJsonPrimitive() && ref.getAsJsonPrimitive().isString()
+                ? ref.getAsString()
+                : null;
     }
 
     /** The assembled text, or null when parts are missing or the upload expired. Single use. */
@@ -101,6 +110,12 @@ final class BridgeUploads {
                 text.append(part);
             }
             return text.toString();
+        }
+    }
+
+    static void clearPlayer(UUID player) {
+        if (player != null) {
+            UPLOADS.remove(player);
         }
     }
 

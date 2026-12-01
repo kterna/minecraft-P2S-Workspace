@@ -166,4 +166,24 @@ class OpenAiChatCompletionsTest {
         assertEquals("plan", messages.get(1).getAsJsonObject().get("reasoning_content").getAsString());
         assertEquals("", messages.get(3).getAsJsonObject().get("reasoning_content").getAsString());
     }
+
+    @Test
+    void streamSeparatesMissingIndexToolCallsWithDistinctIdsAndFlagsContentFilter() throws Exception {
+        String sse = ""
+                + "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"id\":\"call_1\",\"function\":{\"name\":\"read\",\"arguments\":\"{\\\"path\\\":\\\"a\\\"}\"}}]}}]}\n\n"
+                + "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"id\":\"call_2\",\"function\":{\"name\":\"ls\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n"
+                + "data: [DONE]\n\n";
+        AgentMessage.Assistant toolsReply = OpenAiChatCompletions.parseStream(sse, event -> {});
+        assertEquals(StopReason.TOOL_USE, toolsReply.stopReason());
+        assertEquals(2, toolsReply.toolCalls().size());
+        assertEquals("read", toolsReply.toolCalls().get(0).name());
+        assertEquals("ls", toolsReply.toolCalls().get(1).name());
+
+        String filteredSse = ""
+                + "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"},\"finish_reason\":\"content_filter\"}]}\n\n"
+                + "data: [DONE]\n\n";
+        AgentMessage.Assistant filtered = OpenAiChatCompletions.parseStream(filteredSse, event -> {});
+        assertEquals(StopReason.ERROR, filtered.stopReason());
+        assertTrue(filtered.errorMessage().contains("content_filter"));
+    }
 }

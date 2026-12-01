@@ -20,6 +20,7 @@ public class P2SModClient implements ClientModInitializer {
         P2SClientLifecycleCompat.registerDisconnect(client -> {
             ClientServerBridge.onDisconnect();
             ClientAgentManager.onClientDisconnect();
+            ClientSelectionManager.clearLocal();
             com.p2s.preview.OrbitCamera.stop();
             com.p2s.preview.ClientPreviewStore.clear();
         });

@@ -9,9 +9,13 @@ import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 /** 2D UI graphics facade for PoseStack/GuiComponent versions (MC 1.16-1.19.4). */
 public final class P2SGfx {
     private final PoseStack raw;
+    private final Deque<int[]> scissorStack = new ArrayDeque<>();
 
     public P2SGfx(PoseStack raw) {
         this.raw = raw;
@@ -44,11 +48,31 @@ public final class P2SGfx {
         int sy = (int) Math.round(window.getHeight() - y2 * scale);
         int sw = (int) Math.max(0L, Math.round((x2 - x1) * scale));
         int sh = (int) Math.max(0L, Math.round((y2 - y1) * scale));
-        RenderSystem.enableScissor(sx, sy, sw, sh);
+        int left = sx;
+        int bottom = sy;
+        int right = sx + sw;
+        int top = sy + sh;
+        if (!scissorStack.isEmpty()) {
+            int[] parent = scissorStack.peek();
+            left = Math.max(left, parent[0]);
+            bottom = Math.max(bottom, parent[1]);
+            right = Math.max(left, Math.min(right, parent[2]));
+            top = Math.max(bottom, Math.min(top, parent[3]));
+        }
+        scissorStack.push(new int[]{left, bottom, right, top});
+        RenderSystem.enableScissor(left, bottom, Math.max(0, right - left), Math.max(0, top - bottom));
     }
 
     public void disableScissor() {
-        RenderSystem.disableScissor();
+        if (!scissorStack.isEmpty()) {
+            scissorStack.pop();
+        }
+        if (scissorStack.isEmpty()) {
+            RenderSystem.disableScissor();
+        } else {
+            int[] cur = scissorStack.peek();
+            RenderSystem.enableScissor(cur[0], cur[1], Math.max(0, cur[2] - cur[0]), Math.max(0, cur[3] - cur[1]));
+        }
     }
 
     public void renderOutline(int x, int y, int width, int height, int argb) {

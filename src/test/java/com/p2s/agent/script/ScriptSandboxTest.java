@@ -190,4 +190,19 @@ class ScriptSandboxTest {
         assertEquals(1, payload.get("nested_call_failures").getAsInt());
         assertEquals("Script completed", payload.get("status").getAsString());
     }
+
+    @Test
+    void gcReclaimsDeadGarbageInsteadOfFalseLowMemoryAbort() {
+        List<byte[]> garbage = new java.util.ArrayList<>();
+        long target = Runtime.getRuntime().maxMemory() / 3;
+        long allocated = 0;
+        while (allocated < target) {
+            garbage.add(new byte[1024 * 1024]);
+            allocated += 1024 * 1024;
+        }
+        garbage.clear();
+        ScriptSandbox.Result result = run("let sum = 0; for (let i = 0; i < 20000; i++) sum += i; return sum");
+        assertTrue(result.ok(), result.error());
+        assertEquals("199990000", result.output());
+    }
 }

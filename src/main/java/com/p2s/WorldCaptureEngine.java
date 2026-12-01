@@ -493,25 +493,27 @@ public final class WorldCaptureEngine {
             StructureBuilder.VbsScriptV2 single = new StructureBuilder.VbsScriptV2();
             single.palette = placement.palette == null ? Collections.emptyMap() : placement.palette;
             single.structures = Collections.singletonList(placement.part);
-            List<PatchModels.BlockOp> ops = StructurePatchEngine.materializeOps(single);
-            for (PatchModels.BlockOp op : ops) {
-                int gx = op.x() + placement.offX;
-                int gy = op.y() + placement.offY;
-                int gz = op.z() + placement.offZ;
+            Map<StructurePatchEngine.Int3, BlockState> materialized = StructurePatchEngine.materialize(single);
+            for (Map.Entry<StructurePatchEngine.Int3, BlockState> entry : materialized.entrySet()) {
+                StructurePatchEngine.Int3 pos = entry.getKey();
+                BlockState state = entry.getValue();
+                int gx = pos.x() + placement.offX;
+                int gy = pos.y() + placement.offY;
+                int gz = pos.z() + placement.offZ;
                 if (gx < 0 || gy < 0 || gz < 0
                         || gx >= baseline.sizeX || gy >= baseline.sizeY || gz >= baseline.sizeZ) {
                     outOfBounds++;
                     continue;
                 }
-                if (op.state() == null || op.state().isAir()) {
+                if (state == null || state.isAir()) {
                     candidateMap.remove(new GridPos(gx, gy, gz));
                     continue;
                 }
-                String blockId = P2SGameCompat.blockId(op.state());
-                Map<String, String> allProps = P2SGameCompat.statePropertyValues(op.state());
-                Map<String, String> defaultProps = P2SGameCompat.statePropertyValues(op.state().getBlock().defaultBlockState());
+                String blockId = P2SGameCompat.blockId(state);
+                Map<String, String> allProps = P2SGameCompat.statePropertyValues(state);
+                Map<String, String> defaultProps = P2SGameCompat.statePropertyValues(state.getBlock().defaultBlockState());
                 String compact = formatCommonCompact(blockId, allProps, defaultProps);
-                String canonical = BlockStateSupport.formatCanonical(op.state());
+                String canonical = BlockStateSupport.formatCanonical(state);
                 candidateMap.put(new GridPos(gx, gy, gz), new VoxelEntry(gx, gy, gz, blockId, allProps, compact, canonical));
             }
         }
@@ -612,6 +614,17 @@ public final class WorldCaptureEngine {
             BlockPos workspaceOrigin,
             List<VoxelEntry> overrideVoxels
     ) {
+        return applyStateOverridesToScript(targetScript, projectOrigin, workspaceOrigin, null, overrideVoxels, 1000);
+    }
+
+    public static int applyStateOverridesToScript(
+            StructureBuilder.VbsScriptV2 targetScript,
+            BlockPos projectOrigin,
+            BlockPos workspaceOrigin,
+            Vec3i workspaceSize,
+            List<VoxelEntry> overrideVoxels,
+            int minPriority
+    ) {
         if (targetScript == null) {
             return 0;
         }
@@ -643,6 +656,15 @@ public final class WorldCaptureEngine {
             if (voxel == null || P2SBackport.isBlank(voxel.compactSpec)) {
                 continue;
             }
+            int lx = voxel.x + offX;
+            int ly = voxel.y + offY;
+            int lz = voxel.z + offZ;
+            if (workspaceSize != null) {
+                if (lx < 0 || ly < 0 || lz < 0
+                        || lx >= workspaceSize.getX() || ly >= workspaceSize.getY() || lz >= workspaceSize.getZ()) {
+                    continue;
+                }
+            }
             String spec = voxel.compactSpec;
             String key = specToExistingKey.get(spec);
             if (key == null) {
@@ -651,16 +673,22 @@ public final class WorldCaptureEngine {
                 specToExistingKey.put(spec, key);
             }
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>())
-                    .add(Arrays.asList(voxel.x + offX, voxel.y + offY, voxel.z + offZ));
+                    .add(Arrays.asList(lx, ly, lz));
             count++;
         }
 
         if (count == 0) {
             return 0;
         }
+        int maxExisting = Integer.MIN_VALUE;
+        for (StructureBuilder.StructurePart existing : targetScript.structures) {
+            if (existing != null && existing.priority > maxExisting) {
+                maxExisting = existing.priority;
+            }
+        }
         StructureBuilder.StructurePart part = new StructureBuilder.StructurePart();
         part.name = STATE_OVERRIDE_PART;
-        part.priority = 1000;
+        part.priority = Math.max(minPriority, maxExisting == Integer.MIN_VALUE ? 1000 : maxExisting + 10);
         part.actions = new ArrayList<>();
         for (Map.Entry<String, List<List<Integer>>> entry : grouped.entrySet()) {
             List<List<Integer>> pts = entry.getValue();

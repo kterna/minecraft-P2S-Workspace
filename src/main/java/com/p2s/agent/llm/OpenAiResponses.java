@@ -359,7 +359,20 @@ public final class OpenAiResponses extends HttpTransport {
             response = response.deepCopy();
             response.add("output", output);
         }
-        return fromResponse(response, event -> { }, cfg);
+        AgentMessage.Assistant parsed = fromResponse(response, event -> { }, cfg);
+        if (parsed.stopReason() == StopReason.ERROR
+                && (text.length() > 0 || thinking.length() > 0)
+                && Json.array(response, "output").size() == 0) {
+            String status = Json.string(response, "status");
+            String incomplete = Json.string(Json.object(response, "incomplete_details"), "reason");
+            boolean truncated = "incomplete".equals(status) && "max_output_tokens".equals(incomplete);
+            if (truncated || (!"failed".equals(status) && !"cancelled".equals(status) && !"incomplete".equals(status))) {
+                return new AgentMessage.Assistant(text.toString(), thinking.toString(),
+                        com.p2s.P2SBackport.listOf(), truncated ? StopReason.LENGTH : StopReason.STOP, "", now,
+                        TransportSupport.origin(cfg, new JsonObject()), parseUsage(Json.object(response, "usage")));
+            }
+        }
+        return parsed;
     }
 
     @Override
@@ -480,12 +493,18 @@ public final class OpenAiResponses extends HttpTransport {
         StopReason reason = truncated ? StopReason.LENGTH : calls.isEmpty() ? StopReason.STOP : StopReason.TOOL_USE;
         JsonObject data = new JsonObject();
         data.add("items", replayItems);
-        JsonObject usage = Json.object(response, "usage");
-        long cached = Json.number(Json.object(usage, "input_tokens_details"), "cached_tokens");
-        AgentMessage.Usage parsed = usage == null ? AgentMessage.Usage.NONE : new AgentMessage.Usage(
-                Math.max(0, Json.number(usage, "input_tokens") - cached), Json.number(usage, "output_tokens"), cached, 0,
-                Json.number(Json.object(usage, "output_tokens_details"), "reasoning_tokens"));
+        AgentMessage.Usage parsed = parseUsage(Json.object(response, "usage"));
         return new AgentMessage.Assistant(text.toString(), thinking.toString(), calls, reason, "", now,
                 TransportSupport.origin(cfg, data), parsed);
+    }
+
+    private static AgentMessage.Usage parseUsage(JsonObject usage) {
+        if (usage == null) {
+            return AgentMessage.Usage.NONE;
+        }
+        long cached = Json.number(Json.object(usage, "input_tokens_details"), "cached_tokens");
+        return new AgentMessage.Usage(
+                Math.max(0, Json.number(usage, "input_tokens") - cached), Json.number(usage, "output_tokens"), cached, 0,
+                Json.number(Json.object(usage, "output_tokens_details"), "reasoning_tokens"));
     }
 }

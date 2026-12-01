@@ -43,7 +43,7 @@ public final class PatchTomlCodec {
                     throw error(lineNumber, "Unsupported table: " + line);
                 }
 
-                int assignment = findAssignment(line);
+                int assignment = WorkspaceTomlCodec.findTomlAssignment(line);
                 if (assignment < 0) {
                     throw error(lineNumber, "Expected key = value");
                 }
@@ -306,49 +306,8 @@ public final class PatchTomlCodec {
             return value;
         }
 
-        private int findAssignment(String line) {
-            boolean inString = false;
-            int depth = 0;
-            for (int i = 0; i < line.length(); i++) {
-                char ch = line.charAt(i);
-                if (ch == '"' && (i == 0 || line.charAt(i - 1) != '\\')) {
-                    inString = !inString;
-                    continue;
-                }
-                if (inString) {
-                    continue;
-                }
-                if (ch == '[') {
-                    depth++;
-                    continue;
-                }
-                if (ch == ']') {
-                    depth = Math.max(0, depth - 1);
-                    continue;
-                }
-                if (ch == '=' && depth == 0) {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
         private String stripComment(String line) {
-            boolean inString = false;
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < line.length(); i++) {
-                char ch = line.charAt(i);
-                if (ch == '"' && (i == 0 || line.charAt(i - 1) != '\\')) {
-                    inString = !inString;
-                    sb.append(ch);
-                    continue;
-                }
-                if (ch == '#' && !inString) {
-                    break;
-                }
-                sb.append(ch);
-            }
-            return sb.toString();
+            return WorkspaceTomlCodec.stripTomlComment(line);
         }
 
         private IllegalArgumentException error(int lineNumber, String message) {

@@ -271,6 +271,7 @@ public final class WbProjectsView {
         if (listScroll > listMaxScroll) listScroll = listMaxScroll;
 
         gfx.enableScissor(listX, listY, listX + listW, listY + listH);
+        regions.pushClip(listX, listY, listW, listH);
         if (filtered.isEmpty()) {
             String empty = P2SI18n.tr(loading ? "screen.p2s.wb.review.loading" : "screen.p2s.wb.projects.empty").getString();
             gfx.drawString(font, empty, listX + 6, listY + 12, WbUi.c("faint"), false);
@@ -344,6 +345,7 @@ public final class WbProjectsView {
                 cy += cardH + gap;
             }
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, listX + listW - 4, listY, listH, listH, totalH, listScroll);
 

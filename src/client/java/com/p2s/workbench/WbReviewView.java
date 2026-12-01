@@ -328,22 +328,32 @@ public final class WbReviewView {
 
         List<LineDiff.Row> rows = cached.rows();
         int rowH = font.lineHeight + 4;
-        int totalH = rows.size() * rowH + 6;
+        int displayedRowCount = 0;
+        for (int i = 0; i < rows.size(); i++) {
+            LineDiff.Row row = rows.get(i);
+            displayedRowCount++;
+            if (row.kind() == LineDiff.Kind.FOLD && expandedFolds.contains(i)) {
+                displayedRowCount += row.hiddenRows().size();
+            }
+        }
+        int totalH = displayedRowCount * rowH + 6;
         maxScroll = Math.max(0, totalH - bodyH);
         if (scrollOffset > maxScroll) {
             scrollOffset = maxScroll;
         }
 
-        gfx.enableScissor(diffX + 1, bodyY, diffX + diffW - 1, diffY + diffH - 1);
+        int clipBottom = diffY + diffH - 1;
+        gfx.enableScissor(diffX + 1, bodyY, diffX + diffW - 1, clipBottom);
+        regions.pushClip(diffX + 1, bodyY, diffW - 2, Math.max(0, clipBottom - bodyY));
         int ry = bodyY + 2 - scrollOffset;
         int gutterW = 48;
         for (int i = 0; i < rows.size(); i++) {
             LineDiff.Row row = rows.get(i);
-            if (ry + rowH >= bodyY && ry <= bodyY + bodyH) {
-                if (row.kind() == LineDiff.Kind.FOLD) {
-                    boolean expanded = expandedFolds.contains(i);
+            if (row.kind() == LineDiff.Kind.FOLD) {
+                boolean expanded = expandedFolds.contains(i);
+                if (ry + rowH >= bodyY && ry <= bodyY + bodyH) {
                     WbUi.rect(gfx, diffX + 1, ry, diffW - 6, rowH, WbUi.c("inset"));
-                    String fTxt = P2SI18n.tr("screen.p2s.wb.review.folded", row.folded()).getString();
+                    String fTxt = (expanded ? "▾ " : "▸ ") + P2SI18n.tr("screen.p2s.wb.review.folded", row.folded()).getString();
                     gfx.drawString(font, fTxt, diffX + gutterW + 10, ry + 2, WbUi.c("faint"), false);
                     final int foldIdx = i;
                     regions.addClick(diffX + 1, ry, diffW - 6, rowH, () -> {
@@ -353,49 +363,65 @@ public final class WbReviewView {
                             expandedFolds.add(foldIdx);
                         }
                     });
-                } else {
-                    int rowBg;
-                    switch (row.kind()) {
-                        case ADD:
-                            rowBg = WbUi.c("diff-add-bg");
-                            break;
-                        case REMOVE:
-                            rowBg = WbUi.c("diff-remove-bg");
-                            break;
-                        default:
-                            rowBg = 0;
-                            break;
-                    }
-                    if ((rowBg >>> 24) != 0) {
-                        WbUi.rect(gfx, diffX + 1, ry, diffW - 6, rowH, rowBg);
-                    }
-                    String oldStr = row.oldLine() > 0 ? Integer.toString(row.oldLine()) : "";
-                    String newStr = row.newLine() > 0 ? Integer.toString(row.newLine()) : "";
-                    gfx.drawString(font, oldStr, diffX + 6, ry + 2, WbUi.c("faint"), false);
-                    gfx.drawString(font, newStr, diffX + 27, ry + 2, WbUi.c("faint"), false);
-                    gfx.fill(diffX + gutterW, ry, diffX + gutterW + 1, ry + rowH, WbUi.c("line"));
-
-                    String sign = row.kind() == LineDiff.Kind.ADD ? "+" : (row.kind() == LineDiff.Kind.REMOVE ? "-" : " ");
-                    int txtCol;
-                    switch (row.kind()) {
-                        case ADD:
-                            txtCol = WbUi.c("diff-add-text");
-                            break;
-                        case REMOVE:
-                            txtCol = WbUi.c("diff-remove-text");
-                            break;
-                        default:
-                            txtCol = WbUi.c("text");
-                            break;
-                    }
-                    gfx.drawString(font, sign, diffX + gutterW + 5, ry + 2, txtCol, false);
-                    gfx.drawString(font, WbUi.clip(font, row.text(), diffW - gutterW - 22), diffX + gutterW + 14, ry + 2, txtCol, false);
                 }
+                ry += rowH;
+                if (expanded) {
+                    for (LineDiff.Row hidden : row.hiddenRows()) {
+                        if (ry + rowH >= bodyY && ry <= bodyY + bodyH) {
+                            renderDiffLine(gfx, hidden, ry, rowH, gutterW);
+                        }
+                        ry += rowH;
+                    }
+                }
+            } else {
+                if (ry + rowH >= bodyY && ry <= bodyY + bodyH) {
+                    renderDiffLine(gfx, row, ry, rowH, gutterW);
+                }
+                ry += rowH;
             }
-            ry += rowH;
         }
+        regions.popClip();
         gfx.disableScissor();
         WbUi.drawScrollbar(gfx, diffX + diffW - 4, bodyY + 1, bodyH - 2, bodyH, totalH, scrollOffset);
+    }
+
+    private void renderDiffLine(P2SGfx gfx, LineDiff.Row row, int ry, int rowH, int gutterW) {
+        int rowBg;
+        switch (row.kind()) {
+            case ADD:
+                rowBg = WbUi.c("diff-add-bg");
+                break;
+            case REMOVE:
+                rowBg = WbUi.c("diff-remove-bg");
+                break;
+            default:
+                rowBg = 0;
+                break;
+        }
+        if ((rowBg >>> 24) != 0) {
+            WbUi.rect(gfx, diffX + 1, ry, diffW - 6, rowH, rowBg);
+        }
+        String oldStr = row.oldLine() > 0 ? Integer.toString(row.oldLine()) : "";
+        String newStr = row.newLine() > 0 ? Integer.toString(row.newLine()) : "";
+        gfx.drawString(font, oldStr, diffX + 6, ry + 2, WbUi.c("faint"), false);
+        gfx.drawString(font, newStr, diffX + 27, ry + 2, WbUi.c("faint"), false);
+        gfx.fill(diffX + gutterW, ry, diffX + gutterW + 1, ry + rowH, WbUi.c("line"));
+
+        String sign = row.kind() == LineDiff.Kind.ADD ? "+" : (row.kind() == LineDiff.Kind.REMOVE ? "-" : " ");
+        int txtCol;
+        switch (row.kind()) {
+            case ADD:
+                txtCol = WbUi.c("diff-add-text");
+                break;
+            case REMOVE:
+                txtCol = WbUi.c("diff-remove-text");
+                break;
+            default:
+                txtCol = WbUi.c("text");
+                break;
+        }
+        gfx.drawString(font, sign, diffX + gutterW + 5, ry + 2, txtCol, false);
+        gfx.drawString(font, WbUi.clip(font, row.text(), diffW - gutterW - 22), diffX + gutterW + 14, ry + 2, txtCol, false);
     }
 
     private void renderActionFooter(

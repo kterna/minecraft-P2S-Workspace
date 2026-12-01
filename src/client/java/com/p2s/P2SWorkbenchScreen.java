@@ -686,14 +686,13 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     @Override
     public boolean p2sMouseClicked(double mx, double my, int button) {
         if (themePopoverOpen) {
-            if (regions.handleClick(mx, my, button)) {
-                return true;
-            }
             if (mx < themePopoverX || mx >= themePopoverX + themePopoverW
                     || my < themePopoverY || my >= themePopoverY + themePopoverH) {
                 themePopoverOpen = false;
                 return true;
             }
+            regions.handleClick(mx, my, button);
+            return true;
         }
 
         if (button == P2SInputCompat.MOUSE_LEFT && !previewFullscreen && stage.showsPreview && !previewWindow.isCollapsed()
@@ -790,6 +789,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseScrolled(mx, my, scrollY)) {
             return true;
         }
+        if (previewFullscreen) {
+            return false;
+        }
         boolean handled;
         switch (stage) {
             case CHAT:
@@ -881,7 +883,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
 
         if (!hasAnyFocusedInput()
-                && (P2SInputCompat.matchesKey(ModKeyBindings.OPEN_CHAT, keyCode, scanCode) || keyCode == P2SInputCompat.KEY_O)) {
+                && P2SInputCompat.matchesKey(ModKeyBindings.OPEN_CHAT, keyCode, scanCode)) {
             onClose();
             return true;
         }
@@ -894,6 +896,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sCharTyped(char codePoint, int modifiers) {
+        if (previewFullscreen) {
+            return false;
+        }
         boolean viewHandled;
         switch (stage) {
             case CHAT:

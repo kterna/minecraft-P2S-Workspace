@@ -153,4 +153,20 @@ class AgentTest {
         assertSame(first, remaining.get(0));
         assertSame(third, remaining.get(1));
     }
+
+    @Test
+    void throwingFirstListenerStillDeliversAgentEndToLaterListener() {
+        ScriptedStream stream = new ScriptedStream().then(text("hello"));
+        Agent agent = agent(stream, com.p2s.P2SBackport.listOf());
+        List<AgentEvent> laterSeen = new ArrayList<>();
+        agent.subscribe(event -> {
+            throw new IllegalStateException("always throws");
+        });
+        agent.subscribe(laterSeen::add);
+
+        AgentLoop.Outcome outcome = agent.prompt(com.p2s.P2SBackport.listOf(AgentMessage.User.of("go")));
+        assertEquals(AgentEvent.EndReason.ERROR, outcome.reason());
+        assertFalse(laterSeen.isEmpty());
+        assertInstanceOf(AgentEvent.AgentEnd.class, laterSeen.get(laterSeen.size() - 1));
+    }
 }

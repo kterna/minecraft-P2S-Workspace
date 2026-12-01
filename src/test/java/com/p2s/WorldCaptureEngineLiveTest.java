@@ -104,6 +104,39 @@ class WorldCaptureEngineLiveTest {
         assertEquals(0, afterOverride.commonStateDiffs, "Program state override eliminates all common state diffs");
     }
 
+    @Test
+    void airCarvingWithinSamePartRemovesPriorBlockDuringEquivalenceCheck() {
+        ProjectPersistence.ProjectRecord project = new ProjectPersistence.ProjectRecord();
+        project.id = "live-air-carve-test";
+        project.boundsOrigin = vec(0, 0, 0);
+        project.boundsSize = vec(2, 1, 2);
+        project.workspaceFiles = new LinkedHashMap<>();
+
+        String toml = "format_version = 1\n\n[workspace]\nname = \"carve\"\ntype = \"manual\"\n\n"
+                + "[palette]\nstone = \"minecraft:stone\"\n\n"
+                + "[[part]]\nname = \"base\"\npriority = 1\n\n"
+                + "[[part.action]]\ntype = \"box\"\nblock = \"stone\"\nfrom = [0, 0, 0]\nto = [1, 0, 1]\n\n"
+                + "[[part.action]]\ntype = \"points\"\nblock = \"minecraft:air\"\nat = [[0, 0, 0]]\n";
+        project.workspaceFiles.put("carve.toml", workspace("carve.toml", toml, 0, 0, 0, 2, 1, 2));
+
+        CaptureBaselineRecord baseline = new CaptureBaselineRecord();
+        baseline.projectId = project.id;
+        baseline.sizeX = 2;
+        baseline.sizeY = 1;
+        baseline.sizeZ = 2;
+        String stoneFull = BlockStateSupport.formatCanonical(BlockStateSupport.parseOrNull("minecraft:stone"));
+        baseline.voxels = Arrays.asList(
+                new BaselineVoxel(1, 0, 0, stoneFull),
+                new BaselineVoxel(0, 0, 1, stoneFull),
+                new BaselineVoxel(1, 0, 1, stoneFull)
+        );
+
+        EquivalenceReport carvedMatch = WorldCaptureEngine.verifyProjectEquivalence(project, baseline, null, null);
+        assertTrue(carvedMatch.equivalent, "Carved (0,0,0) air cell must not leave stone behind");
+        assertEquals(0, carvedMatch.extra);
+        assertEquals(0, carvedMatch.missing);
+    }
+
     private static ProjectPersistence.WorkspaceFileRecord workspace(
             String path, String toml, int ox, int oy, int oz, int sx, int sy, int sz
     ) {

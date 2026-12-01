@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Consumer;
@@ -100,7 +101,25 @@ public final class BedrockConverse extends HttpTransport {
             } else if (message instanceof AgentMessage.Assistant) {
                 AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 JsonArray blocks = Json.array(TransportSupport.replay(assistant, cfg), "content");
-                if (blocks.size() == 0) {
+                if (blocks.size() > 0) {
+                    JsonArray sanitized = new JsonArray();
+                    for (JsonElement element : blocks) {
+                        if (!element.isJsonObject()) {
+                            sanitized.add(element.deepCopy());
+                            continue;
+                        }
+                        JsonObject block = element.getAsJsonObject().deepCopy();
+                        JsonObject use = Json.object(block, "toolUse");
+                        if (use != null) {
+                            use.addProperty("toolUseId", TransportSupport.safeToolId(Json.string(use, "toolUseId")));
+                            if (!use.has("input") || !use.get("input").isJsonObject()) {
+                                use.add("input", new JsonObject());
+                            }
+                        }
+                        sanitized.add(block);
+                    }
+                    blocks = sanitized;
+                } else {
                     if (!com.p2s.P2SBackport.isBlank(assistant.text())) blocks.add(text(assistant.text()));
                     for (AgentMessage.ToolCall call : assistant.toolCalls()) {
                         JsonObject use = field("input", TransportSupport.arguments(call));
@@ -172,24 +191,6 @@ public final class BedrockConverse extends HttpTransport {
     private static AgentMessage.Assistant finish(JsonArray blocks, String reason, JsonObject usage, LlmRequestConfig cfg,
                                                   Consumer<AssistantMessageEvent> sink) {
         TransportSupport.Reply reply = new TransportSupport.Reply();
-        for (JsonElement item : blocks) {
-            JsonObject block = item.getAsJsonObject();
-            String plain = Json.string(block, "text");
-            String thought = Json.string(Json.object(Json.object(block, "reasoningContent"), "reasoningText"), "text");
-            if (!plain.isEmpty()) { reply.text.append(plain); sink.accept(new AssistantMessageEvent.TextDelta(plain)); }
-            if (!thought.isEmpty()) { reply.thinking.append(thought); sink.accept(new AssistantMessageEvent.ThinkingDelta(thought)); }
-            JsonObject use = Json.object(block, "toolUse");
-            if (use != null) {
-                String id = Json.string(use, "toolUseId");
-                String name = Json.string(use, "name");
-                JsonObject args = Json.object(use, "input");
-                if (com.p2s.P2SBackport.isBlank(id) || com.p2s.P2SBackport.isBlank(name) || args == null) return failure("Incomplete Bedrock tool call");
-                int index = reply.calls.size();
-                sink.accept(new AssistantMessageEvent.ToolCallStart(index, id, name));
-                sink.accept(new AssistantMessageEvent.ToolCallDelta(index, args.toString()));
-                reply.calls.add(AgentMessage.ToolCall.valid(id, name, args.toString(), args));
-            }
-        }
         AgentMessage.StopReason stop;
         switch (reason) {
             case "end_turn":
@@ -207,11 +208,51 @@ public final class BedrockConverse extends HttpTransport {
                 stop = AgentMessage.StopReason.ERROR;
                 break;
         }
-        if (stop == AgentMessage.StopReason.ERROR || (stop == AgentMessage.StopReason.TOOL_USE) != !reply.calls.isEmpty())
+        boolean truncated = stop == AgentMessage.StopReason.LENGTH;
+        JsonArray replayBlocks = new JsonArray();
+        for (JsonElement item : blocks) {
+            JsonObject block = item.getAsJsonObject();
+            String plain = Json.string(block, "text");
+            String thought = Json.string(Json.object(Json.object(block, "reasoningContent"), "reasoningText"), "text");
+            if (!plain.isEmpty()) { reply.text.append(plain); sink.accept(new AssistantMessageEvent.TextDelta(plain)); }
+            if (!thought.isEmpty()) { reply.thinking.append(thought); sink.accept(new AssistantMessageEvent.ThinkingDelta(thought)); }
+            JsonObject use = Json.object(block, "toolUse");
+            if (use != null) {
+                String id = Json.string(use, "toolUseId");
+                String name = Json.string(use, "name");
+                JsonObject args = Json.object(use, "input");
+                String raw = use.has("rawInput") ? Json.string(use, "rawInput") : (args == null ? "" : args.toString());
+                if (com.p2s.P2SBackport.isBlank(id) || com.p2s.P2SBackport.isBlank(name) || (!truncated && args == null)) {
+                    return failure("Incomplete Bedrock tool call");
+                }
+                int index = reply.calls.size();
+                sink.accept(new AssistantMessageEvent.ToolCallStart(index, id, name));
+                sink.accept(new AssistantMessageEvent.ToolCallDelta(index, raw));
+                reply.calls.add(truncated
+                        ? AgentMessage.ToolCall.invalid(id, name, raw, "the response was cut off by the output length limit")
+                        : AgentMessage.ToolCall.valid(id, name, raw, args));
+            }
+            if (use != null && use.has("rawInput")) {
+                JsonObject cleanBlock = block.deepCopy();
+                JsonObject cleanUse = Json.object(cleanBlock, "toolUse");
+                if (cleanUse != null) {
+                    cleanUse.remove("rawInput");
+                    if (!cleanUse.has("input") || !cleanUse.get("input").isJsonObject()) {
+                        cleanUse.add("input", new JsonObject());
+                    }
+                }
+                replayBlocks.add(cleanBlock);
+            } else {
+                replayBlocks.add(block);
+            }
+        }
+        if (stop == AgentMessage.StopReason.ERROR
+                || (stop == AgentMessage.StopReason.TOOL_USE && reply.calls.isEmpty())
+                || (stop == AgentMessage.StopReason.STOP && !reply.calls.isEmpty()))
             return failure("Unexpected Bedrock stop reason: " + reason);
         if (reply.calls.isEmpty() && reply.text.length() == 0) return failure("Bedrock returned no answer or tool call");
         return new AgentMessage.Assistant(reply.text.toString(), reply.thinking.toString(), reply.calls, stop, "",
-                System.currentTimeMillis(), TransportSupport.origin(cfg, field("content", blocks)),
+                System.currentTimeMillis(), TransportSupport.origin(cfg, field("content", replayBlocks)),
                 new AgentMessage.Usage(Json.number(usage, "inputTokens"), Json.number(usage, "outputTokens"),
                         Json.number(usage, "cacheReadInputTokens"), Json.number(usage, "cacheWriteInputTokens"), 0));
     }
@@ -224,6 +265,7 @@ public final class BedrockConverse extends HttpTransport {
     protected AgentMessage.Assistant parseStream(InputStream body, Consumer<AssistantMessageEvent> sink,
                                                  AbortSignal signal, LlmRequestConfig cfg) throws IOException {
         TreeMap<Integer, Block> blocks = new TreeMap<>();
+        Map<Integer, Integer> toolIndexes = new LinkedHashMap<>();
         String reason = "";
         JsonObject usage = null;
         BedrockEventStream.Event event;
@@ -237,8 +279,12 @@ public final class BedrockConverse extends HttpTransport {
                     Block block = new Block();
                     if (blocks.putIfAbsent(index, block) != null) return failure("Duplicate Bedrock block start");
                     block.tool = Json.object(Json.object(data, "start"), "toolUse");
-                    if (block.tool != null) sink.accept(new AssistantMessageEvent.ToolCallStart(index,
-                            Json.string(block.tool, "toolUseId"), Json.string(block.tool, "name")));
+                    if (block.tool != null) {
+                        int toolIndex = toolIndexes.size();
+                        toolIndexes.put(index, toolIndex);
+                        sink.accept(new AssistantMessageEvent.ToolCallStart(toolIndex,
+                                Json.string(block.tool, "toolUseId"), Json.string(block.tool, "name")));
+                    }
                 }
                     break;
                 case "contentBlockDelta":
@@ -255,7 +301,10 @@ public final class BedrockConverse extends HttpTransport {
                     if (!arguments.isEmpty()) {
                         if (block.tool == null) return failure("Bedrock tool delta without a start");
                         block.args.append(arguments);
-                        sink.accept(new AssistantMessageEvent.ToolCallDelta(index, arguments));
+                        Integer toolIndex = toolIndexes.get(index);
+                        if (toolIndex != null) {
+                            sink.accept(new AssistantMessageEvent.ToolCallDelta(toolIndex, arguments));
+                        }
                     }
                     JsonObject reasoning = Json.object(delta, "reasoningContent");
                     if (reasoning != null) {
@@ -293,7 +342,7 @@ public final class BedrockConverse extends HttpTransport {
         JsonArray content = new JsonArray();
         for (Block block : blocks.values()) {
             if (!block.done) return failure("Incomplete Bedrock content block");
-            content.add(block.materialize());
+            if (!block.isEmpty()) content.add(block.materialize());
         }
         return finish(content, reason, usage, cfg, ignored -> {});
     }
@@ -305,10 +354,22 @@ public final class BedrockConverse extends HttpTransport {
         JsonObject tool;
         boolean done;
 
+        boolean isEmpty() {
+            return tool == null && text.length() == 0 && thinking.length() == 0
+                    && signature.length() == 0 && redacted.size() == 0;
+        }
+
         JsonObject materialize() {
             if (tool != null) {
-                tool.add("input", Json.parseObject(args.length() == 0 ? "{}" : args.toString()));
-                return field("toolUse", tool);
+                JsonObject outTool = tool.deepCopy();
+                String raw = args.length() == 0 ? "{}" : args.toString();
+                JsonObject parsed = Json.parseObject(raw);
+                if (parsed != null) {
+                    outTool.add("input", parsed);
+                } else {
+                    outTool.addProperty("rawInput", raw);
+                }
+                return field("toolUse", outTool);
             }
             JsonObject reasoning = new JsonObject();
             if (redacted.size() > 0) reasoning.addProperty("redactedContent", Base64.getEncoder().encodeToString(redacted.toByteArray()));

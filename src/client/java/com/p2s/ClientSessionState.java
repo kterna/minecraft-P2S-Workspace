@@ -652,6 +652,10 @@ public final class ClientSessionState {
         streamingBuffer.setLength(0);
         streaming = false;
         currentWorkspaceToml = "";
+        clearRunTelemetry();
+    }
+
+    public static synchronized void clearRunTelemetry() {
         queuedMessages.clear();
         runToolSteps.clear();
         thinkingBuffer.setLength(0);

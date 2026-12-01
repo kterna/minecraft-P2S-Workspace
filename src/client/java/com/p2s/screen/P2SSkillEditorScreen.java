@@ -68,18 +68,18 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
         int left = (this.width - panelWidth) / 2;
         int top = Math.max(14, this.height / 10);
 
-        nameInput = new P2SThemedEditBox(this.font, left + 10, top + 26, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.name"));
+        nameInput = new P2SThemedEditBox(this.font, left + 10, top + 34, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.name"));
         nameInput.setMaxLength(128);
         p2sAddRenderableWidget(nameInput);
 
-        descInput = new P2SThemedEditBox(this.font, left + 10, top + 56, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.description"));
+        descInput = new P2SThemedEditBox(this.font, left + 10, top + 72, panelWidth - 20, 20, P2SI18n.tr("screen.p2s.skill_editor.description"));
         descInput.setMaxLength(256);
         p2sAddRenderableWidget(descInput);
 
         nameInput.setValue(extractName());
         descInput.setValue(extractDescription());
 
-        int bodyTop = top + 94;
+        int bodyTop = top + 112;
         int bodyWidth = panelWidth - 20;
         int buttonY;
         if (mode != Mode.RENAME) {
@@ -91,7 +91,7 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
             buttonY = bodyTop + bodyHeight + 10;
         } else {
             bodyEditor = null;
-            buttonY = top + 104;
+            buttonY = top + 118;
         }
 
         p2sAddRenderableWidget(P2SFlatButton.themed(P2SI18n.tr("screen.p2s.common.save"), btn -> saveSkill())
@@ -273,19 +273,24 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
         int left = (this.width - panelWidth) / 2;
         int top = Math.max(14, this.height / 10);
 
-        ThemePaint.text(gfx, this.font, this.title, left + 10, top + 8, color("text"), true);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.name"), left + 10, top + 16, color("muted"), false);
-        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.description"), left + 10, top + 46, color("muted"), false);
+        ThemePaint.text(gfx, this.font, this.title, left + 10, top + 6, color("text"), true);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.name"), left + 10, top + 22, color("muted"), false);
+        ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.description"), left + 10, top + 60, color("muted"), false);
+        int buttonY;
         if (mode != Mode.RENAME) {
             if (bodyEditor != null) {
                 bodyEditor.render(gfx);
             }
-            ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.body"), left + 10, top + 84, color("muted"), false);
+            int bodyTop = top + 112;
+            int bodyHeight = Math.max(72, this.height - bodyTop - 44);
+            buttonY = bodyTop + bodyHeight + 10;
+            ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.body"), left + 10, top + 100, color("muted"), false);
         } else {
-            ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.rename_only"), left + 10, top + 84, color("muted"), false);
+            buttonY = top + 118;
+            ThemePaint.text(gfx, this.font, P2SI18n.tr("screen.p2s.skill_editor.rename_only"), left + 10, top + 100, color("muted"), false);
         }
         if (statusText != null && !com.p2s.P2SBackport.isBlank(statusText.getString())) {
-            ThemePaint.text(gfx, this.font, statusText, left + 10, top + this.height / 2, color(statusColor), false);
+            ThemePaint.text(gfx, this.font, statusText, left + 198, buttonY + 6, color(statusColor), false);
         }
     }
 

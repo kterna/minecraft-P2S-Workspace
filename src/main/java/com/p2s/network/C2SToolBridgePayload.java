@@ -13,9 +13,9 @@ public final class C2SToolBridgePayload implements P2SPacket {
 
     @Override
     public void write(P2SPacketBuf buf) {
-        buf.writeUtf(requestId == null ? "" : requestId, 128);
-        buf.writeUtf(toolName == null ? "" : toolName, 128);
-        buf.writeUtf(argumentsJson == null ? "" : argumentsJson, 32767);
+        buf.writeUtf(PacketTextSafety.clampUtf(requestId, 128), 128);
+        buf.writeUtf(PacketTextSafety.clampUtf(toolName, 128), 128);
+        buf.writeUtf(PacketTextSafety.clampUtf(argumentsJson, 32767), 32767);
     }
 
     public static C2SToolBridgePayload read(P2SPacketBuf buf) {

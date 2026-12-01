@@ -5,8 +5,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 public final class ClientSelectionManager {
-    private static BlockPos pos1;
-    private static BlockPos pos2;
+    private static volatile BlockPos pos1;
+    private static volatile BlockPos pos2;
 
     private ClientSelectionManager() {
     }
@@ -33,6 +33,11 @@ public final class ClientSelectionManager {
 
     public static void clearSelection() {
         sendC2SSetSelection(-1, BlockPos.ZERO);
+    }
+
+    public static void clearLocal() {
+        pos1 = null;
+        pos2 = null;
     }
 
     public static void onLeftClick(BlockPos pos) {

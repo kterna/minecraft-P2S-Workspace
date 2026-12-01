@@ -61,10 +61,13 @@ public final class PatchValidator {
         }
 
         validatePartBasics(candidateScript, result);
+        int errorsBeforeBounds = result.errors.size();
         if (size != null) {
             validateBounds(candidateScript, size, result);
         }
-        addOverrideWarnings(candidateScript, result);
+        if (result.errors.size() == errorsBeforeBounds) {
+            addOverrideWarnings(candidateScript, result);
+        }
 
         int changed = diff == null ? 0 : diff.changedBlocks;
         result.estimatedChangedBlocks = changed;
@@ -391,9 +394,7 @@ public final class PatchValidator {
                     result.addError(path + " requires to=[x,y,z]");
                 }
                 String mode = normalize(action.mode);
-                if (P2SBackport.isBlank(mode)) {
-                    result.addError(path + " box requires mode=solid|shell|walls");
-                } else if (!SUPPORTED_BOX_MODES.contains(mode)) {
+                if (!P2SBackport.isBlank(mode) && !SUPPORTED_BOX_MODES.contains(mode)) {
                     result.addError(path + " invalid box mode '" + action.mode + "'");
                 }
             }
@@ -413,9 +414,7 @@ public final class PatchValidator {
                     result.addError(path + " invalid axis '" + action.axis + "'");
                 }
                 String mode = normalize(action.mode);
-                if (P2SBackport.isBlank(mode)) {
-                    result.addError(path + " plane requires mode=solid|outline");
-                } else if (!SUPPORTED_PLANE_MODES.contains(mode)) {
+                if (!P2SBackport.isBlank(mode) && !SUPPORTED_PLANE_MODES.contains(mode)) {
                     result.addError(path + " invalid plane mode '" + action.mode + "'");
                 }
                 if (isVec3(action.from) && isVec3(action.to) && SUPPORTED_AXES.contains(axis)) {
@@ -469,7 +468,7 @@ public final class PatchValidator {
         return value == null || P2SBackport.isBlank(value);
     }
 
-    private static void validatePartBasics(StructureBuilder.VbsScriptV2 candidateScript, PatchModels.ValidationResult result) {
+    public static void validatePartBasics(StructureBuilder.VbsScriptV2 candidateScript, PatchModels.ValidationResult result) {
         if (candidateScript == null || candidateScript.structures == null) {
             return;
         }
@@ -492,7 +491,7 @@ public final class PatchValidator {
         }
     }
 
-    private static void validateBounds(StructureBuilder.VbsScriptV2 script, Vec3i size, PatchModels.ValidationResult result) {
+    public static void validateBounds(StructureBuilder.VbsScriptV2 script, Vec3i size, PatchModels.ValidationResult result) {
         if (script == null || script.structures == null || size == null) {
             return;
         }
@@ -552,7 +551,7 @@ public final class PatchValidator {
         return x >= 0 && y >= 0 && z >= 0 && x <= maxX && y <= maxY && z <= maxZ;
     }
 
-    private static String computeRisk(int changed, List<String> warnings, List<String> errors) {
+    public static String computeRisk(int changed, List<String> warnings, List<String> errors) {
         if (errors != null && !errors.isEmpty()) {
             return "high";
         }

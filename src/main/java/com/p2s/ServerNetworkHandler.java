@@ -14,7 +14,7 @@ public final class ServerNetworkHandler {
     }
 
     public static void register() {
-        P2SServerNetworkCompat.registerDisconnect(SessionManager::clearExportPage);
+        P2SServerNetworkCompat.registerDisconnect(SessionManager::onPlayerDisconnect);
 
         P2SServerNetworkCompat.registerReceiver(C2SSetSelectionPayload.class, (payload, player) -> {
             if (P2SMod.DEBUG) {

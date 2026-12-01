@@ -11,8 +11,8 @@ public final class C2SSessionActionPayload implements P2SPacket {
 
     @Override
     public void write(P2SPacketBuf buf) {
-        buf.writeUtf(action == null ? "" : action, 32);
-        buf.writeUtf(payload == null ? "" : payload, 65536);
+        buf.writeUtf(PacketTextSafety.clampUtf(action, 32), 32);
+        buf.writeUtf(PacketTextSafety.clampUtf(payload, 65536), 65536);
     }
 
     public static C2SSessionActionPayload read(P2SPacketBuf buf) {

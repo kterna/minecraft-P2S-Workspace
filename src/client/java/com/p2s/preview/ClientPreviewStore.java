@@ -210,9 +210,8 @@ public final class ClientPreviewStore {
                 return;
             }
             if (error != null || payload == null || !payload.has("page")) {
-                if (payload != null && "changed".equals(string(payload, "error_code"))) {
-                    fingerprint = ""; // Pending files moved on mid-fetch: start again next tick.
-                } else {
+                fingerprint = ""; // Always clear cached fingerprint on error so next tick retries.
+                if (payload == null || !"changed".equals(string(payload, "error_code"))) {
                     P2SMod.LOGGER.warn("Preview fetch failed: {}", error != null ? error.getMessage()
                             : payload == null ? "empty reply" : string(payload, "error"));
                 }

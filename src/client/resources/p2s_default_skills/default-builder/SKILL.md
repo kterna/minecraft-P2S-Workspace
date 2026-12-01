@@ -29,7 +29,7 @@ description: "建筑总控规则：定义工作区 TOML 动作协议、v2 工具
 
 ## 工具选用规范
 - `edit`：对现有 TOML 做小范围精确文本替换。
-- `set_part`：针对单个 `[[part]]` 新增、整段替换或追加（`append=true/false`）动作。
+- `set_part`：针对单个 `[[part]]` 新增、整段替换（`mode="replace"`）或追加（`mode="append"`）动作。
 - `write`：新建工作区文件或整文件重构。
 - `script`：曲线、球/柱/锥/环、阵列、镜像/旋转（`geo.*`）或通过 `ws.load` / `ws.save`、`batch(...)` 批量修改结构时优先使用，避免手写海量离散点。
 - `sh`：批量检索或轻量文本处理。

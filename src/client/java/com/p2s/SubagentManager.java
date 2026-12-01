@@ -19,6 +19,7 @@ import com.p2s.agent.tool.ToolDefinition;
 import com.p2s.agent.tool.ToolExecutors;
 import com.p2s.agent.tool.ToolRegistry;
 import com.p2s.agent.vfs.VfsException;
+import com.p2s.store.SessionTranscript;
 import com.p2s.store.SkillStore;
 import com.p2s.store.SubagentProfileStore;
 
@@ -240,6 +241,9 @@ public final class SubagentManager {
                     CLAIMS.release(task.projectId, task.id, task.ownedPaths);
                     if (task.agent != null) {
                         task.agent.abort("Parent session cancelled");
+                    }
+                    if (task.status == SubagentStatus.QUEUED) {
+                        markCancelledLocked(task);
                     }
                 }
             }
@@ -644,11 +648,8 @@ public final class SubagentManager {
     private static void runSubagent(SubagentTask task, SubagentProfileStore.SubagentProfile profile) {
         List<JsonObject> history;
         synchronized (task) {
-            if (task.cancelRequested || task.status == SubagentStatus.DELETED) {
-                finishStatus(task, SubagentStatus.DELETED);
-                if (task.endedAt <= 0) {
-                    task.endedAt = System.currentTimeMillis();
-                }
+            if (task.status == SubagentStatus.DELETED || task.cancelRequested) {
+                markCancelledLocked(task);
                 return;
             }
             if (task.history == null || task.history.isEmpty()) {
@@ -665,6 +666,7 @@ public final class SubagentManager {
         int maxLoops = clamp(profile.maxLoops(), 1, MAX_TOOL_LOOPS);
         int timeoutSeconds = clamp(profile.timeoutSeconds(), 5, 300);
         OpenAiMessageCodec.Decoded decoded = OpenAiMessageCodec.fromWire(history);
+        List<AgentMessage> initialMessages = SessionTranscript.decode(history);
 
         // Same core loop as the main agent, restricted by the profile's tools, turns and timeout.
         ClientContextWindow window = ClientContextWindow.forClient(() -> {
@@ -672,12 +674,12 @@ public final class SubagentManager {
                     return base.withTimeoutSeconds(timeoutSeconds).withStreaming(false);
                 }, (trigger, summary) -> P2SMod.LOGGER.info("Compacted subagent {} context", task.id),
                 error -> P2SMod.LOGGER.warn("Subagent {} compaction failed: {}", task.id, error));
-        window.restore(task.checkpoint.firstKept(), task.checkpoint.summary(), decoded.messages());
+        window.restore(task.checkpoint.firstKept(), task.checkpoint.summary(), initialMessages);
         AgentLoopConfig config = AgentLoopConfig.builder(window)
                 .shouldStopAfterTurn(turn -> turn.turnIndex() + 1 >= maxLoops)
                 .toolExecutor(ToolExecutors.shared())
                 .build();
-        Agent agent = new Agent(config, decoded.systemPrompt(), task.tools, decoded.messages());
+        Agent agent = new Agent(config, decoded.systemPrompt(), task.tools, initialMessages);
         agent.subscribe(event -> {
             if (event instanceof AgentEvent.ToolExecutionEnd) {
                 AgentEvent.ToolExecutionEnd end = (AgentEvent.ToolExecutionEnd) event;
@@ -710,7 +712,7 @@ public final class SubagentManager {
         }
         synchronized (task) {
             task.agent = null;
-            task.history = new ArrayList<>(OpenAiMessageCodec.toWire(decoded.systemPrompt(), agent.messages()));
+            task.history = new ArrayList<>(SessionTranscript.encode(decoded.systemPrompt(), agent.messages()));
             task.checkpoint = window.checkpoint();
         }
         if (shouldStop(task)) {
@@ -1132,19 +1134,29 @@ public final class SubagentManager {
         }
     }
 
+    private static void markCancelledLocked(SubagentTask task) {
+        if (task.status == SubagentStatus.DELETED) {
+            finishStatus(task, SubagentStatus.DELETED);
+            if (task.endedAt <= 0) {
+                task.endedAt = System.currentTimeMillis();
+            }
+            return;
+        }
+        boolean alreadyCancelled = task.status == SubagentStatus.CANCELLED;
+        finishStatus(task, SubagentStatus.CANCELLED);
+        task.summary = "Cancelled";
+        if (task.endedAt <= 0) {
+            task.endedAt = System.currentTimeMillis();
+        }
+        if (!alreadyCancelled) {
+            appendAttemptRecord(task);
+        }
+    }
+
     private static boolean shouldStop(SubagentTask task) {
         synchronized (task) {
             if (task.status == SubagentStatus.DELETED || task.cancelRequested) {
-                if (task.status != SubagentStatus.DELETED) {
-                    finishStatus(task, SubagentStatus.CANCELLED);
-                }
-                if (task.endedAt <= 0) {
-                    task.endedAt = System.currentTimeMillis();
-                }
-                if (task.status == SubagentStatus.CANCELLED) {
-                    task.summary = "Cancelled";
-                    appendAttemptRecord(task);
-                }
+                markCancelledLocked(task);
                 return true;
             }
             return false;

@@ -193,7 +193,10 @@ public final class GoogleGenerativeAi extends HttpTransport {
                                                  AbortSignal signal, LlmRequestConfig cfg) throws IOException {
         Candidate state = new Candidate();
         SseDecoder.decode(new InputStreamReader(stream, StandardCharsets.UTF_8), (event, data) -> {
-            state.accept(data, sink);
+            String trimmed = data == null ? "" : data.trim();
+            if (!trimmed.isEmpty() && !"[DONE]".equals(trimmed)) {
+                state.accept(trimmed, sink);
+            }
             return !signal.isAborted() && state.error.isEmpty();
         });
         if (signal.isAborted()) return AgentMessage.Assistant.failure(AgentMessage.StopReason.ABORTED, "Operation aborted");
@@ -208,7 +211,7 @@ public final class GoogleGenerativeAi extends HttpTransport {
 
         void accept(String body, Consumer<AssistantMessageEvent> sink) {
             JsonObject root = Json.parseObject(body);
-            if (root == null || root.has("error")) {
+            if (root == null || (root.has("error") && !root.get("error").isJsonNull())) {
                 error = errorMessage(body);
                 if (error.isEmpty()) error = "Empty Gemini response";
                 return;

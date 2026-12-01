@@ -9,8 +9,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.opengl.GL11;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 /** 2D UI graphics facade for MC 1.14.4 (Minecraft.window field, GlStateManager matrix, GL11 scissor). */
 public final class P2SGfx {
+    private final Deque<int[]> scissorStack = new ArrayDeque<>();
+
     public P2SGfx() {
     }
 
@@ -34,6 +39,7 @@ public final class P2SGfx {
     public void enableScissor(int x1, int y1, int x2, int y2) {
         Window window = Minecraft.getInstance().window;
         if (window == null) {
+            scissorStack.push(new int[]{0, 0, 0, 0});
             return;
         }
         double scale = window.getGuiScale();
@@ -41,12 +47,33 @@ public final class P2SGfx {
         int sy = (int) Math.round(window.getHeight() - y2 * scale);
         int sw = (int) Math.max(0L, Math.round((x2 - x1) * scale));
         int sh = (int) Math.max(0L, Math.round((y2 - y1) * scale));
+        int left = sx;
+        int bottom = sy;
+        int right = sx + sw;
+        int top = sy + sh;
+        if (!scissorStack.isEmpty()) {
+            int[] parent = scissorStack.peek();
+            left = Math.max(left, parent[0]);
+            bottom = Math.max(bottom, parent[1]);
+            right = Math.max(left, Math.min(right, parent[2]));
+            top = Math.max(bottom, Math.min(top, parent[3]));
+        }
+        scissorStack.push(new int[]{left, bottom, right, top});
         GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(sx, sy, sw, sh);
+        GL11.glScissor(left, bottom, Math.max(0, right - left), Math.max(0, top - bottom));
     }
 
     public void disableScissor() {
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        if (!scissorStack.isEmpty()) {
+            scissorStack.pop();
+        }
+        if (scissorStack.isEmpty()) {
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        } else {
+            int[] cur = scissorStack.peek();
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            GL11.glScissor(cur[0], cur[1], Math.max(0, cur[2] - cur[0]), Math.max(0, cur[3] - cur[1]));
+        }
     }
 
     public void renderOutline(int x, int y, int width, int height, int argb) {
