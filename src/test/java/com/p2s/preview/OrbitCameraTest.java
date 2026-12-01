@@ -44,4 +44,32 @@ class OrbitCameraTest {
         OrbitCamera.zoom(-1.0);
         assertEquals(start, OrbitCamera.distance(), 1e-6);
     }
+
+    @Test
+    void explicitFocusPersistsAcrossSyncPreviewRegionUntilBaseChanges() {
+        com.p2s.ClientSelectionManager.onSyncFromServer(
+                new net.minecraft.core.BlockPos(0, 64, 0),
+                new net.minecraft.core.BlockPos(40, 80, 40)
+        );
+        try {
+            assertTrue(OrbitCamera.syncPreviewRegion(false));
+            AABB fileBox = new AABB(5, 64, 5, 12, 70, 12);
+            OrbitCamera.focusRegion(fileBox);
+            assertEquals(fileBox, OrbitCamera.activeTargetBox());
+
+            // Subsequent frame sync while base selection is unchanged must keep the explicit file focus!
+            assertTrue(OrbitCamera.syncPreviewRegion(false));
+            assertEquals(fileBox, OrbitCamera.activeTargetBox(), "syncPreviewRegion must not overwrite explicit file focus");
+
+            // Changing the underlying selection must re-sync automatically
+            com.p2s.ClientSelectionManager.onSyncFromServer(
+                    new net.minecraft.core.BlockPos(100, 64, 100),
+                    new net.minecraft.core.BlockPos(120, 80, 120)
+            );
+            assertTrue(OrbitCamera.syncPreviewRegion(false));
+            assertNotEquals(fileBox, OrbitCamera.activeTargetBox());
+        } finally {
+            com.p2s.ClientSelectionManager.clearLocal();
+        }
+    }
 }

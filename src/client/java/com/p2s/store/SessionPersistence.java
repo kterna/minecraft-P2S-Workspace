@@ -34,6 +34,36 @@ public final class SessionPersistence {
                 : FabricLoader.getInstance().getConfigDir().resolve("p2s_sessions_v2");
     }
 
+    public static boolean isSafeSessionId(String id) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
+            return false;
+        }
+        String trimmed = id.trim();
+        if (!trimmed.equals(id) || ".".equals(trimmed) || "..".equals(trimmed) || trimmed.length() > 128) {
+            return false;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char ch = trimmed.charAt(i);
+            boolean ok = (ch >= 'a' && ch <= 'z')
+                    || (ch >= 'A' && ch <= 'Z')
+                    || (ch >= '0' && ch <= '9')
+                    || ch == '.' || ch == '_' || ch == '-';
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Path resolveSessionFile(String id) {
+        if (!isSafeSessionId(id)) {
+            return null;
+        }
+        Path root = sessionsDir().toAbsolutePath().normalize();
+        Path resolved = root.resolve(id + ".json").normalize();
+        return resolved.getParent() != null && resolved.getParent().equals(root) ? resolved : null;
+    }
+
     private static Path indexPath() {
         return baseDir().resolve("index.json");
     }
@@ -476,7 +506,12 @@ public final class SessionPersistence {
                 sessionJson.add("scriptStore", session.scriptStore());
             }
 
-            com.p2s.P2SBackport.writeString(sessionsDir().resolve(session.id() + ".json"), GSON.toJson(sessionJson));
+            Path sessionFile = resolveSessionFile(session.id());
+            if (sessionFile == null) {
+                P2SMod.LOGGER.warn("Rejected unsafe session id during save: {}", session.id());
+                return;
+            }
+            com.p2s.P2SBackport.writeString(sessionFile, GSON.toJson(sessionJson));
             updateIndex(session);
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving session {}: {}", session.id(), e.getMessage());
@@ -541,8 +576,8 @@ public final class SessionPersistence {
             return null;
         }
         try {
-            Path sessionFile = sessionsDir().resolve(id + ".json");
-            if (!Files.exists(sessionFile)) {
+            Path sessionFile = resolveSessionFile(id);
+            if (sessionFile == null || !Files.exists(sessionFile)) {
                 return null;
             }
             JsonObject root = com.p2s.P2SJson.parse(com.p2s.P2SBackport.readString(sessionFile)).getAsJsonObject();
@@ -638,7 +673,11 @@ public final class SessionPersistence {
             return false;
         }
         try {
-            Files.deleteIfExists(sessionsDir().resolve(id + ".json"));
+            Path sessionFile = resolveSessionFile(id);
+            if (sessionFile == null) {
+                return false;
+            }
+            Files.deleteIfExists(sessionFile);
             List<SessionIndexEntry> entries = listSessions();
             entries.removeIf(entry -> id.equals(entry.id()));
             writeIndex(entries);
@@ -682,7 +721,10 @@ public final class SessionPersistence {
         while (entries.size() > MAX_SAVED_SESSIONS) {
             SessionIndexEntry oldest = entries.remove(entries.size() - 1);
             try {
-                Files.deleteIfExists(sessionsDir().resolve(oldest.id() + ".json"));
+                Path oldFile = resolveSessionFile(oldest.id());
+                if (oldFile != null) {
+                    Files.deleteIfExists(oldFile);
+                }
             } catch (Exception ignored) {
             }
         }

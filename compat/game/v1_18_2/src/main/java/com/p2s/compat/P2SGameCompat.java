@@ -246,6 +246,25 @@ public final class P2SGameCompat {
         return player == null ? null : player.getLevel();
     }
 
+    public static boolean canUseP2S(ServerPlayer player) {
+        if (player == null || player.isSpectator()) {
+            return false;
+        }
+        if (player.hasPermissions(2)) {
+            return true;
+        }
+        MinecraftServer server = serverOf(player);
+        return server != null && !server.isDedicatedServer() && server.isSingleplayerOwner(player.getGameProfile());
+    }
+
+    public static String dimensionId(ServerPlayer player) {
+        return dimensionId(serverLevel(player));
+    }
+
+    public static String dimensionId(net.minecraft.server.level.ServerLevel level) {
+        return level == null || level.dimension() == null ? "" : level.dimension().location().toString();
+    }
+
     @SuppressWarnings("unchecked")
     public static com.p2s.BlockStateSupport.FacingResult applyFacingStrict(BlockState state, String facing) {
         if (state == null) {

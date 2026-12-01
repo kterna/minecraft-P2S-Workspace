@@ -167,4 +167,65 @@ class WorldCaptureEngineTest {
         assertEquals("minecraft:oak_planks", parsed.palette.get("oak.planks"));
         assertEquals("walls\\", parsed.parts.get(0).name);
     }
+
+    @Test
+    void repeatedStateOverridesMergeInsteadOfWipingPriorOverridesAndVolumeCapRejectsHugeBox() {
+        StructureBuilder.VbsScriptV2 script = new StructureBuilder.VbsScriptV2();
+        script.palette = new LinkedHashMap<>();
+        script.palette.put("stair", "minecraft:oak_stairs");
+        StructureBuilder.StructurePart base = new StructureBuilder.StructurePart();
+        base.name = "stairs";
+        base.priority = 10;
+        base.actions = new ArrayList<>();
+        script.structures = new ArrayList<>(Collections.singletonList(base));
+
+        // First override pass sets (1,0,1)
+        List<VoxelEntry> first = Collections.singletonList(
+                new VoxelEntry(1, 0, 1, "minecraft:oak_stairs", Collections.singletonMap("facing", "east"),
+                        "minecraft:oak_stairs[facing=east]", "minecraft:oak_stairs[facing=east]")
+        );
+        assertEquals(1, WorldCaptureEngine.applyStateOverridesToScript(
+                script, BlockPos.ZERO, BlockPos.ZERO, new net.minecraft.core.Vec3i(8, 8, 8), first, 1000));
+
+        // Second override pass only reports (2,0,2) — (1,0,1) must be preserved!
+        List<VoxelEntry> second = Collections.singletonList(
+                new VoxelEntry(2, 0, 2, "minecraft:oak_stairs", Collections.singletonMap("facing", "west"),
+                        "minecraft:oak_stairs[facing=west]", "minecraft:oak_stairs[facing=west]")
+        );
+        assertEquals(1, WorldCaptureEngine.applyStateOverridesToScript(
+                script, BlockPos.ZERO, BlockPos.ZERO, new net.minecraft.core.Vec3i(8, 8, 8), second, 1000));
+
+        StructureBuilder.StructurePart overridePart = null;
+        for (StructureBuilder.StructurePart p : script.structures) {
+            if (WorldCaptureEngine.STATE_OVERRIDE_PART.equals(p.name)) {
+                overridePart = p;
+            }
+        }
+        assertNotNull(overridePart);
+        int totalPoints = 0;
+        for (StructureBuilder.VbsAction a : overridePart.actions) {
+            totalPoints += a.at.size();
+        }
+        assertEquals(2, totalPoints, "Second state override pass must preserve prior overrides");
+
+        // Pre-materialization volume cap rejects 1024x256x1024 solid box in O(1) without allocating HashMap
+        StructureBuilder.VbsScriptV2 huge = new StructureBuilder.VbsScriptV2();
+        huge.palette = new LinkedHashMap<>();
+        huge.palette.put("s", "minecraft:stone");
+        StructureBuilder.StructurePart hugePart = new StructureBuilder.StructurePart();
+        hugePart.name = "huge";
+        hugePart.priority = 0;
+        StructureBuilder.VbsAction hugeBox = new StructureBuilder.VbsAction();
+        hugeBox.type = "box";
+        hugeBox.mode = "solid";
+        hugeBox.block = "s";
+        hugeBox.from = Arrays.asList(0, 0, 0);
+        hugeBox.to = Arrays.asList(1023, 255, 1023);
+        hugePart.actions = Collections.singletonList(hugeBox);
+        huge.structures = Collections.singletonList(hugePart);
+
+        assertEquals(1024L * 256L * 1024L, StructurePatchEngine.estimateScriptVolume(huge));
+        assertThrows(IllegalArgumentException.class, () -> StructurePatchEngine.materialize(huge));
+        assertThrows(IllegalArgumentException.class, () -> StructurePatchEngine.analyzeOverrides(huge));
+    }
 }

@@ -60,6 +60,8 @@ public final class OrbitCamera {
     private static AABB activeTargetBox;
     private static AABB nearbyFallbackBox;
     private static String lastSyncedSignature = "";
+    private static boolean explicitFocusActive;
+    private static String explicitBaseSignature = "";
 
     private static double lastVpWFrac = 0.25;
     private static double lastVpHFrac = 0.65;
@@ -132,6 +134,8 @@ public final class OrbitCamera {
         activeTargetBox = null;
         nearbyFallbackBox = null;
         lastSyncedSignature = "";
+        explicitFocusActive = false;
+        explicitBaseSignature = "";
     }
 
     public static void updateViewportMetrics(double vpWFrac, double vpHFrac, double aspect, double fovDeg) {
@@ -170,6 +174,13 @@ public final class OrbitCamera {
         if (res == null) {
             return false;
         }
+        if (explicitFocusActive && active) {
+            if (Objects.equals(res.signature(), explicitBaseSignature)) {
+                return true;
+            }
+            explicitFocusActive = false;
+            explicitBaseSignature = "";
+        }
         if (!active || !Objects.equals(res.signature(), lastSyncedSignature)) {
             Preset targetPreset = active && (preset == Preset.TOP || preset == Preset.FRONT) ? preset : Preset.ISO;
             applyFocus(res.box(), res.kind(), res.signature(), targetPreset,
@@ -181,6 +192,8 @@ public final class OrbitCamera {
 
     public static boolean focusDefaultRegion() {
         nearbyFallbackBox = null;
+        explicitFocusActive = false;
+        explicitBaseSignature = "";
         TargetResolution res = resolveTarget(true);
         if (res == null) {
             return false;
@@ -195,7 +208,10 @@ public final class OrbitCamera {
             return;
         }
         TargetResolution explicit = resolveExplicitTarget();
+        TargetResolution auto = resolveTarget(true);
         TargetKind kind = explicit != null ? explicit.kind() : TargetKind.PROJECT;
+        explicitFocusActive = true;
+        explicitBaseSignature = auto != null ? auto.signature() : "";
         applyFocus(box, kind, "EXPLICIT:" + signatureForBox(box), Preset.ISO, ISO_CORNER_YAWS[isoCornerIndex], ISO_PITCH);
     }
 
@@ -206,8 +222,8 @@ public final class OrbitCamera {
         }
         TargetResolution res = resolveTarget(true);
         AABB box = activeTargetBox != null ? activeTargetBox : (res != null ? res.box() : null);
-        TargetKind kind = res != null ? res.kind() : targetKind;
-        String sig = res != null ? res.signature() : lastSyncedSignature;
+        TargetKind kind = explicitFocusActive ? targetKind : (res != null ? res.kind() : targetKind);
+        String sig = explicitFocusActive ? lastSyncedSignature : (res != null ? res.signature() : lastSyncedSignature);
         if (box == null) {
             return;
         }

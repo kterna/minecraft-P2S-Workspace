@@ -65,7 +65,11 @@ public final class PatchValidator {
         if (size != null) {
             validateBounds(candidateScript, size, result);
         }
-        if (result.errors.size() == errorsBeforeBounds) {
+        long estimatedVolume = StructurePatchEngine.estimateScriptVolume(candidateScript);
+        long volumeCeiling = (long) P2SDefaults.MAX_MATERIALIZED_BLOCKS * 4L;
+        if (estimatedVolume > volumeCeiling) {
+            result.addError("Estimated script volume " + estimatedVolume + " exceeds server safety limit (" + P2SDefaults.MAX_MATERIALIZED_BLOCKS + " blocks)");
+        } else if (result.errors.size() == errorsBeforeBounds) {
             addOverrideWarnings(candidateScript, result);
         }
 

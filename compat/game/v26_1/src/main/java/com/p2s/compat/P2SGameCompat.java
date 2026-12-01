@@ -286,6 +286,29 @@ public final class P2SGameCompat {
         return player == null ? null : player.level();
     }
 
+    public static boolean canUseP2S(ServerPlayer player) {
+        if (player == null || player.isSpectator()) {
+            return false;
+        }
+        if (player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)) {
+            return true;
+        }
+        MinecraftServer server = serverOf(player);
+        return server != null
+                && !server.isDedicatedServer()
+                && server.isSingleplayer()
+                && server.getSingleplayerProfile() != null
+                && server.getSingleplayerProfile().equals(player.getGameProfile());
+    }
+
+    public static String dimensionId(ServerPlayer player) {
+        return dimensionId(serverLevel(player));
+    }
+
+    public static String dimensionId(ServerLevel level) {
+        return level == null || level.dimension() == null ? "" : level.dimension().identifier().toString();
+    }
+
     public static Direction directionByName(String raw) {
         return Direction.byName(raw);
     }

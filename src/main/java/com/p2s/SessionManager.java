@@ -58,6 +58,11 @@ public final class SessionManager {
         if (player == null || action == null) {
             return;
         }
+        if (!P2SGameCompat.canUseP2S(player)) {
+            P2SGameCompat.displayClientMessage(player,
+                    P2SGameCompat.literal("Permission denied: Prompt2Structure requires operator permissions."), false);
+            return;
+        }
         switch (action) {
             case "start":
                 startSession(player, payload);
@@ -117,6 +122,12 @@ public final class SessionManager {
         }
         String rid = requestId == null ? "" : requestId;
         String normalizedTool = toolName == null ? "" : toolName.trim();
+        if (!P2SGameCompat.canUseP2S(player)) {
+            if (!BridgeUploads.CHUNK_TOOL.equals(normalizedTool)) {
+                sendToolBridgeResponse(player, rid, false, null, "Permission denied: Prompt2Structure requires operator permissions.");
+            }
+            return;
+        }
         if (P2SBackport.isBlank(normalizedTool)) {
             sendToolBridgeResponse(player, rid, false, null, "Missing tool name");
             return;
@@ -396,7 +407,8 @@ public final class SessionManager {
                 P2SBackport.isBlank(name) ? DEFAULT_PROJECT_NAME : name,
                 description,
                 selection.min(),
-                selection.size()
+                selection.size(),
+                P2SGameCompat.dimensionId(player)
         );
         if (project == null) {
             return buildToolErrorKey("create_project", "message.p2s.project.create_failed");
@@ -533,7 +545,8 @@ public final class SessionManager {
         if (project.workspaceFiles.size() >= MAX_WORKSPACE_FILES) {
             return buildToolErrorKey("create_workspace_file", "message.p2s.workspace.max_files");
         }
-        if (project.workspaceFiles.containsKey(path)) {
+        String conflict = ProjectPersistence.findWorkspacePathConflict(project.workspaceFiles, path, null);
+        if (conflict != null) {
             return buildToolErrorKey("create_workspace_file", "message.p2s.workspace.path_exists", path);
         }
         ProjectPersistence.WorkspaceFileRecord workspace = new ProjectPersistence.WorkspaceFileRecord();
@@ -555,7 +568,12 @@ public final class SessionManager {
             workspace.size = ProjectPersistence.Vec3Data.of(selection.size());
         }
         project.workspaceFiles.put(path, workspace);
-        saveProject(project);
+        try {
+            saveProject(project);
+        } catch (RuntimeException e) {
+            project.workspaceFiles.remove(path);
+            return buildToolError("create_workspace_file", "Failed saving workspace file: " + e.getMessage());
+        }
         Session session = sessions.get(player.getUUID());
         if (session != null && (switchToNew || session.selectedWorkspacePath == null || P2SBackport.isBlank(session.selectedWorkspacePath))) {
             session.selectedWorkspacePath = path;
@@ -608,6 +626,10 @@ public final class SessionManager {
         if (preBoundsFailure != null) {
             return preBoundsFailure;
         }
+        JsonObject volumeFailure = validateScriptVolumeOrError("save_workspace_file", script, false);
+        if (volumeFailure != null) {
+            return volumeFailure;
+        }
         JsonObject stateFailure = validateScriptStatesOrError("save_workspace_file", script, false);
         if (stateFailure != null) {
             return stateFailure;
@@ -652,18 +674,31 @@ public final class SessionManager {
         if (workspace == null) {
             return buildToolErrorKey("rename_workspace_file", "message.p2s.workspace.unknown_path", path);
         }
-        if (!path.equals(newPath) && project.workspaceFiles.containsKey(newPath)) {
+        if (!path.equals(newPath) && ProjectPersistence.findWorkspacePathConflict(project.workspaceFiles, newPath, path) != null) {
             return buildToolErrorKey("rename_workspace_file", "message.p2s.workspace.target_path_exists", newPath);
         }
+        String prevName = workspace.name;
+        Session session = sessions.get(player.getUUID());
+        String prevSelected = session != null ? session.selectedWorkspacePath : null;
         project.workspaceFiles.remove(path);
         workspace.path = newPath;
         workspace.name = ProjectPersistence.leafName(newPath);
         project.workspaceFiles.put(newPath, workspace);
-        Session session = sessions.get(player.getUUID());
         if (session != null && path.equals(session.selectedWorkspacePath)) {
             session.selectedWorkspacePath = newPath;
         }
-        saveProject(project);
+        try {
+            saveProject(project);
+        } catch (RuntimeException e) {
+            project.workspaceFiles.remove(newPath);
+            workspace.path = path;
+            workspace.name = prevName;
+            project.workspaceFiles.put(path, workspace);
+            if (session != null) {
+                session.selectedWorkspacePath = prevSelected;
+            }
+            return buildToolError("rename_workspace_file", "Failed saving renamed workspace file: " + e.getMessage());
+        }
         JsonObject payload = buildToolSuccess("rename_workspace_file");
         payload.addProperty("path", path);
         payload.addProperty("new_path", newPath);
@@ -768,7 +803,16 @@ public final class SessionManager {
         if (preBoundsFailure != null) {
             return preBoundsFailure;
         }
-        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(committedBase, next);
+        JsonObject preVolumeFailure = validateScriptVolumeOrError("propose_patch", next, true);
+        if (preVolumeFailure != null) {
+            return preVolumeFailure;
+        }
+        StructurePatchEngine.DiffResult diff;
+        try {
+            diff = StructurePatchEngine.diff(committedBase, next);
+        } catch (IllegalArgumentException e) {
+            return buildToolError("propose_patch", e.getMessage());
+        }
         PatchModels.StructurePatch mergedPatch = mergePatches(
                 workspace.pendingPatch == null ? null : workspace.pendingPatch.patch,
                 patch,
@@ -1016,6 +1060,10 @@ public final class SessionManager {
             if (workspace != null) {
                 return buildToolError("stage_workspace_file", "File already exists; read the staged version before replacing it");
             }
+            String conflict = ProjectPersistence.findWorkspacePathConflict(project.workspaceFiles, path, null);
+            if (conflict != null) {
+                return buildToolError("stage_workspace_file", "Workspace path conflicts with existing path: " + conflict);
+            }
             workspace = new ProjectPersistence.WorkspaceFileRecord();
             workspace.path = path;
             workspace.current = new StructureBuilder.VbsScriptV2();
@@ -1090,7 +1138,18 @@ public final class SessionManager {
         if (preBoundsFailure != null) {
             return preBoundsFailure;
         }
-        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(committedBase, next);
+        JsonObject preVolumeFailure = validateScriptVolumeOrError("stage_workspace_file", next, false);
+        if (preVolumeFailure != null) {
+            return preVolumeFailure;
+        }
+        StructurePatchEngine.DiffResult diff;
+        try {
+            diff = StructurePatchEngine.diff(committedBase, next);
+        } catch (IllegalArgumentException e) {
+            JsonObject payload = buildToolError("stage_workspace_file", e.getMessage());
+            payload.addProperty("error_code", "validation_failed");
+            return payload;
+        }
         PatchRuntimeSettings settings = runtimeSettings(args);
         PatchModels.ValidationResult validation;
         if (synthesis.patch().operations.isEmpty()) {
@@ -1128,11 +1187,24 @@ public final class SessionManager {
         }
         pending.revisionBefore = committedRevision;
         pending.revisionAfter = nextRevision();
+        ProjectPersistence.PendingPatchRecord prevPending = workspace.pendingPatch;
+        RuntimeState prevRuntime = session.runtimeState;
+        String prevSelected = session.selectedWorkspacePath;
         workspace.pendingPatch = pending;
         session.runtimeState = RuntimeState.AWAITING_CONFIRM;
         // Like propose_patch: select the staged file so its preview is shown.
         session.selectedWorkspacePath = workspace.path;
-        saveProject(project);
+        try {
+            saveProject(project);
+        } catch (RuntimeException e) {
+            if (creating) {
+                project.workspaceFiles.remove(path);
+            }
+            workspace.pendingPatch = prevPending;
+            session.runtimeState = prevRuntime;
+            session.selectedWorkspacePath = prevSelected;
+            return buildToolError("stage_workspace_file", "Failed saving staged workspace file: " + e.getMessage());
+        }
 
         JsonObject payload = buildToolSuccess("stage_workspace_file");
         payload.addProperty("path", workspace.path);
@@ -1160,6 +1232,35 @@ public final class SessionManager {
             PatchValidator.validateBounds(next, size, check);
         }
         return validationErrorPayload(toolName, check, includeRisk);
+    }
+
+    private static JsonObject validateScriptVolumeOrError(String toolName, StructureBuilder.VbsScriptV2 next, boolean includeRisk) {
+        long estimated = StructurePatchEngine.estimateScriptVolume(next);
+        long ceiling = (long) P2SDefaults.MAX_MATERIALIZED_BLOCKS * 4L;
+        if (estimated <= ceiling) {
+            return null;
+        }
+        PatchModels.ValidationResult check = new PatchModels.ValidationResult();
+        check.addError("Estimated script volume " + estimated + " exceeds server safety limit (" + P2SDefaults.MAX_MATERIALIZED_BLOCKS + " blocks)");
+        return validationErrorPayload(toolName, check, includeRisk);
+    }
+
+    private static String verifyProjectDimension(ServerPlayer player, ProjectPersistence.ProjectRecord project) {
+        if (player == null || project == null) {
+            return null;
+        }
+        String playerDim = P2SGameCompat.dimensionId(player);
+        if (playerDim == null || P2SBackport.isBlank(playerDim)) {
+            return null;
+        }
+        if (project.dimension == null || P2SBackport.isBlank(project.dimension)) {
+            project.dimension = playerDim;
+            return null;
+        }
+        if (!project.dimension.equals(playerDim)) {
+            return "Dimension mismatch: project belongs to '" + project.dimension + "', but you are in '" + playerDim + "'.";
+        }
+        return null;
     }
 
     private static JsonObject validationErrorPayload(String toolName, PatchModels.ValidationResult check, boolean includeRisk) {
@@ -1244,6 +1345,10 @@ public final class SessionManager {
         }
         if (project.boundsOrigin == null || project.boundsSize == null) {
             return buildToolError("capture_world", "Current project has incomplete bounds");
+        }
+        String dimError = verifyProjectDimension(player, project);
+        if (dimError != null) {
+            return buildToolError("capture_world", dimError);
         }
         String rawPath = ProjectPersistence.normalizeWorkspacePath(getString(args, "raw_path"));
         if (P2SBackport.isBlank(rawPath)) {
@@ -1395,14 +1500,14 @@ public final class SessionManager {
             }
         }
         List<String> appliedOverridePaths = new ArrayList<>();
-        JsonArray committedFiles = new JsonArray();
+        Map<String, StructureBuilder.VbsScriptV2> finalScripts = new LinkedHashMap<>();
+        Map<String, Integer> appliedOverrideCountByPath = new LinkedHashMap<>();
 
         for (String path : report.filesChecked) {
             ProjectPersistence.WorkspaceFileRecord ws = project.workspaceFiles.get(path);
             if (ws == null) {
                 continue;
             }
-            StructureBuilder.VbsScriptV2 before = copyScript(ws.current);
             StructureBuilder.VbsScriptV2 after = copyScript(
                     ws.pendingPatch != null && ws.pendingPatch.nextScript != null
                             ? ws.pendingPatch.nextScript
@@ -1424,6 +1529,43 @@ public final class SessionManager {
                     appliedOverridePaths.add(path);
                 }
             }
+            finalScripts.put(path, after);
+            appliedOverrideCountByPath.put(path, appliedOverrides);
+        }
+
+        // Re-verify post-override candidate scripts before committing to guarantee equivalence.
+        if (overriddenStates > 0) {
+            WorldCaptureEngine.EquivalenceReport postReport;
+            try {
+                postReport = WorldCaptureEngine.verifyProjectEquivalence(
+                        project, baseline, candidatePaths, excludePaths, finalScripts);
+            } catch (Exception ex) {
+                return buildToolError("commit_capture_refactor", "Post-override equivalence verification failed: " + ex.getMessage());
+            }
+            if (!postReport.equivalent) {
+                JsonObject failed = buildToolError("commit_capture_refactor",
+                        "Post-override capture equivalence check failed: missing=" + postReport.missing
+                                + ", extra=" + postReport.extra
+                                + ", block_mismatch=" + postReport.blockMismatch
+                                + ", out_of_bounds=" + postReport.outOfBounds);
+                failed.addProperty("error_code", "verification_failed");
+                JsonObject reportJson = WorldCaptureEngine.toReportJson(postReport);
+                for (java.util.Map.Entry<String, JsonElement> entry : reportJson.entrySet()) {
+                    failed.add(entry.getKey(), entry.getValue());
+                }
+                return failed;
+            }
+        }
+
+        JsonArray committedFiles = new JsonArray();
+        for (String path : report.filesChecked) {
+            ProjectPersistence.WorkspaceFileRecord ws = project.workspaceFiles.get(path);
+            if (ws == null) {
+                continue;
+            }
+            StructureBuilder.VbsScriptV2 before = copyScript(ws.current);
+            StructureBuilder.VbsScriptV2 after = finalScripts.get(path);
+            int appliedOverrides = appliedOverrideCountByPath.getOrDefault(path, 0);
             if (ws.pendingPatch != null || appliedOverrides > 0) {
                 ProjectPersistence.CommitRecord commit = new ProjectPersistence.CommitRecord();
                 commit.revisionBefore = ws.revision == null ? "" : ws.revision;
@@ -1727,6 +1869,11 @@ public final class SessionManager {
             displayMessage(player, "message.p2s.session.no_active_project");
             return buildToolErrorKey("session_apply_patch", "message.p2s.session.no_active_project");
         }
+        String dimError = verifyProjectDimension(player, project);
+        if (dimError != null) {
+            P2SGameCompat.displayClientMessage(player, P2SGameCompat.literal(dimError), false);
+            return buildToolError("session_apply_patch", dimError);
+        }
         ProjectPersistence.WorkspaceFileRecord workspace = resolveWorkspace(project, session, path);
         if (workspace == null || workspace.pendingPatch == null) {
             displayMessage(player, "message.p2s.patch.no_pending_patch");
@@ -1742,8 +1889,13 @@ public final class SessionManager {
 
         StructureBuilder.VbsScriptV2 before = copyScript(workspace.current);
         StructureBuilder.VbsScriptV2 after = copyScript(workspace.pendingPatch.nextScript);
-        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(before, after);
-        StructurePatchEngine.applyBlockOps(P2SGameCompat.serverLevel(player), workspaceOrigin(project, workspace), diff.forwardOps);
+        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diffProjectComposite(project, workspace.path, before, after);
+        net.minecraft.server.level.ServerLevel level = P2SGameCompat.serverLevel(player);
+        List<ProjectPersistence.WorldBlockSnapshot> worldBefore =
+                StructurePatchEngine.captureWorldSnapshots(level, BlockPos.ZERO, diff.forwardOps);
+        List<ProjectPersistence.WorldBlockSnapshot> worldAfter =
+                StructurePatchEngine.toWorldSnapshots(BlockPos.ZERO, diff.forwardOps);
+        StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, diff.forwardOps);
 
         ProjectPersistence.CommitRecord commit = new ProjectPersistence.CommitRecord();
         commit.revisionBefore = workspace.pendingPatch.revisionBefore;
@@ -1751,6 +1903,8 @@ public final class SessionManager {
         workspace.createdByStage = false;
         commit.beforeScript = before;
         commit.afterScript = after;
+        commit.worldBefore = worldBefore;
+        commit.worldAfter = worldAfter;
         JsonObject receipt = buildToolSuccess("session_apply_patch");
         if (workspace.pendingPatch.preview != null) {
             addWarnings(receipt, workspace.pendingPatch.preview.warnings);
@@ -1790,6 +1944,7 @@ public final class SessionManager {
         }
         JsonObject args = parsePayloadObject(payload);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
+        String expectedRevision = getString(args, "expected_revision");
         String reason = getString(args, "reason");
         if (P2SBackport.isBlank(reason) && (payload != null && !P2SBackport.isBlank(payload)) && !payload.trim().startsWith("{")) {
             reason = payload.trim();
@@ -1798,6 +1953,13 @@ public final class SessionManager {
         if (workspace == null || workspace.pendingPatch == null) {
             displayMessage(player, "message.p2s.patch.no_pending_patch");
             return buildToolErrorKey("session_discard_patch", "message.p2s.patch.no_pending_patch");
+        }
+        String pendingRevision = workspace.pendingPatch.revisionAfter == null ? "" : workspace.pendingPatch.revisionAfter;
+        if (expectedRevision != null && !P2SBackport.isBlank(expectedRevision) && !expectedRevision.equals(pendingRevision)) {
+            JsonObject stale = buildToolError("session_discard_patch", "Pending patch changed since it was reviewed");
+            stale.addProperty("error_code", "stale_approval");
+            stale.addProperty("pending_revision", pendingRevision);
+            return stale;
         }
         JsonObject receipt = buildToolSuccess("session_discard_patch");
         if (workspace.pendingPatch.preview != null) {
@@ -1838,6 +2000,11 @@ public final class SessionManager {
             displayMessage(player, "message.p2s.session.no_active_project");
             return;
         }
+        String dimError = verifyProjectDimension(player, project);
+        if (dimError != null) {
+            P2SGameCompat.displayClientMessage(player, P2SGameCompat.literal(dimError), false);
+            return;
+        }
         ProjectPersistence.WorkspaceFileRecord workspace = resolveWorkspace(project, session, path);
         if (workspace == null || workspace.undoStack == null || workspace.undoStack.isEmpty()) {
             displayMessage(player, "message.p2s.history.nothing_to_undo");
@@ -1848,8 +2015,14 @@ public final class SessionManager {
             displayMessage(player, "message.p2s.history.nothing_to_undo");
             return;
         }
-        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(copyScript(workspace.current), copyScript(commit.beforeScript));
-        StructurePatchEngine.applyBlockOps(P2SGameCompat.serverLevel(player), workspaceOrigin(project, workspace), diff.forwardOps);
+        net.minecraft.server.level.ServerLevel level = P2SGameCompat.serverLevel(player);
+        if (commit.worldBefore != null && !commit.worldBefore.isEmpty()) {
+            StructurePatchEngine.applyWorldSnapshots(level, commit.worldBefore);
+        } else {
+            StructurePatchEngine.DiffResult diff = StructurePatchEngine.diffProjectComposite(
+                    project, workspace.path, copyScript(workspace.current), copyScript(commit.beforeScript));
+            StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, diff.forwardOps);
+        }
         workspace.current = copyScript(commit.beforeScript);
         workspace.revision = commit.revisionBefore;
         pushCommit(workspace.redoStack, commit);
@@ -1869,6 +2042,11 @@ public final class SessionManager {
             displayMessage(player, "message.p2s.session.no_active_project");
             return;
         }
+        String dimError = verifyProjectDimension(player, project);
+        if (dimError != null) {
+            P2SGameCompat.displayClientMessage(player, P2SGameCompat.literal(dimError), false);
+            return;
+        }
         ProjectPersistence.WorkspaceFileRecord workspace = resolveWorkspace(project, session, path);
         if (workspace == null || workspace.redoStack == null || workspace.redoStack.isEmpty()) {
             displayMessage(player, "message.p2s.history.nothing_to_redo");
@@ -1879,8 +2057,14 @@ public final class SessionManager {
             displayMessage(player, "message.p2s.history.nothing_to_redo");
             return;
         }
-        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(copyScript(workspace.current), copyScript(commit.afterScript));
-        StructurePatchEngine.applyBlockOps(P2SGameCompat.serverLevel(player), workspaceOrigin(project, workspace), diff.forwardOps);
+        net.minecraft.server.level.ServerLevel level = P2SGameCompat.serverLevel(player);
+        if (commit.worldAfter != null && !commit.worldAfter.isEmpty()) {
+            StructurePatchEngine.applyWorldSnapshots(level, commit.worldAfter);
+        } else {
+            StructurePatchEngine.DiffResult diff = StructurePatchEngine.diffProjectComposite(
+                    project, workspace.path, copyScript(workspace.current), copyScript(commit.afterScript));
+            StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, diff.forwardOps);
+        }
         workspace.current = copyScript(commit.afterScript);
         workspace.revision = commit.revisionAfter;
         pushCommit(workspace.undoStack, commit);
@@ -1952,6 +2136,11 @@ public final class SessionManager {
             displayMessage(player, "message.p2s.session.no_active_project");
             return;
         }
+        String dimError = verifyProjectDimension(player, project);
+        if (dimError != null) {
+            P2SGameCompat.displayClientMessage(player, P2SGameCompat.literal(dimError), false);
+            return;
+        }
         JsonObject args = parsePayloadObject(payload);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         String checkpointId = getString(args, "checkpoint_id");
@@ -1967,13 +2156,20 @@ public final class SessionManager {
         }
         StructureBuilder.VbsScriptV2 before = copyScript(workspace.current);
         StructureBuilder.VbsScriptV2 after = copyScript(checkpoint.script);
-        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(before, after);
-        StructurePatchEngine.applyBlockOps(P2SGameCompat.serverLevel(player), workspaceOrigin(project, workspace), diff.forwardOps);
+        StructurePatchEngine.DiffResult diff = StructurePatchEngine.diffProjectComposite(project, workspace.path, before, after);
+        net.minecraft.server.level.ServerLevel level = P2SGameCompat.serverLevel(player);
+        List<ProjectPersistence.WorldBlockSnapshot> worldBefore =
+                StructurePatchEngine.captureWorldSnapshots(level, BlockPos.ZERO, diff.forwardOps);
+        List<ProjectPersistence.WorldBlockSnapshot> worldAfter =
+                StructurePatchEngine.toWorldSnapshots(BlockPos.ZERO, diff.forwardOps);
+        StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, diff.forwardOps);
         ProjectPersistence.CommitRecord commit = new ProjectPersistence.CommitRecord();
         commit.revisionBefore = workspace.revision;
         commit.revisionAfter = checkpoint.revision == null || P2SBackport.isBlank(checkpoint.revision) ? nextRevision() : checkpoint.revision;
         commit.beforeScript = before;
         commit.afterScript = after;
+        commit.worldBefore = worldBefore;
+        commit.worldAfter = worldAfter;
         commit.summary = "rollback:" + (checkpoint.label == null ? checkpoint.id : checkpoint.label);
         pushCommit(workspace.undoStack, commit);
         workspace.redoStack.clear();
@@ -2028,6 +2224,7 @@ public final class SessionManager {
         obj.addProperty("id", project.id == null ? "" : project.id);
         obj.addProperty("name", project.name == null ? "" : project.name);
         obj.addProperty("description", project.description == null ? "" : project.description);
+        obj.addProperty("dimension", project.dimension == null ? "" : project.dimension);
         obj.addProperty("created_at", project.createdAt);
         obj.addProperty("updated_at", project.updatedAt);
         JsonObject origin = new JsonObject();
@@ -2347,9 +2544,15 @@ public final class SessionManager {
         Integer maxBlocksPerCommit = getInt(settings, "maxBlocksPerCommit");
         Boolean confirmRequired = getBoolean(settings, "confirmRequired");
         Integer riskAutoApplyThreshold = getInt(settings, "riskAutoApplyThreshold");
+        int effectiveMaxPatchOps = maxPatchOps == null || maxPatchOps <= 0
+                ? P2SDefaults.DEFAULT_MAX_PATCH_OPS
+                : Math.min(maxPatchOps, P2SDefaults.MAX_SERVER_PATCH_OPS);
+        int effectiveMaxBlocks = maxBlocksPerCommit == null || maxBlocksPerCommit <= 0
+                ? P2SDefaults.DEFAULT_MAX_BLOCKS_PER_COMMIT
+                : Math.min(maxBlocksPerCommit, P2SDefaults.MAX_SERVER_BLOCKS_PER_COMMIT);
         return new PatchRuntimeSettings(
-                maxPatchOps == null || maxPatchOps <= 0 ? P2SDefaults.DEFAULT_MAX_PATCH_OPS : maxPatchOps,
-                maxBlocksPerCommit == null || maxBlocksPerCommit <= 0 ? P2SDefaults.DEFAULT_MAX_BLOCKS_PER_COMMIT : maxBlocksPerCommit,
+                effectiveMaxPatchOps,
+                effectiveMaxBlocks,
                 confirmRequired == null ? P2SDefaults.DEFAULT_CONFIRM_REQUIRED : confirmRequired,
                 riskAutoApplyThreshold == null || riskAutoApplyThreshold < -1 ? P2SDefaults.DEFAULT_RISK_AUTO_APPLY_THRESHOLD : riskAutoApplyThreshold
         );

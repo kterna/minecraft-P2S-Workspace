@@ -57,6 +57,14 @@ public final class SelectionManager {
         if (player == null) {
             return;
         }
+        if (!com.p2s.compat.P2SGameCompat.canUseP2S(player)) {
+            com.p2s.compat.P2SGameCompat.displayClientMessage(
+                    player,
+                    com.p2s.compat.P2SGameCompat.literal("Permission denied: Prompt2Structure requires operator permissions."),
+                    false
+            );
+            return;
+        }
         if (point == 0) {
             setPos1(player, pos);
         } else if (point == 1) {

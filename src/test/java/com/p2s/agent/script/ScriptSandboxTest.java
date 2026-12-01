@@ -205,4 +205,65 @@ class ScriptSandboxTest {
         assertTrue(result.ok(), result.error());
         assertEquals("199990000", result.output());
     }
+
+    @Test
+    void commitPhaseAbortsWhenScriptTimeoutExpiresMidCommit() {
+        final MemoryFs delegate = new MemoryFs();
+        final java.util.List<String> written = new java.util.ArrayList<>();
+        com.p2s.agent.vfs.VirtualFs slowFs = new com.p2s.agent.vfs.VirtualFs() {
+            @Override
+            public List<Entry> list(String dir) throws com.p2s.agent.vfs.VfsException {
+                return delegate.list(dir);
+            }
+
+            @Override
+            public String read(String path) throws com.p2s.agent.vfs.VfsException {
+                return delegate.read(path);
+            }
+
+            @Override
+            public String readCommitted(String path) throws com.p2s.agent.vfs.VfsException {
+                return delegate.readCommitted(path);
+            }
+
+            @Override
+            public boolean exists(String path) {
+                return delegate.exists(path);
+            }
+
+            @Override
+            public boolean isDirectory(String path) {
+                return delegate.isDirectory(path);
+            }
+
+            @Override
+            public void write(String path, String content) {
+                written.add(path);
+                try {
+                    Thread.sleep(220);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                delegate.write(path, content);
+            }
+
+            @Override
+            public void delete(String path) throws com.p2s.agent.vfs.VfsException {
+                delegate.delete(path);
+            }
+
+            @Override
+            public void move(String from, String to) throws com.p2s.agent.vfs.VfsException {
+                delegate.move(from, to);
+            }
+        };
+        ScriptSandbox.Options opts = new ScriptSandbox.Options(180, 10_000);
+        ScriptSandbox.Result res = ScriptSandbox.run(
+                "fs.write('workspace/a.toml', 'a'); fs.write('workspace/b.toml', 'b'); fs.write('workspace/c.toml', 'c');",
+                com.p2s.P2SBackport.listOf(), slowFs, new HashMap<>(), AbortSignal.create(),
+                r -> r.run(), opts);
+        assertFalse(res.ok(), "Commit exceeding script timeout must fail");
+        assertTrue(res.error().toLowerCase().contains("timed out"), "Unexpected error: " + res.error());
+        assertTrue(written.size() < 3, "Remaining writes must be aborted once deadline passes, wrote=" + written);
+    }
 }

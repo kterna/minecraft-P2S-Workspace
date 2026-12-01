@@ -290,11 +290,13 @@ public final class ScriptSandbox {
         }
         state.maxOutput = options.maxOutputChars();
 
-        // Tools see a signal that also fires at the deadline, so a slow call cannot outlive the script.
+        // Tools and overlay commits see a signal that also fires at the deadline, so slow calls cannot outlive the script.
         AbortSignal scriptSignal = AbortSignal.create();
         AbortSignal.Registration parent = signal.onAbort(() -> scriptSignal.abort(signal.reason()));
         java.util.concurrent.ScheduledFuture<Boolean> timer = TIMERS.schedule(() -> scriptSignal.abort("Script timed out"), options.timeoutMs(), TimeUnit.MILLISECONDS);
         state.toolSignal = scriptSignal;
+        AbortSignal previousSignal = ACTIVE_SIGNAL.get();
+        ACTIVE_SIGNAL.set(scriptSignal);
         try (Context cx = FACTORY.enterContext()) {
             cx.setLanguageVersion(Context.VERSION_ES6);
             cx.setOptimizationLevel(-1);
@@ -327,9 +329,21 @@ public final class ScriptSandbox {
         } catch (RuntimeException ex) {
             return state.result(false, ex.getClass().getSimpleName() + ": " + ex.getMessage(), started, options);
         } finally {
+            if (previousSignal == null) {
+                ACTIVE_SIGNAL.remove();
+            } else {
+                ACTIVE_SIGNAL.set(previousSignal);
+            }
             timer.cancel(false);
             parent.close();
         }
+    }
+
+    private static final ThreadLocal<AbortSignal> ACTIVE_SIGNAL = new ThreadLocal<>();
+
+    /** Returns the active script deadline/abort signal on the current thread, or null outside a script. */
+    public static AbortSignal currentSignal() {
+        return ACTIVE_SIGNAL.get();
     }
 
     private static Options options(Options defaults) {
@@ -828,9 +842,19 @@ public final class ScriptSandbox {
                 AbortSignal abortedSignal = toolSignal != null && toolSignal.isAborted() ? toolSignal : signal;
                 return result(false, abortedReason(abortedSignal), started, options);
             }
-            List<OverlayFs.CommitResult> commits = fs.hasChanges() ? fs.commit() : com.p2s.P2SBackport.listOf();
-            boolean ok = commits.stream().allMatch(OverlayFs.CommitResult::ok);
-            String error = ok ? "" : "Some files could not be staged; see files[]";
+            java.util.function.BooleanSupplier aborted = () -> signal.isAborted() || (toolSignal != null && toolSignal.isAborted());
+            List<OverlayFs.CommitResult> commits = fs.hasChanges() ? fs.commit(aborted) : com.p2s.P2SBackport.listOf();
+            boolean timedOutOrAborted = aborted.getAsBoolean();
+            boolean ok = !timedOutOrAborted && commits.stream().allMatch(OverlayFs.CommitResult::ok);
+            String error;
+            if (ok) {
+                error = "";
+            } else if (timedOutOrAborted) {
+                AbortSignal abortedSignal = toolSignal != null && toolSignal.isAborted() ? toolSignal : signal;
+                error = abortedReason(abortedSignal) + " during commit; see files[]";
+            } else {
+                error = "Some files could not be staged; see files[]";
+            }
             return new Result(ok, clip(output.toString(), maxOutput), String.join("\n", console), error,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), snapshotCalls(), commits,
                     ok ? com.p2s.P2SBackport.mapCopyOf(nonNullUpdates()) : com.p2s.P2SBackport.mapOf());

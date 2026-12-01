@@ -448,6 +448,16 @@ public final class WorldCaptureEngine {
             List<String> candidatePathsArg,
             List<String> excludePathsArg
     ) {
+        return verifyProjectEquivalence(project, baseline, candidatePathsArg, excludePathsArg, null);
+    }
+
+    public static EquivalenceReport verifyProjectEquivalence(
+            ProjectPersistence.ProjectRecord project,
+            CaptureBaselineRecord baseline,
+            List<String> candidatePathsArg,
+            List<String> excludePathsArg,
+            Map<String, StructureBuilder.VbsScriptV2> scriptOverrides
+    ) {
         if (project == null || project.boundsOrigin == null || project.boundsSize == null) {
             throw new IllegalArgumentException("Current project has incomplete bounds");
         }
@@ -462,9 +472,14 @@ public final class WorldCaptureEngine {
             if (ws == null) {
                 continue;
             }
-            StructureBuilder.VbsScriptV2 effective = ws.pendingPatch != null && ws.pendingPatch.nextScript != null
-                    ? ws.pendingPatch.nextScript
-                    : ws.current;
+            StructureBuilder.VbsScriptV2 effective;
+            if (scriptOverrides != null && scriptOverrides.containsKey(path)) {
+                effective = scriptOverrides.get(path);
+            } else {
+                effective = ws.pendingPatch != null && ws.pendingPatch.nextScript != null
+                        ? ws.pendingPatch.nextScript
+                        : ws.current;
+            }
             if (effective == null || effective.structures == null) {
                 fileOrder++;
                 continue;
@@ -625,7 +640,7 @@ public final class WorldCaptureEngine {
             List<VoxelEntry> overrideVoxels,
             int minPriority
     ) {
-        if (targetScript == null) {
+        if (targetScript == null || overrideVoxels == null || overrideVoxels.isEmpty()) {
             return 0;
         }
         if (targetScript.palette == null) {
@@ -634,24 +649,46 @@ public final class WorldCaptureEngine {
         if (targetScript.structures == null) {
             targetScript.structures = new ArrayList<>();
         }
-        targetScript.structures.removeIf(p -> p != null && STATE_OVERRIDE_PART.equals(p.name));
-        if (overrideVoxels == null || overrideVoxels.isEmpty()) {
-            return 0;
+
+        // Preserve any prior _state_overrides points so repeated refactor passes merge instead of wiping them.
+        Map<GridPos, String> mergedByLocalPos = new LinkedHashMap<>();
+        for (StructureBuilder.StructurePart existing : targetScript.structures) {
+            if (existing == null || !STATE_OVERRIDE_PART.equals(existing.name) || existing.actions == null) {
+                continue;
+            }
+            for (StructureBuilder.VbsAction action : existing.actions) {
+                if (action == null || action.at == null || action.block == null) {
+                    continue;
+                }
+                String resolvedSpec = targetScript.palette.getOrDefault(action.block, action.block);
+                if (resolvedSpec == null || P2SBackport.isBlank(resolvedSpec)) {
+                    continue;
+                }
+                String trimmedSpec = P2SBackport.strip(resolvedSpec);
+                for (List<Integer> pt : action.at) {
+                    if (pt == null || pt.size() < 3 || pt.get(0) == null || pt.get(1) == null || pt.get(2) == null) {
+                        continue;
+                    }
+                    int lx = pt.get(0);
+                    int ly = pt.get(1);
+                    int lz = pt.get(2);
+                    if (workspaceSize != null) {
+                        if (lx < 0 || ly < 0 || lz < 0
+                                || lx >= workspaceSize.getX() || ly >= workspaceSize.getY() || lz >= workspaceSize.getZ()) {
+                            continue;
+                        }
+                    }
+                    mergedByLocalPos.put(new GridPos(lx, ly, lz), trimmedSpec);
+                }
+            }
         }
+        targetScript.structures.removeIf(p -> p != null && STATE_OVERRIDE_PART.equals(p.name));
 
         int offX = (projectOrigin == null ? 0 : projectOrigin.getX()) - (workspaceOrigin == null ? 0 : workspaceOrigin.getX());
         int offY = (projectOrigin == null ? 0 : projectOrigin.getY()) - (workspaceOrigin == null ? 0 : workspaceOrigin.getY());
         int offZ = (projectOrigin == null ? 0 : projectOrigin.getZ()) - (workspaceOrigin == null ? 0 : workspaceOrigin.getZ());
 
-        Map<String, String> specToExistingKey = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : targetScript.palette.entrySet()) {
-            if (entry.getValue() != null) {
-                specToExistingKey.putIfAbsent(P2SBackport.strip(entry.getValue()), entry.getKey());
-            }
-        }
-
-        Map<String, List<List<Integer>>> grouped = new LinkedHashMap<>();
-        int count = 0;
+        int newCount = 0;
         for (VoxelEntry voxel : overrideVoxels) {
             if (voxel == null || P2SBackport.isBlank(voxel.compactSpec)) {
                 continue;
@@ -665,7 +702,25 @@ public final class WorldCaptureEngine {
                     continue;
                 }
             }
-            String spec = voxel.compactSpec;
+            mergedByLocalPos.put(new GridPos(lx, ly, lz), P2SBackport.strip(voxel.compactSpec));
+            newCount++;
+        }
+
+        if (mergedByLocalPos.isEmpty()) {
+            return 0;
+        }
+
+        Map<String, String> specToExistingKey = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : targetScript.palette.entrySet()) {
+            if (entry.getValue() != null) {
+                specToExistingKey.putIfAbsent(P2SBackport.strip(entry.getValue()), entry.getKey());
+            }
+        }
+
+        Map<String, List<List<Integer>>> grouped = new LinkedHashMap<>();
+        for (Map.Entry<GridPos, String> entry : mergedByLocalPos.entrySet()) {
+            GridPos pos = entry.getKey();
+            String spec = entry.getValue();
             String key = specToExistingKey.get(spec);
             if (key == null) {
                 key = allocatePaletteKey(targetScript.palette.keySet(), spec);
@@ -673,13 +728,9 @@ public final class WorldCaptureEngine {
                 specToExistingKey.put(spec, key);
             }
             grouped.computeIfAbsent(key, ignored -> new ArrayList<>())
-                    .add(Arrays.asList(lx, ly, lz));
-            count++;
+                    .add(Arrays.asList(pos.x, pos.y, pos.z));
         }
 
-        if (count == 0) {
-            return 0;
-        }
         int maxExisting = Integer.MIN_VALUE;
         for (StructureBuilder.StructurePart existing : targetScript.structures) {
             if (existing != null && existing.priority > maxExisting) {
@@ -701,7 +752,7 @@ public final class WorldCaptureEngine {
             }
         }
         targetScript.structures.add(part);
-        return count;
+        return newCount;
     }
 
     public static Set<String> resolveCandidatePaths(

@@ -84,4 +84,42 @@ class SessionPersistenceTest {
             SessionPersistence.setBaseDirForTesting(null);
         }
     }
+
+    @Test
+    void unsafeSessionIdsAreRejectedAgainstPathTraversal(@TempDir Path tempDir) throws Exception {
+        SessionPersistence.setBaseDirForTesting(tempDir.resolve("p2s_sessions_v2"));
+        try {
+            Path escapedTarget = tempDir.resolve("p2s_client.json");
+            com.p2s.P2SBackport.writeString(escapedTarget, "{\"keep\":true}");
+            assertFalse(SessionPersistence.isSafeSessionId("../../p2s_client"));
+            assertFalse(SessionPersistence.isSafeSessionId("../escape"));
+            assertFalse(SessionPersistence.isSafeSessionId("a/b"));
+            assertFalse(SessionPersistence.isSafeSessionId(".."));
+            assertTrue(SessionPersistence.isSafeSessionId("550e8400-e29b-41d4-a716-446655440000"));
+
+            SessionPersistence.saveSession(new SessionPersistence.SavedSession(
+                    "../../p2s_client",
+                    "proj-1",
+                    "Evil",
+                    1L,
+                    1L,
+                    0,
+                    P2SBackport.listOf(),
+                    P2SBackport.listOf(),
+                    P2SBackport.listOf(),
+                    "",
+                    "",
+                    null,
+                    null,
+                    0,
+                    ""
+            ));
+            assertEquals("{\"keep\":true}", com.p2s.P2SBackport.readString(escapedTarget));
+            assertNull(SessionPersistence.loadSession("../../p2s_client"));
+            assertFalse(SessionPersistence.deleteSession("../../p2s_client"));
+            assertTrue(java.nio.file.Files.exists(escapedTarget));
+        } finally {
+            SessionPersistence.setBaseDirForTesting(null);
+        }
+    }
 }

@@ -44,6 +44,8 @@ public final class WbFilesView {
     private PromptMode promptMode = PromptMode.NONE;
     private boolean editing;
     private String editingPath = "";
+    private String editingBaseRevision = "";
+    private String lastProjectId = "";
     private String statusMsg = "";
     private String statusColorField = "muted";
 
@@ -96,6 +98,15 @@ public final class WbFilesView {
             Runnable onGoReview
     ) {
         P2SWidgetCompat.setVisible(promptBox, false);
+        String currentProjectId = ClientSessionState.getProjectId() == null ? "" : ClientSessionState.getProjectId();
+        if (!currentProjectId.equals(lastProjectId)) {
+            tomlCache.clear();
+            loadingPaths.clear();
+            editing = false;
+            editingPath = "";
+            editingBaseRevision = "";
+            lastProjectId = currentProjectId;
+        }
         List<ClientSessionState.WorkspaceFileInfo> files = ClientSessionState.getWorkspaceFiles();
         String selectedPath = ClientSessionState.getSelectedWorkspacePath();
         if ((selectedPath == null || P2SBackport.isBlank(selectedPath)) && !files.isEmpty()) {
@@ -357,6 +368,7 @@ public final class WbFilesView {
             initial = "";
         }
         editingPath = path;
+        editingBaseRevision = effectiveRevision(path);
         editing = true;
         inlineEditor.setText(initial);
         inlineEditor.setFocused(true);
@@ -365,8 +377,7 @@ public final class WbFilesView {
     }
 
     private void stageInlineEdits(String path, Runnable onGoReview) {
-        ClientSessionState.WorkspaceFileInfo wf = findInfo(path);
-        String baseRev = wf != null ? (!P2SBackport.isBlank(wf.pendingRevision()) ? wf.pendingRevision() : wf.revision()) : "";
+        String baseRev = !P2SBackport.isBlank(editingBaseRevision) ? editingBaseRevision : effectiveRevision(path);
         String edited = inlineEditor.getText();
         JsonObject args = new JsonObject();
         args.addProperty("path", path);
@@ -385,9 +396,14 @@ public final class WbFilesView {
                 statusColorField = "danger";
                 return;
             }
-            tomlCache.put(path, edited);
+            evictCacheForPath(path);
+            String nextRev = res.has("staged_revision") && res.get("staged_revision").isJsonPrimitive()
+                    ? res.get("staged_revision").getAsString()
+                    : effectiveRevision(path);
+            tomlCache.put(cacheKey(path, nextRev), edited);
             ClientSessionState.setWorkspaceFileToml(path, edited);
             editing = false;
+            editingBaseRevision = "";
             statusMsg = P2SI18n.tr("screen.p2s.wb.files.staged_ok").getString();
             statusColorField = "success";
             ClientServerBridge.sendSessionAction("session_select_workspace", path);
@@ -426,11 +442,11 @@ public final class WbFilesView {
             }));
         } else if (mode == PromptMode.RENAME_FILE && selectedPath != null && !P2SBackport.isBlank(selectedPath)) {
             JsonObject args = new JsonObject();
-            args.addProperty("old_path", selectedPath);
+            args.addProperty("path", selectedPath);
             args.addProperty("new_path", val);
             ClientToolBridge.call("rename_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
                 if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
-                    tomlCache.remove(selectedPath);
+                    evictCacheForPath(selectedPath);
                     openPath(val);
                 } else {
                     statusMsg = res != null && res.has("error") ? res.get("error").getAsString() : "Rename failed";
@@ -448,8 +464,11 @@ public final class WbFilesView {
         args.addProperty("path", path);
         ClientToolBridge.call("delete_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             if (res != null && res.has("ok") && res.get("ok").getAsBoolean()) {
-                tomlCache.remove(path);
-                if (path.equals(editingPath)) editing = false;
+                evictCacheForPath(path);
+                if (path.equals(editingPath)) {
+                    editing = false;
+                    editingBaseRevision = "";
+                }
                 statusMsg = P2SI18n.tr("screen.p2s.wb.files.deleted").getString();
                 statusColorField = "success";
             } else {
@@ -459,35 +478,66 @@ public final class WbFilesView {
         }));
     }
 
-    private String resolveCachedOrFetch(String path) {
-        if (tomlCache.containsKey(path)) {
-            return tomlCache.get(path);
+    private String effectiveRevision(String path) {
+        ClientSessionState.WorkspaceFileInfo wf = findInfo(path);
+        if (wf == null) {
+            return "";
         }
-        String cached = ClientSessionState.getWorkspaceFileToml(path);
-        if (cached != null && !P2SBackport.isBlank(cached)) {
-            tomlCache.put(path, cached);
-            return cached;
+        return !P2SBackport.isBlank(wf.pendingRevision()) ? wf.pendingRevision() : (wf.revision() == null ? "" : wf.revision());
+    }
+
+    private String cacheKey(String path, String revision) {
+        String pid = ClientSessionState.getProjectId() == null ? "" : ClientSessionState.getProjectId();
+        String rev = revision == null ? "" : revision;
+        return pid + "|" + path + "|" + rev;
+    }
+
+    private void evictCacheForPath(String path) {
+        if (path == null) {
+            return;
+        }
+        String needle = "|" + path + "|";
+        tomlCache.keySet().removeIf(k -> k != null && k.contains(needle));
+        loadingPaths.removeIf(k -> k != null && k.contains(needle));
+    }
+
+    private String resolveCachedOrFetch(String path) {
+        String rev = effectiveRevision(path);
+        String key = cacheKey(path, rev);
+        if (tomlCache.containsKey(key)) {
+            return tomlCache.get(key);
         }
         fetchTomlAsync(path, false);
         return null;
     }
 
     private void fetchTomlAsync(String path, boolean force) {
-        if (path == null || P2SBackport.isBlank(path) || (!force && loadingPaths.contains(path))) {
+        if (path == null || P2SBackport.isBlank(path)) {
             return;
         }
-        loadingPaths.add(path);
+        String expectedRev = effectiveRevision(path);
+        String key = cacheKey(path, expectedRev);
+        if (!force && loadingPaths.contains(key)) {
+            return;
+        }
+        loadingPaths.add(key);
         JsonObject args = new JsonObject();
         args.addProperty("path", path);
         args.addProperty("committed", false);
         ClientToolBridge.call("read_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
-            loadingPaths.remove(path);
+            loadingPaths.remove(key);
             if (res == null) return;
             String toml = res.has("workspace_toml") ? res.get("workspace_toml").getAsString()
                     : (res.has("state") && res.get("state").isJsonObject() && res.getAsJsonObject("state").has("workspace_toml")
                         ? res.getAsJsonObject("state").get("workspace_toml").getAsString() : "");
             if (toml != null) {
-                tomlCache.put(path, toml);
+                String returnedRev = res.has("pending_revision") && res.get("pending_revision").isJsonPrimitive()
+                        && !P2SBackport.isBlank(res.get("pending_revision").getAsString())
+                        ? res.get("pending_revision").getAsString()
+                        : (res.has("revision") && res.get("revision").isJsonPrimitive()
+                            ? res.get("revision").getAsString() : expectedRev);
+                tomlCache.put(key, toml);
+                tomlCache.put(cacheKey(path, returnedRev), toml);
                 ClientSessionState.setWorkspaceFileToml(path, toml);
             }
         }));

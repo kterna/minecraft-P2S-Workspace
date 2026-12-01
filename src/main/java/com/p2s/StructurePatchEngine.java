@@ -631,6 +631,205 @@ public final class StructurePatchEngine {
         }
     }
 
+    /**
+     * Captures the real world block states at every coordinate touched by {@code ops}
+     * before applying them, so undo/rollback restores the pre-existing terrain instead of air.
+     */
+    public static List<ProjectPersistence.WorldBlockSnapshot> captureWorldSnapshots(
+            ServerLevel world, BlockPos origin, List<PatchModels.BlockOp> ops) {
+        List<ProjectPersistence.WorldBlockSnapshot> snapshots = new ArrayList<>();
+        if (world == null || origin == null || ops == null || ops.isEmpty()) {
+            return snapshots;
+        }
+        BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
+        for (PatchModels.BlockOp op : ops) {
+            if (op == null) {
+                continue;
+            }
+            int wx = origin.getX() + op.x();
+            int wy = origin.getY() + op.y();
+            int wz = origin.getZ() + op.z();
+            mutable.set(wx, wy, wz);
+            BlockState current = world.getBlockState(mutable);
+            String canonical = current == null ? "minecraft:air" : BlockStateSupport.formatCanonical(current);
+            snapshots.add(new ProjectPersistence.WorldBlockSnapshot(wx, wy, wz, canonical));
+        }
+        return snapshots;
+    }
+
+    /** Captures the target states written by {@code ops} in world coordinates for redo. */
+    public static List<ProjectPersistence.WorldBlockSnapshot> toWorldSnapshots(
+            BlockPos origin, List<PatchModels.BlockOp> ops) {
+        List<ProjectPersistence.WorldBlockSnapshot> snapshots = new ArrayList<>();
+        if (origin == null || ops == null || ops.isEmpty()) {
+            return snapshots;
+        }
+        for (PatchModels.BlockOp op : ops) {
+            if (op == null) {
+                continue;
+            }
+            int wx = origin.getX() + op.x();
+            int wy = origin.getY() + op.y();
+            int wz = origin.getZ() + op.z();
+            BlockState target = op.state() == null ? Blocks.AIR.defaultBlockState() : op.state();
+            snapshots.add(new ProjectPersistence.WorldBlockSnapshot(wx, wy, wz, BlockStateSupport.formatCanonical(target)));
+        }
+        return snapshots;
+    }
+
+    /** Restores a list of world-coordinate block snapshots directly into {@code world}. */
+    public static void applyWorldSnapshots(ServerLevel world, List<ProjectPersistence.WorldBlockSnapshot> snapshots) {
+        if (world == null || snapshots == null || snapshots.isEmpty()) {
+            return;
+        }
+        BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
+        for (ProjectPersistence.WorldBlockSnapshot snap : snapshots) {
+            if (snap == null) {
+                continue;
+            }
+            mutable.set(snap.x, snap.y, snap.z);
+            BlockState state = null;
+            if (snap.state != null && !P2SBackport.isBlank(snap.state)) {
+                state = com.p2s.compat.P2SGameCompat.parseBlockState(snap.state);
+            }
+            world.setBlockAndUpdate(mutable, state == null ? Blocks.AIR.defaultBlockState() : state);
+        }
+    }
+
+    /**
+     * Materializes the entire project's effective world-coordinate block map using the same
+     * deterministic (part.priority, fileOrder, partIndex) precedence as {@link WorldCaptureEngine},
+     * substituting {@code overrideScript} for {@code targetPath}.
+     */
+    public static Map<Int3, BlockState> materializeProjectComposite(
+            ProjectPersistence.ProjectRecord project,
+            String targetPath,
+            StructureBuilder.VbsScriptV2 overrideScript
+    ) {
+        Map<Int3, BlockState> composite = new HashMap<>();
+        if (project == null || project.workspaceFiles == null || project.workspaceFiles.isEmpty()) {
+            return composite;
+        }
+        String normalizedTarget = ProjectPersistence.normalizeWorkspacePath(targetPath);
+        List<CompositePartEntry> entries = new ArrayList<>();
+        int fileOrder = 0;
+        for (Map.Entry<String, ProjectPersistence.WorkspaceFileRecord> fileEntry : project.workspaceFiles.entrySet()) {
+            ProjectPersistence.WorkspaceFileRecord ws = fileEntry.getValue();
+            if (ws == null) {
+                fileOrder++;
+                continue;
+            }
+            String wsPath = ProjectPersistence.normalizeWorkspacePath(ws.path != null ? ws.path : fileEntry.getKey());
+            StructureBuilder.VbsScriptV2 script = normalizedTarget.equals(wsPath) ? overrideScript : ws.current;
+            if (script == null || script.structures == null || script.structures.isEmpty()) {
+                fileOrder++;
+                continue;
+            }
+            int ox = ws.origin != null ? ws.origin.x : (project.boundsOrigin != null ? project.boundsOrigin.x : 0);
+            int oy = ws.origin != null ? ws.origin.y : (project.boundsOrigin != null ? project.boundsOrigin.y : 0);
+            int oz = ws.origin != null ? ws.origin.z : (project.boundsOrigin != null ? project.boundsOrigin.z : 0);
+            for (int pIdx = 0; pIdx < script.structures.size(); pIdx++) {
+                StructureBuilder.StructurePart part = script.structures.get(pIdx);
+                if (part == null) {
+                    continue;
+                }
+                entries.add(new CompositePartEntry(script.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz));
+            }
+            fileOrder++;
+        }
+        entries.sort(Comparator
+                .comparingInt((CompositePartEntry e) -> e.priority)
+                .thenComparingInt(e -> e.fileOrder)
+                .thenComparingInt(e -> e.partIndex));
+
+        int cellLimit = P2SDefaults.MAX_MATERIALIZED_BLOCKS;
+        for (CompositePartEntry entry : entries) {
+            StructureBuilder.VbsScriptV2 single = new StructureBuilder.VbsScriptV2();
+            single.palette = entry.palette == null ? java.util.Collections.emptyMap() : entry.palette;
+            single.structures = java.util.Collections.singletonList(entry.part);
+            Map<Int3, BlockState> partMap = materialize(single, cellLimit);
+            for (Map.Entry<Int3, BlockState> cell : partMap.entrySet()) {
+                Int3 local = cell.getKey();
+                BlockState state = cell.getValue();
+                Int3 worldPos = new Int3(local.x + entry.originX, local.y + entry.originY, local.z + entry.originZ);
+                if (state == null || state.isAir()) {
+                    composite.remove(worldPos);
+                } else {
+                    composite.put(worldPos, state);
+                    if (composite.size() > cellLimit) {
+                        throw new IllegalArgumentException("Composite project block count exceeds server safety limit (" + cellLimit + " blocks)");
+                    }
+                }
+            }
+        }
+        return composite;
+    }
+
+    /**
+     * Computes world-coordinate block ops for changing {@code targetPath} from {@code beforeTarget}
+     * to {@code afterTarget} while preserving blocks owned by overlapping workspace files.
+     */
+    public static DiffResult diffProjectComposite(
+            ProjectPersistence.ProjectRecord project,
+            String targetPath,
+            StructureBuilder.VbsScriptV2 beforeTarget,
+            StructureBuilder.VbsScriptV2 afterTarget
+    ) {
+        Map<Int3, BlockState> beforeMap = materializeProjectComposite(project, targetPath, beforeTarget);
+        Map<Int3, BlockState> afterMap = materializeProjectComposite(project, targetPath, afterTarget);
+
+        Set<Int3> all = new HashSet<>();
+        all.addAll(beforeMap.keySet());
+        all.addAll(afterMap.keySet());
+
+        List<PatchModels.BlockOp> forward = new ArrayList<>();
+        List<PatchModels.BlockOp> inverse = new ArrayList<>();
+        for (Int3 key : all) {
+            BlockState oldState = beforeMap.get(key);
+            BlockState newState = afterMap.get(key);
+            if (Objects.equals(oldState, newState)) {
+                continue;
+            }
+            forward.add(new PatchModels.BlockOp(key.x, key.y, key.z, newState == null ? Blocks.AIR.defaultBlockState() : newState));
+            inverse.add(new PatchModels.BlockOp(key.x, key.y, key.z, oldState == null ? Blocks.AIR.defaultBlockState() : oldState));
+        }
+
+        forward.sort(BLOCK_OP_COMPARATOR);
+        inverse.sort(BLOCK_OP_COMPARATOR);
+
+        DiffResult result = new DiffResult();
+        result.changedBlocks = forward.size();
+        result.beforeBlocks = beforeMap.size();
+        result.afterBlocks = afterMap.size();
+        result.forwardOps = forward;
+        result.inverseOps = inverse;
+        return result;
+    }
+
+    private static final class CompositePartEntry {
+        final Map<String, String> palette;
+        final StructureBuilder.StructurePart part;
+        final int priority;
+        final int fileOrder;
+        final int partIndex;
+        final int originX;
+        final int originY;
+        final int originZ;
+
+        CompositePartEntry(Map<String, String> palette, StructureBuilder.StructurePart part,
+                           int priority, int fileOrder, int partIndex,
+                           int originX, int originY, int originZ) {
+            this.palette = palette;
+            this.part = part;
+            this.priority = priority;
+            this.fileOrder = fileOrder;
+            this.partIndex = partIndex;
+            this.originX = originX;
+            this.originY = originY;
+            this.originZ = originZ;
+        }
+    }
+
     // ── Normalize / Copy helpers (preserved) ────────────────────────────
 
     private static String normalize(String value) {
@@ -714,13 +913,140 @@ public final class StructurePatchEngine {
         return copy;
     }
 
-    // ── Materialize (unchanged) ─────────────────────────────────────────
+    // ── Materialize & Volume Safety Guards ──────────────────────────────
+
+    private static final long MAX_ESTIMATE_CAP = Long.MAX_VALUE / 4L;
+
+    public static long estimateScriptVolume(StructureBuilder.VbsScriptV2 script) {
+        if (script == null || script.structures == null || script.structures.isEmpty()) {
+            return 0L;
+        }
+        long total = 0L;
+        for (StructureBuilder.StructurePart part : script.structures) {
+            if (part == null || part.actions == null) {
+                continue;
+            }
+            for (StructureBuilder.VbsAction action : part.actions) {
+                long vol = estimateActionVolume(action);
+                if (vol >= MAX_ESTIMATE_CAP - total) {
+                    return MAX_ESTIMATE_CAP;
+                }
+                total += vol;
+            }
+        }
+        return total;
+    }
+
+    public static long estimateActionVolume(StructureBuilder.VbsAction action) {
+        if (action == null || action.type == null) {
+            return 0L;
+        }
+        String type = action.type.trim().toLowerCase();
+        switch (type) {
+            case "box": {
+                int[] from = coords(action.from);
+                int[] to = coords(action.to);
+                if (from == null || to == null) {
+                    return 0L;
+                }
+                long dx = Math.abs((long) to[0] - (long) from[0]) + 1L;
+                long dy = Math.abs((long) to[1] - (long) from[1]) + 1L;
+                long dz = Math.abs((long) to[2] - (long) from[2]) + 1L;
+                String mode = normalize(action.mode);
+                if (P2SBackport.isBlank(mode) || "solid".equals(mode)) {
+                    return safeMul(safeMul(dx, dy), dz);
+                }
+                if ("shell".equals(mode)) {
+                    if (dx <= 2L || dy <= 2L || dz <= 2L) {
+                        return safeMul(safeMul(dx, dy), dz);
+                    }
+                    long full = safeMul(safeMul(dx, dy), dz);
+                    long inner = safeMul(safeMul(dx - 2L, dy - 2L), dz - 2L);
+                    return full >= MAX_ESTIMATE_CAP ? MAX_ESTIMATE_CAP : Math.max(0L, full - inner);
+                }
+                if ("walls".equals(mode)) {
+                    if (dx <= 2L || dz <= 2L) {
+                        return safeMul(safeMul(dx, dy), dz);
+                    }
+                    long perimeter = safeAdd(safeMul(2L, dx), safeMul(2L, dz - 2L));
+                    return safeMul(dy, perimeter);
+                }
+                return 0L;
+            }
+            case "plane": {
+                int[] from = coords(action.from);
+                int[] to = coords(action.to);
+                if (from == null || to == null) {
+                    return 0L;
+                }
+                int axisIdx = axisIndex(action.axis);
+                if (axisIdx < 0 || from[axisIdx] != to[axisIdx]) {
+                    return 0L;
+                }
+                long dx = Math.abs((long) to[0] - (long) from[0]) + 1L;
+                long dy = Math.abs((long) to[1] - (long) from[1]) + 1L;
+                long dz = Math.abs((long) to[2] - (long) from[2]) + 1L;
+                long u = axisIdx == 0 ? dy : dx;
+                long v = axisIdx == 2 ? dy : dz;
+                String mode = normalize(action.mode);
+                if (P2SBackport.isBlank(mode) || "solid".equals(mode)) {
+                    return safeMul(u, v);
+                }
+                if ("outline".equals(mode)) {
+                    if (u <= 2L || v <= 2L) {
+                        return safeMul(u, v);
+                    }
+                    return safeAdd(safeMul(2L, u), safeMul(2L, v - 2L));
+                }
+                return 0L;
+            }
+            case "line": {
+                int[] from = coords(action.from);
+                int[] to = coords(action.to);
+                if (from == null || to == null) {
+                    return 0L;
+                }
+                long dx = Math.abs((long) to[0] - (long) from[0]);
+                long dy = Math.abs((long) to[1] - (long) from[1]);
+                long dz = Math.abs((long) to[2] - (long) from[2]);
+                return Math.max(dx, Math.max(dy, dz)) + 1L;
+            }
+            case "points":
+                return action.at == null ? 0L : (long) action.at.size();
+            default:
+                return 0L;
+        }
+    }
+
+    private static long safeMul(long a, long b) {
+        if (a <= 0L || b <= 0L) {
+            return 0L;
+        }
+        if (a >= MAX_ESTIMATE_CAP || b >= MAX_ESTIMATE_CAP || a > MAX_ESTIMATE_CAP / b) {
+            return MAX_ESTIMATE_CAP;
+        }
+        return a * b;
+    }
+
+    private static long safeAdd(long a, long b) {
+        if (a >= MAX_ESTIMATE_CAP - b) {
+            return MAX_ESTIMATE_CAP;
+        }
+        return a + b;
+    }
 
     public static Map<Int3, BlockState> materialize(StructureBuilder.VbsScriptV2 script) {
+        return materialize(script, P2SDefaults.MAX_MATERIALIZED_BLOCKS);
+    }
+
+    public static Map<Int3, BlockState> materialize(StructureBuilder.VbsScriptV2 script, int maxBlocks) {
         Map<Int3, BlockState> map = new HashMap<>();
         if (script == null || script.structures == null || script.structures.isEmpty()) {
             return map;
         }
+        int cellLimit = maxBlocks > 0 ? maxBlocks : P2SDefaults.MAX_MATERIALIZED_BLOCKS;
+        long writeLimit = Math.max((long) cellLimit * 4L, (long) cellLimit);
+        long[] visited = new long[]{0L};
 
         Map<String, BlockStateSupport.ParsedSpec> palette = StructureBuilder.resolvePaletteSpecs(script.palette);
         List<StructureBuilder.StructurePart> sorted = new ArrayList<>(script.structures);
@@ -734,20 +1060,24 @@ public final class StructurePatchEngine {
                 if (action == null || action.type == null) {
                     continue;
                 }
+                long est = estimateActionVolume(action);
+                if (est > writeLimit || visited[0] + est > writeLimit) {
+                    throw new IllegalArgumentException("Structure volume exceeds server safety limit (" + cellLimit + " blocks, estimated writes " + safeAdd(visited[0], est) + ")");
+                }
                 BlockState state = StructureBuilder.resolveActionStateStrict(script.palette, palette, action.block, action.facing);
                 String type = action.type.trim().toLowerCase();
                 switch (type) {
                     case "box":
-                        writeBox(map, action, state);
+                        writeBox(map, action, state, cellLimit, writeLimit, visited);
                         break;
                     case "plane":
-                        writePlane(map, action, state);
+                        writePlane(map, action, state, cellLimit, writeLimit, visited);
                         break;
                     case "line":
-                        writeLine(map, action, state);
+                        writeLine(map, action, state, cellLimit, writeLimit, visited);
                         break;
                     case "points":
-                        writePoints(map, action, state);
+                        writePoints(map, action, state, cellLimit, writeLimit, visited);
                         break;
                     case "fill":
                     case "frame":
@@ -764,6 +1094,18 @@ public final class StructurePatchEngine {
         return map;
     }
 
+    private static void putWithLimit(Map<Int3, BlockState> map, int x, int y, int z, BlockState state,
+                                     int cellLimit, long writeLimit, long[] visited) {
+        visited[0]++;
+        if (visited[0] > writeLimit) {
+            throw new IllegalArgumentException("Structure write budget exceeded server safety limit (" + cellLimit + " blocks)");
+        }
+        map.put(new Int3(x, y, z), state);
+        if (map.size() > cellLimit) {
+            throw new IllegalArgumentException("Structure block count exceeds server safety limit (" + cellLimit + " blocks)");
+        }
+    }
+
     public static List<PatchModels.BlockOp> materializeOps(StructureBuilder.VbsScriptV2 script) {
         Map<Int3, BlockState> map = materialize(script);
         List<PatchModels.BlockOp> ops = new ArrayList<>(map.size());
@@ -777,12 +1119,17 @@ public final class StructurePatchEngine {
         return ops;
     }
 
-    // ── Override analysis (unchanged) ───────────────────────────────────
+    // ── Override analysis ───────────────────────────────────────────────
 
     public static OverrideStats analyzeOverrides(StructureBuilder.VbsScriptV2 script) {
         OverrideStats stats = new OverrideStats();
         if (script == null || script.structures == null || script.structures.isEmpty()) {
             return stats;
+        }
+        long estimated = estimateScriptVolume(script);
+        long writeLimit = (long) P2SDefaults.MAX_MATERIALIZED_BLOCKS * 4L;
+        if (estimated > writeLimit) {
+            throw new IllegalArgumentException("Structure volume exceeds server safety limit (" + P2SDefaults.MAX_MATERIALIZED_BLOCKS + " blocks)");
         }
 
         List<StructureBuilder.StructurePart> sorted = new ArrayList<>(script.structures);
@@ -825,7 +1172,8 @@ public final class StructurePatchEngine {
         return stats;
     }
 
-    private static void writeBox(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state) {
+    private static void writeBox(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state,
+                                 int cellLimit, long writeLimit, long[] visited) {
         int[] from = coords(action.from);
         int[] to = coords(action.to);
         if (from == null || to == null) {
@@ -864,13 +1212,14 @@ public final class StructurePatchEngine {
                     if (!place) {
                         continue;
                     }
-                    map.put(new Int3(x, y, z), state);
+                    putWithLimit(map, x, y, z, state, cellLimit, writeLimit, visited);
                 }
             }
         }
     }
 
-    private static void writePlane(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state) {
+    private static void writePlane(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state,
+                                   int cellLimit, long writeLimit, long[] visited) {
         int[] from = coords(action.from);
         int[] to = coords(action.to);
         if (from == null || to == null) {
@@ -913,22 +1262,24 @@ public final class StructurePatchEngine {
                     } else if (!"solid".equals(mode)) {
                         continue;
                     }
-                    map.put(new Int3(x, y, z), state);
+                    putWithLimit(map, x, y, z, state, cellLimit, writeLimit, visited);
                 }
             }
         }
     }
 
-    private static void writeLine(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state) {
+    private static void writeLine(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state,
+                                  int cellLimit, long writeLimit, long[] visited) {
         int[] from = coords(action.from);
         int[] to = coords(action.to);
         if (from == null || to == null) {
             return;
         }
-        drawLine(from[0], from[1], from[2], to[0], to[1], to[2], (x, y, z) -> map.put(new Int3(x, y, z), state));
+        drawLine(from[0], from[1], from[2], to[0], to[1], to[2], (x, y, z) -> putWithLimit(map, x, y, z, state, cellLimit, writeLimit, visited));
     }
 
-    private static void writePoints(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state) {
+    private static void writePoints(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state,
+                                    int cellLimit, long writeLimit, long[] visited) {
         if (action.at == null) {
             return;
         }
@@ -937,7 +1288,7 @@ public final class StructurePatchEngine {
             if (c == null) {
                 continue;
             }
-            map.put(new Int3(c[0], c[1], c[2]), state);
+            putWithLimit(map, c[0], c[1], c[2], state, cellLimit, writeLimit, visited);
         }
     }
 

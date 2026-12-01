@@ -77,7 +77,15 @@ public abstract class P2SScreenBase extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        return p2sCharTyped((char) event.codepoint(), event.modifiers());
+        int cp = event.codepoint();
+        if (!Character.isValidCodePoint(cp)) {
+            return false;
+        }
+        boolean handled = false;
+        for (char ch : Character.toChars(cp)) {
+            handled |= p2sCharTyped(ch, event.modifiers());
+        }
+        return handled;
     }
 
     public boolean p2sCharTyped(char codePoint, int modifiers) {

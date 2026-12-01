@@ -9,6 +9,9 @@ public final class P2SDefaults {
     public static final int DEFAULT_SESSION_JOB_TIMEOUT_SECONDS = 120;
     public static final int DEFAULT_MAX_PATCH_OPS = 20000;
     public static final int DEFAULT_MAX_BLOCKS_PER_COMMIT = 50000;
+    public static final int MAX_SERVER_PATCH_OPS = 50000;
+    public static final int MAX_SERVER_BLOCKS_PER_COMMIT = 200000;
+    public static final int MAX_MATERIALIZED_BLOCKS = 500000;
     public static final boolean DEFAULT_CONFIRM_REQUIRED = true;
     public static final int DEFAULT_RISK_AUTO_APPLY_THRESHOLD = -1;
     public static final String DEFAULT_SYSTEM_PROMPT = "你是一个在 IDE 模式下工作的 Minecraft 建筑代理。\n"

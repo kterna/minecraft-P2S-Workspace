@@ -137,6 +137,43 @@ class WorldCaptureEngineLiveTest {
         assertEquals(0, carvedMatch.missing);
     }
 
+    @Test
+    void compositeProjectDiffPreservesOverlappingHigherPriorityFileBlocks() {
+        ProjectPersistence.ProjectRecord project = new ProjectPersistence.ProjectRecord();
+        project.id = "live-composite-diff-test";
+        project.boundsOrigin = vec(10, 64, 10);
+        project.boundsSize = vec(4, 2, 4);
+        project.workspaceFiles = new LinkedHashMap<>();
+
+        String lowBeforeToml = "format_version = 1\n\n[workspace]\nname = \"low\"\ntype = \"floor\"\n\n"
+                + "[palette]\nstone = \"minecraft:stone\"\n\n"
+                + "[[part]]\nname = \"base\"\npriority = 10\n\n"
+                + "[[part.action]]\ntype = \"points\"\nblock = \"stone\"\nat = [[0, 0, 0], [1, 0, 0]]\n";
+        String lowAfterToml = "format_version = 1\n\n[workspace]\nname = \"low\"\ntype = \"floor\"\n\n"
+                + "[palette]\nstone = \"minecraft:stone\"\n\n"
+                + "[[part]]\nname = \"base\"\npriority = 10\n\n"
+                + "[[part.action]]\ntype = \"points\"\nblock = \"stone\"\nat = [[1, 0, 0]]\n";
+        String highToml = "format_version = 1\n\n[workspace]\nname = \"high\"\ntype = \"component\"\n\n"
+                + "[palette]\nplank = \"minecraft:oak_planks\"\n\n"
+                + "[[part]]\nname = \"overlay\"\npriority = 50\n\n"
+                + "[[part.action]]\ntype = \"points\"\nblock = \"plank\"\nat = [[0, 0, 0]]\n";
+
+        ProjectPersistence.WorkspaceFileRecord lowWs = workspace("low.toml", lowBeforeToml, 10, 64, 10, 4, 2, 4);
+        lowWs.current = lowWs.pendingPatch.nextScript;
+        lowWs.pendingPatch = null;
+        ProjectPersistence.WorkspaceFileRecord highWs = workspace("high.toml", highToml, 10, 64, 10, 4, 2, 4);
+        highWs.current = highWs.pendingPatch.nextScript;
+        highWs.pendingPatch = null;
+        project.workspaceFiles.put("low.toml", lowWs);
+        project.workspaceFiles.put("high.toml", highWs);
+
+        StructureBuilder.VbsScriptV2 lowAfter = WorkspaceTomlCodec.toScript(WorkspaceTomlCodec.parse(lowAfterToml));
+        // Removing (0,0,0) from low.toml must produce 0 world ops because high.toml owns (0,0,0) at priority 50!
+        StructurePatchEngine.DiffResult compositeDiff = StructurePatchEngine.diffProjectComposite(
+                project, "low.toml", lowWs.current, lowAfter);
+        assertEquals(0, compositeDiff.changedBlocks, "Higher-priority overlapping file block must not be erased");
+    }
+
     private static ProjectPersistence.WorkspaceFileRecord workspace(
             String path, String toml, int ox, int oy, int oz, int sx, int sy, int sz
     ) {

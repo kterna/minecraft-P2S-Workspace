@@ -141,6 +141,7 @@ public final class OpenAiResponses extends HttpTransport {
         Set<String> emitted = new HashSet<>();
         JsonArray items = new JsonArray();
         JsonObject replay = TransportSupport.replay(assistant, cfg);
+        boolean emittedMessage = false;
         if (replay != null) {
             JsonArray saved = Json.array(replay, "items");
             // Item ids pair a reply with its reasoning; without replayable reasoning they must be left out.
@@ -185,6 +186,7 @@ public final class OpenAiResponses extends HttpTransport {
                             out.addProperty("phase", Json.string(item, "phase"));
                         }
                         items.add(out);
+                        emittedMessage = true;
                     }
                         break;
                     case "function_call":
@@ -202,7 +204,8 @@ public final class OpenAiResponses extends HttpTransport {
                         break;
                 }
             }
-        } else if (!com.p2s.P2SBackport.isBlank(assistant.text())) {
+        }
+        if (!emittedMessage && !com.p2s.P2SBackport.isBlank(assistant.text())) {
             JsonObject item = new JsonObject();
             item.addProperty("role", "assistant");
             item.addProperty("content", assistant.text());
@@ -350,7 +353,7 @@ public final class OpenAiResponses extends HttpTransport {
             }
             P2SMod.LOGGER.warn("Responses stream ended without a terminal event; keeping text-only response");
             return new AgentMessage.Assistant(text.toString(), thinking.toString(), com.p2s.P2SBackport.listOf(), StopReason.STOP, "", now,
-                    TransportSupport.origin(cfg, new JsonObject()), null);
+                    null, null);
         }
         JsonObject response = terminal[0];
         if (Json.array(response, "output").size() == 0 && !doneItems.isEmpty()) {
@@ -369,7 +372,7 @@ public final class OpenAiResponses extends HttpTransport {
             if (truncated || (!"failed".equals(status) && !"cancelled".equals(status) && !"incomplete".equals(status))) {
                 return new AgentMessage.Assistant(text.toString(), thinking.toString(),
                         com.p2s.P2SBackport.listOf(), truncated ? StopReason.LENGTH : StopReason.STOP, "", now,
-                        TransportSupport.origin(cfg, new JsonObject()), parseUsage(Json.object(response, "usage")));
+                        null, parseUsage(Json.object(response, "usage")));
             }
         }
         return parsed;

@@ -109,4 +109,52 @@ class VfsTest {
         assertEquals(com.p2s.P2SBackport.listOf("walls", "roof", "lights"), WorkspaceDocs.partNames(created));
         assertThrows(VfsException.class, () -> WorkspaceDocs.parse("[[part]\nname = 1"));
     }
+
+    @Test
+    void overlayChainedMoveAndSwapPreservesAllFiles() throws Exception {
+        MemoryFs base = new MemoryFs();
+        base.files.put("workspace/a.toml", "content-A");
+        base.files.put("workspace/b.toml", "content-B");
+        OverlayFs overlay = new OverlayFs(base, 10_000);
+
+        // Chained move: a -> tmp, then b -> a (must NOT pre-delete a before moving a -> tmp!)
+        overlay.move("workspace/a.toml", "workspace/tmp.toml");
+        overlay.move("workspace/b.toml", "workspace/a.toml");
+        List<OverlayFs.CommitResult> results = overlay.commit();
+        assertTrue(results.stream().allMatch(OverlayFs.CommitResult::ok), "Expected all chained moves to succeed: " + results);
+        assertEquals("content-A", base.files.get("workspace/tmp.toml"));
+        assertEquals("content-B", base.files.get("workspace/a.toml"));
+        assertFalse(base.files.containsKey("workspace/b.toml"));
+
+        // Full 3-way swap: tmp -> swap, a -> tmp, swap -> a
+        OverlayFs swap = new OverlayFs(base, 10_000);
+        swap.move("workspace/tmp.toml", "workspace/swap.toml");
+        swap.move("workspace/a.toml", "workspace/tmp.toml");
+        swap.move("workspace/swap.toml", "workspace/a.toml");
+        List<OverlayFs.CommitResult> swapResults = swap.commit();
+        assertTrue(swapResults.stream().allMatch(OverlayFs.CommitResult::ok), "Expected 3-way swap to succeed: " + swapResults);
+        assertEquals("content-B", base.files.get("workspace/tmp.toml"));
+        assertEquals("content-A", base.files.get("workspace/a.toml"));
+        assertFalse(base.files.containsKey("workspace/swap.toml"));
+
+        // Ancestor file path conflict rejected
+        OverlayFs conflict = new OverlayFs(base, 10_000);
+        assertThrows(VfsException.class, () -> conflict.write("workspace/a.toml/child.toml", "x"));
+    }
+
+    @Test
+    void overlayCommitStopsWhenAbortedMidCommit() throws Exception {
+        MemoryFs base = new MemoryFs();
+        OverlayFs overlay = new OverlayFs(base, 10_000);
+        overlay.write("workspace/one.toml", "1");
+        overlay.write("workspace/two.toml", "2");
+        final int[] calls = {0};
+        List<OverlayFs.CommitResult> results = overlay.commit(() -> calls[0]++ >= 1);
+        assertEquals(2, results.size());
+        assertTrue(results.get(0).ok());
+        assertFalse(results.get(1).ok());
+        assertTrue(base.files.containsKey("workspace/one.toml"));
+        assertFalse(base.files.containsKey("workspace/two.toml"));
+        assertTrue(overlay.hasChanges());
+    }
 }

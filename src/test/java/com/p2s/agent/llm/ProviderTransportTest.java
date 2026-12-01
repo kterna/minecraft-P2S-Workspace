@@ -188,4 +188,38 @@ class ProviderTransportTest {
         assertTrue(flat.messages().toString().contains("[tool call read]"));
         assertTrue(flat.tools().isEmpty());
     }
+
+    @Test
+    void responsesTextFallbackKeepsAssistantTextInNextTurnInput() throws Exception {
+        LlmRequestConfig cfg = config(LlmApi.OPENAI_RESPONSES);
+        // Simulate stream with text delta but no terminal response.completed event (fallback path)
+        String sse = "event: response.output_text.delta\n"
+                + "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello from fallback\"}\n\n";
+        AgentMessage.Assistant fallback = OpenAiResponses.parseStream(sse, event -> {}, cfg);
+        assertEquals(AgentMessage.StopReason.STOP, fallback.stopReason());
+        assertEquals("Hello from fallback", fallback.text());
+        assertNull(fallback.replay(), "Text-only fallback must not attach empty replay metadata");
+
+        // Build next-turn request body and verify assistant text is present
+        StreamFunction.Context ctx = new StreamFunction.Context(
+                "sys",
+                com.p2s.P2SBackport.listOf(AgentMessage.User.of("hi"), fallback, AgentMessage.User.of("next")),
+                com.p2s.P2SBackport.listOf()
+        );
+        JsonObject body = OpenAiResponses.buildRequestBody(ctx, cfg);
+        assertTrue(body.getAsJsonArray("input").toString().contains("Hello from fallback"));
+
+        // Even a persisted message with legacy empty replay items must still emit its text
+        AgentMessage.Assistant legacyEmptyReplay = new AgentMessage.Assistant(
+                "Legacy fallback text", "", com.p2s.P2SBackport.listOf(),
+                AgentMessage.StopReason.STOP, "", 0L,
+                TransportSupport.origin(cfg, new JsonObject()), null);
+        StreamFunction.Context legacyCtx = new StreamFunction.Context(
+                "sys",
+                com.p2s.P2SBackport.listOf(AgentMessage.User.of("hi"), legacyEmptyReplay, AgentMessage.User.of("next")),
+                com.p2s.P2SBackport.listOf()
+        );
+        JsonObject legacyBody = OpenAiResponses.buildRequestBody(legacyCtx, cfg);
+        assertTrue(legacyBody.getAsJsonArray("input").toString().contains("Legacy fallback text"));
+    }
 }

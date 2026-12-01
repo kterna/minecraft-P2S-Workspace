@@ -135,7 +135,7 @@ public final class SubagentManager {
                     id, sid, profile.id(), taskText, profile.allowedTools(), resolveSkills.skillIds());
         }
 
-        queueSubagentRun(subagent, profile);
+        queueSubagentRun(subagent, profile, subagent.attempt);
 
         JsonObject payload = ok("create_subagent");
         payload.addProperty("subagent_id", id);
@@ -217,7 +217,7 @@ public final class SubagentManager {
             attemptCount = task.attemptCount;
         }
 
-        queueSubagentRun(task, profile);
+        queueSubagentRun(task, profile, attempt);
         TaskSnapshot snap = snapshot(task);
 
         JsonObject payload = ok("continue_subagent");
@@ -238,6 +238,10 @@ public final class SubagentManager {
                 if (sid.equals(task.sessionId)
                         && (task.status == SubagentStatus.RUNNING || task.status == SubagentStatus.QUEUED)) {
                     task.cancelRequested = true;
+                    if (task.queuedFuture != null) {
+                        task.queuedFuture.cancel(false);
+                        task.queuedFuture = null;
+                    }
                     CLAIMS.release(task.projectId, task.id, task.ownedPaths);
                     if (task.agent != null) {
                         task.agent.abort("Parent session cancelled");
@@ -531,6 +535,10 @@ public final class SubagentManager {
             alreadyDeleted = task.status == SubagentStatus.DELETED;
             if (!alreadyDeleted) {
                 task.cancelRequested = true;
+                if (task.queuedFuture != null) {
+                    task.queuedFuture.cancel(false);
+                    task.queuedFuture = null;
+                }
                 if (task.agent != null) {
                     task.agent.abort("Deleted by parent agent");
                 }
@@ -590,22 +598,39 @@ public final class SubagentManager {
         return payload;
     }
 
-    private static void queueSubagentRun(SubagentTask task, SubagentProfileStore.SubagentProfile profile) {
+    private static void queueSubagentRun(SubagentTask task, SubagentProfileStore.SubagentProfile profile, int expectedAttempt) {
         if (task == null || profile == null) {
             return;
         }
         try {
-            EXECUTOR.execute(() -> {
-                try {
-                    runSubagent(task, profile);
-                } catch (RuntimeException e) {
-                    fail(task, formatError(e));
-                    notifyParent(task);
+            synchronized (task) {
+                if (task.attempt != expectedAttempt || task.status != SubagentStatus.QUEUED) {
+                    return;
                 }
-            });
+                if (task.queuedFuture != null) {
+                    task.queuedFuture.cancel(false);
+                }
+                task.queuedFuture = EXECUTOR.submit(() -> {
+                    try {
+                        runSubagent(task, profile, expectedAttempt);
+                    } catch (RuntimeException e) {
+                        synchronized (task) {
+                            if (task.attempt != expectedAttempt) {
+                                return;
+                            }
+                        }
+                        fail(task, formatError(e));
+                        notifyParent(task);
+                    }
+                });
+            }
         } catch (RejectedExecutionException e) {
             long now = System.currentTimeMillis();
             synchronized (task) {
+                if (task.attempt != expectedAttempt) {
+                    return;
+                }
+                task.queuedFuture = null;
                 finishStatus(task, SubagentStatus.FAILED);
                 task.error = "Subagent queue is full";
                 task.summary = "Queue full";
@@ -645,13 +670,18 @@ public final class SubagentManager {
         }
     }
 
-    private static void runSubagent(SubagentTask task, SubagentProfileStore.SubagentProfile profile) {
+    private static void runSubagent(SubagentTask task, SubagentProfileStore.SubagentProfile profile, int expectedAttempt) {
         List<JsonObject> history;
         synchronized (task) {
-            if (task.status == SubagentStatus.DELETED || task.cancelRequested) {
+            if (task.attempt != expectedAttempt || task.status != SubagentStatus.QUEUED) {
+                return;
+            }
+            if (task.cancelRequested) {
+                task.queuedFuture = null;
                 markCancelledLocked(task);
                 return;
             }
+            task.queuedFuture = null;
             if (task.history == null || task.history.isEmpty()) {
                 initializeTaskHistory(task, profile);
             }
@@ -1023,12 +1053,36 @@ public final class SubagentManager {
     }
 
     private static JsonObject callServerTool(SubagentTask task, String toolName, JsonObject args) {
+        com.p2s.agent.core.AbortSignal scriptSignal = com.p2s.agent.script.ScriptSandbox.currentSignal();
+        java.util.function.BooleanSupplier active = () -> isTaskActive(task)
+                && task.projectId.equals(ClientSessionState.getProjectId())
+                && (scriptSignal == null || !scriptSignal.isAborted());
+        if (!active.getAsBoolean()) {
+            String reason = scriptSignal != null && scriptSignal.isAborted()
+                    ? "Aborted: " + scriptSignal.reason()
+                    : "Subagent cancelled";
+            return toolError(toolName, reason);
+        }
+        java.util.concurrent.CompletableFuture<JsonObject> future = ClientToolBridge.callForAgent(toolName, args, active, task.id);
         try {
-            JsonObject payload = ClientToolBridge.callForAgent(toolName, args, () -> isTaskActive(task) && task.projectId.equals(ClientSessionState.getProjectId()), task.id).join();
-            if (payload == null) {
-                return toolError(toolName, "Empty server response");
+            while (true) {
+                try {
+                    JsonObject payload = future.get(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    return payload == null ? toolError(toolName, "Empty server response") : payload;
+                } catch (java.util.concurrent.TimeoutException ignored) {
+                    if (!active.getAsBoolean()) {
+                        String reason = scriptSignal != null && scriptSignal.isAborted()
+                                ? "Aborted while waiting for server: " + scriptSignal.reason()
+                                : "Subagent cancelled while waiting for server";
+                        JsonObject cancelled = toolError(toolName, reason);
+                        cancelled.addProperty("error_code", "cancelled");
+                        return cancelled;
+                    }
+                }
             }
-            return payload;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return toolError(toolName, "Interrupted");
         } catch (Exception e) {
             return toolError(toolName, "Server tool failed: " + formatError(e));
         }
@@ -1479,6 +1533,8 @@ public final class SubagentManager {
         long startedAt;
         long endedAt;
         boolean cancelRequested = false;
+        /** Pending executor handle so cancel/delete/continue cannot double-run a queued attempt. */
+        java.util.concurrent.Future<?> queuedFuture;
         /** Running core agent, so cancel/delete can abort its request. */
         Agent agent;
         /** Values scripts keep across this subagent's calls. */

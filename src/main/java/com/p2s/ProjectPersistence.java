@@ -13,6 +13,7 @@ import net.minecraft.core.Vec3i;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -24,8 +25,16 @@ import java.util.UUID;
 
 public final class ProjectPersistence {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static Path baseDirOverride = null;
+
+    static synchronized void setBaseDirForTesting(Path baseDir) {
+        baseDirOverride = baseDir;
+    }
+
     private static Path baseDir() {
-        return FabricLoader.getInstance().getConfigDir().resolve("p2s_projects_v2");
+        return baseDirOverride != null
+                ? baseDirOverride
+                : FabricLoader.getInstance().getConfigDir().resolve("p2s_projects_v2");
     }
 
     private static Path projectsDir() {
@@ -122,6 +131,10 @@ public final class ProjectPersistence {
     }
 
     public static synchronized ProjectRecord createProject(String name, String description, BlockPos origin, Vec3i size) {
+        return createProject(name, description, origin, size, "");
+    }
+
+    public static synchronized ProjectRecord createProject(String name, String description, BlockPos origin, Vec3i size, String dimension) {
         warnIfLegacyDataExists();
         ensureDirectories();
         if (origin == null || size == null) {
@@ -131,6 +144,7 @@ public final class ProjectPersistence {
         project.id = uniqueProjectId(name);
         project.name = normalizeProjectName(name);
         project.description = description == null ? "" : description.trim();
+        project.dimension = dimension == null ? "" : dimension.trim();
         project.createdAt = System.currentTimeMillis();
         project.updatedAt = project.createdAt;
         project.boundsOrigin = Vec3Data.of(origin);
@@ -149,15 +163,26 @@ public final class ProjectPersistence {
         }
         normalizeProject(project);
         project.updatedAt = System.currentTimeMillis();
+        Path projectFile = projectJsonPath(project.id);
+        if (projectFile == null) {
+            throw new IllegalArgumentException("Invalid project id: " + project.id);
+        }
+        Path tempProjectFile = null;
         try {
-            Path projectFile = projectJsonPath(project.id);
-            if (projectFile == null) {
-                throw new IllegalArgumentException("Invalid project id: " + project.id);
-            }
             saveWorkspaceFiles(project);
-            P2SBackport.writeString(projectFile, GSON.toJson(project));
+            tempProjectFile = projectFile.resolveSibling(projectFile.getFileName().toString() + ".tmp-" + UUID.randomUUID());
+            P2SBackport.writeString(tempProjectFile, GSON.toJson(project));
+            Files.move(tempProjectFile, projectFile, StandardCopyOption.REPLACE_EXISTING);
+            tempProjectFile = null;
         } catch (Exception e) {
+            if (tempProjectFile != null) {
+                try {
+                    Files.deleteIfExists(tempProjectFile);
+                } catch (Exception ignored) {
+                }
+            }
             P2SMod.LOGGER.warn("Failed saving project {}: {}", project.id, e.getMessage());
+            throw new IllegalStateException("Failed saving project " + project.id + ": " + e.getMessage(), e);
         }
         updateIndex(project);
     }
@@ -320,6 +345,29 @@ public final class ProjectPersistence {
         }
     }
 
+    public static String findWorkspacePathConflict(Map<String, WorkspaceFileRecord> files, String candidatePath, String ignorePath) {
+        String candidate = normalizeWorkspacePath(candidatePath);
+        if (P2SBackport.isBlank(candidate) || files == null || files.isEmpty()) {
+            return null;
+        }
+        String ignored = normalizeWorkspacePath(ignorePath);
+        for (String rawExisting : files.keySet()) {
+            String existing = normalizeWorkspacePath(rawExisting);
+            if (P2SBackport.isBlank(existing)) {
+                continue;
+            }
+            if (!P2SBackport.isBlank(ignored) && ignored.equals(existing)) {
+                continue;
+            }
+            if (existing.equals(candidate)
+                    || existing.startsWith(candidate + "/")
+                    || candidate.startsWith(existing + "/")) {
+                return existing;
+            }
+        }
+        return null;
+    }
+
     private static void saveWorkspaceFiles(ProjectRecord project) throws IOException {
         if (project == null || project.id == null || P2SBackport.isBlank(project.id)) {
             return;
@@ -328,28 +376,78 @@ public final class ProjectPersistence {
         if (root == null) {
             throw new IllegalArgumentException("Invalid project id: " + project.id);
         }
-        List<Map.Entry<Path, String>> serialized = new ArrayList<>();
+        List<Map.Entry<String, String>> serialized = new ArrayList<>();
+        Map<String, WorkspaceFileRecord> checked = new LinkedHashMap<>();
         if (project.workspaceFiles != null) {
             for (WorkspaceFileRecord workspace : project.workspaceFiles.values()) {
                 if (workspace == null || workspace.path == null || P2SBackport.isBlank(workspace.path)) {
                     continue;
                 }
+                String normalizedPath = normalizeWorkspacePath(workspace.path);
+                if (P2SBackport.isBlank(normalizedPath)) {
+                    throw new IllegalArgumentException("Invalid workspace path: " + workspace.path);
+                }
+                String conflict = findWorkspacePathConflict(checked, normalizedPath, null);
+                if (conflict != null) {
+                    throw new IllegalArgumentException("Workspace path conflict: " + normalizedPath + " conflicts with " + conflict);
+                }
+                // Validate relative segments against root before touching disk.
+                workspaceFilePath(project.id, normalizedPath);
+                checked.put(normalizedPath, workspace);
                 if (workspace.current == null) {
                     workspace.current = new StructureBuilder.VbsScriptV2();
                 }
-                Path file = workspaceFilePath(project.id, workspace.path);
                 String content = WorkspaceTomlCodec.write(WorkspaceTomlCodec.fromWorkspace(workspace, workspace.current));
-                serialized.add(new java.util.AbstractMap.SimpleEntry<>(file, content));
+                serialized.add(new java.util.AbstractMap.SimpleEntry<>(normalizedPath, content));
             }
         }
-        deleteDirectoryRecursively(root);
-        Files.createDirectories(root);
-        for (Map.Entry<Path, String> entry : serialized) {
-            Path file = entry.getKey();
-            if (file.getParent() != null) {
-                Files.createDirectories(file.getParent());
+        Path parent = root.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Path staging = root.resolveSibling(root.getFileName().toString() + ".tmp-" + UUID.randomUUID());
+        Path backup = null;
+        try {
+            Files.createDirectories(staging);
+            Path stagingNorm = staging.normalize();
+            for (Map.Entry<String, String> entry : serialized) {
+                Path file = stagingNorm.resolve(entry.getKey()).normalize();
+                if (!file.startsWith(stagingNorm) || file.equals(stagingNorm)) {
+                    throw new IllegalArgumentException("Invalid workspace path: " + entry.getKey());
+                }
+                if (file.getParent() != null) {
+                    Files.createDirectories(file.getParent());
+                }
+                P2SBackport.writeString(file, entry.getValue());
             }
-            P2SBackport.writeString(file, entry.getValue());
+            if (Files.exists(root)) {
+                backup = root.resolveSibling(root.getFileName().toString() + ".bak-" + UUID.randomUUID());
+                Files.move(root, backup, StandardCopyOption.REPLACE_EXISTING);
+            }
+            Files.move(staging, root, StandardCopyOption.REPLACE_EXISTING);
+            staging = null;
+            if (backup != null) {
+                try {
+                    deleteDirectoryRecursively(backup);
+                } catch (Exception ignored) {
+                }
+                backup = null;
+            }
+        } catch (IOException | RuntimeException e) {
+            if (backup != null && Files.exists(backup) && !Files.exists(root)) {
+                try {
+                    Files.move(backup, root, StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception ignored) {
+                }
+            }
+            throw e;
+        } finally {
+            if (staging != null && Files.exists(staging)) {
+                try {
+                    deleteDirectoryRecursively(staging);
+                } catch (Exception ignored) {
+                }
+            }
         }
     }
 
@@ -742,6 +840,7 @@ public final class ProjectPersistence {
         public String id;
         public String name;
         public String description;
+        public String dimension = "";
         public long createdAt;
         public long updatedAt;
         public Vec3Data boundsOrigin;
@@ -785,8 +884,27 @@ public final class ProjectPersistence {
         public String revisionAfter;
         public StructureBuilder.VbsScriptV2 beforeScript;
         public StructureBuilder.VbsScriptV2 afterScript;
+        public List<WorldBlockSnapshot> worldBefore;
+        public List<WorldBlockSnapshot> worldAfter;
         public String summary;
         public PatchModels.StructurePatch patch;
+    }
+
+    public static final class WorldBlockSnapshot {
+        public int x;
+        public int y;
+        public int z;
+        public String state;
+
+        public WorldBlockSnapshot() {
+        }
+
+        public WorldBlockSnapshot(int x, int y, int z, String state) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.state = state;
+        }
     }
 
     public static final class CheckpointRecord {

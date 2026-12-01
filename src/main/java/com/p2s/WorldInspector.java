@@ -30,6 +30,11 @@ final class WorldInspector {
         if (project == null) {
             return error("No project is open");
         }
+        String playerDim = P2SGameCompat.dimensionId(player);
+        if (project.dimension != null && !P2SBackport.isBlank(project.dimension)
+                && !P2SBackport.isBlank(playerDim) && !project.dimension.equals(playerDim)) {
+            return error("Dimension mismatch: project belongs to '" + project.dimension + "', but you are in '" + playerDim + "'");
+        }
         int[] from;
         int[] to;
         try {
@@ -65,10 +70,14 @@ final class WorldInspector {
                         + project.boundsSize.x + "x" + project.boundsSize.y + "x" + project.boundsSize.z);
             }
         }
-        long volume = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
-        if (volume > MAX_STATS_VOLUME) {
-            return error("Region has " + volume + " blocks; the limit is " + MAX_STATS_VOLUME + ". Inspect a smaller box");
+        long dx = (long) maxX - (long) minX + 1L;
+        long dy = (long) maxY - (long) minY + 1L;
+        long dz = (long) maxZ - (long) minZ + 1L;
+        if (dx <= 0L || dy <= 0L || dz <= 0L || dx > MAX_STATS_VOLUME || dy > MAX_STATS_VOLUME || dz > MAX_STATS_VOLUME
+                || dx * dy > MAX_STATS_VOLUME || (dx * dy) * dz > MAX_STATS_VOLUME) {
+            return error("Region exceeds the limit of " + MAX_STATS_VOLUME + " blocks. Inspect a smaller box");
         }
+        long volume = dx * dy * dz;
         boolean grid = volume <= MAX_GRID_VOLUME && !(args.has("stats_only") && args.get("stats_only").getAsBoolean());
         ServerLevel level = P2SGameCompat.serverLevel(player);
         Map<String, Integer> counts = new LinkedHashMap<>();

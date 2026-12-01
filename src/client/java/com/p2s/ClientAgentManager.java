@@ -331,6 +331,12 @@ public final class ClientAgentManager {
         }
         String selectedSummary = ClientSessionState.getPendingSummary();
         String safeReason = reason == null ? "" : reason.trim();
+        Map<String, String> reviewedRevisions = new LinkedHashMap<>();
+        for (ClientSessionState.WorkspaceFileInfo info : ClientSessionState.getWorkspaceFiles()) {
+            if (info != null && info.path() != null && !P2SBackport.isBlank(info.pendingRevision())) {
+                reviewedRevisions.put(info.path(), info.pendingRevision());
+            }
+        }
 
         LocalSession session;
         RunIdentity run;
@@ -362,8 +368,13 @@ public final class ClientAgentManager {
                 if (path != null && !P2SBackport.isBlank(path)) {
                     args.addProperty("path", path);
                 }
-                if (apply && approval != null && approval.path().equals(path) && !P2SBackport.isBlank(approval.revision())) {
-                    args.addProperty("expected_revision", approval.revision());
+                String expectedRev = reviewedRevisions.get(path);
+                if ((expectedRev == null || P2SBackport.isBlank(expectedRev))
+                        && approval != null && approval.path().equals(path) && !P2SBackport.isBlank(approval.revision())) {
+                    expectedRev = approval.revision();
+                }
+                if (expectedRev != null && !P2SBackport.isBlank(expectedRev)) {
+                    args.addProperty("expected_revision", expectedRev);
                 }
                 if (!apply && !P2SBackport.isBlank(safeReason)) {
                     args.addProperty("reason", safeReason);
@@ -1183,7 +1194,18 @@ public final class ClientAgentManager {
                 }
             }
         }
-        BooleanSupplier active = () -> isCurrentRun(session, run) && !isRunAborted(session);
+        AbortSignal scriptSignal = com.p2s.agent.script.ScriptSandbox.currentSignal();
+        BooleanSupplier active = () -> isCurrentRun(session, run)
+                && !isRunAborted(session)
+                && (scriptSignal == null || !scriptSignal.isAborted());
+        if (!active.getAsBoolean()) {
+            String msg = scriptSignal != null && scriptSignal.isAborted()
+                    ? "Aborted: " + scriptSignal.reason()
+                    : "Stopped before sending request";
+            JsonObject cancelled = toolError(toolName, msg);
+            cancelled.addProperty("error_code", "cancelled");
+            return cancelled;
+        }
         CompletableFuture<JsonObject> future = ClientToolBridge.callForAgent(toolName, args, active, "");
         try {
             while (true) {
@@ -1192,8 +1214,10 @@ public final class ClientAgentManager {
                     return payload == null ? toolError(toolName, "Empty server response") : payload;
                 } catch (TimeoutException ignored) {
                     if (!active.getAsBoolean()) {
-                        JsonObject cancelled = toolError(toolName,
-                                "Stopped while waiting for the server; the request may still have been applied");
+                        String msg = scriptSignal != null && scriptSignal.isAborted()
+                                ? "Aborted while waiting for the server (" + scriptSignal.reason() + "); the request may still have been applied"
+                                : "Stopped while waiting for the server; the request may still have been applied";
+                        JsonObject cancelled = toolError(toolName, msg);
                         cancelled.addProperty("error_code", "cancelled");
                         return cancelled;
                     }
@@ -2029,8 +2053,8 @@ public final class ClientAgentManager {
         }
 
         LocalSession session = new LocalSession();
-        String existingSessionId = ClientSessionState.isActive() ? ClientSessionState.getSessionId() : "";
-        session.id = existingSessionId == null || P2SBackport.isBlank(existingSessionId) ? UUID.randomUUID().toString() : existingSessionId;
+        // Always mint a fresh local UUID; never adopt server-supplied session IDs into local filenames.
+        session.id = UUID.randomUUID().toString();
         session.runs = new AgentRunGuard(session.id, connectionEpoch);
         session.createdAt = System.currentTimeMillis();
         session.projectId = projectId;
