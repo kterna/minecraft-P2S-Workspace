@@ -193,10 +193,16 @@ class ScriptSandboxTest {
 
     @Test
     void gcReclaimsDeadGarbageInsteadOfFalseLowMemoryAbort() {
+        Runtime rt = Runtime.getRuntime();
+        rt.gc();
+        long used = rt.totalMemory() - rt.freeMemory();
+        long headroom = Math.max(0L, rt.maxMemory() - used);
+        // Retain at most 1/3 of current free headroom (capped at 32 MiB) so Bootstrap-heavy MC versions
+        // like 1.18.2 cannot OOM the test worker itself before releasing dead garbage.
+        long target = Math.min(32L * 1024 * 1024, headroom / 3);
         List<byte[]> garbage = new java.util.ArrayList<>();
-        long target = Runtime.getRuntime().maxMemory() / 3;
         long allocated = 0;
-        while (allocated < target) {
+        while (allocated + 1024 * 1024 <= target) {
             garbage.add(new byte[1024 * 1024]);
             allocated += 1024 * 1024;
         }

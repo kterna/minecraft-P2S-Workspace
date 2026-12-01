@@ -186,6 +186,7 @@ dependencies {
 
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
+	maxHeapSize = '1g'
 }
 
 def resourceExpandInputs = { Task task ->
