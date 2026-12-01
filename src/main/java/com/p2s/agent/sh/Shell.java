@@ -110,13 +110,24 @@ public final class Shell {
             status = 2;
         }
         List<OverlayFs.CommitResult> commits = com.p2s.P2SBackport.listOf();
+        boolean abortedBeforeCommit = signal != null && signal.isAborted();
+        if (abortedBeforeCommit) {
+            shell.failed = true;
+            status = Math.max(status, 130);
+            shell.stderr.append("sh: ").append(signal.reason() == null || com.p2s.P2SBackport.isBlank(signal.reason()) ? "aborted" : signal.reason()).append('\n');
+        }
         if (!shell.failed && shell.fs.hasChanges()) {
-            commits = shell.fs.commit();
+            commits = shell.fs.commit(() -> signal != null && signal.isAborted());
             for (OverlayFs.CommitResult commit : commits) {
                 if (!commit.ok()) {
                     shell.stderr.append("sh: ").append(commit.path()).append(": ").append(commit.message()).append('\n');
                     status = Math.max(status, 1);
                 }
+            }
+            if (signal != null && signal.isAborted()) {
+                shell.failed = true;
+                status = Math.max(status, 130);
+                shell.stderr.append("sh: aborted during commit\n");
             }
         } else if (shell.failed && shell.fs.hasChanges()) {
             shell.stderr.append("sh: no files were changed because a command failed\n");

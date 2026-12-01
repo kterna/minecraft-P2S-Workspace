@@ -580,7 +580,11 @@ public class P2SMultiLineTextEditor {
         if (text.length() <= remaining) {
             return text;
         }
-        return text.substring(0, remaining);
+        int end = remaining;
+        if (end > 0 && Character.isHighSurrogate(text.charAt(end - 1))) {
+            end--;
+        }
+        return end <= 0 ? "" : text.substring(0, end);
     }
 
     private void insertText(String text) {

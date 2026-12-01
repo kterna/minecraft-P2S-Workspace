@@ -755,8 +755,21 @@ public final class ScriptSandbox {
                 for (int i = index; i < end; i++) {
                     JsonObject item = items.get(i);
                     if (end - index > 1 && executor != null) {
+                        final AbortSignal inheritedSignal = toolSignal;
                         try {
-                            running.add(CompletableFuture.supplyAsync(() -> batchItem(item), executor));
+                            running.add(CompletableFuture.supplyAsync(() -> {
+                                AbortSignal prev = ACTIVE_SIGNAL.get();
+                                ACTIVE_SIGNAL.set(inheritedSignal);
+                                try {
+                                    return batchItem(item);
+                                } finally {
+                                    if (prev == null) {
+                                        ACTIVE_SIGNAL.remove();
+                                    } else {
+                                        ACTIVE_SIGNAL.set(prev);
+                                    }
+                                }
+                            }, executor));
                         } catch (RejectedExecutionException ex) {
                             running.add(CompletableFuture.completedFuture(batchError("Tool execution queue is full")));
                         }

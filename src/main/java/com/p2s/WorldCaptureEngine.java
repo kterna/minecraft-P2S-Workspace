@@ -158,17 +158,27 @@ public final class WorldCaptureEngine {
         public List<VoxelEntry> stateOverrideCandidates = new ArrayList<>();
     }
 
+    public static void validateCaptureSize(Vec3i size) {
+        if (size == null || size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
+            throw new IllegalArgumentException("Capture region must have positive bounds");
+        }
+        long sx = size.getX();
+        long sy = size.getY();
+        long sz = size.getZ();
+        if (sx > MAX_CAPTURE_VOLUME || sy > MAX_CAPTURE_VOLUME || sz > MAX_CAPTURE_VOLUME
+                || sx * sy > MAX_CAPTURE_VOLUME || (sx * sy) * sz > MAX_CAPTURE_VOLUME) {
+            throw new IllegalArgumentException("Capture volume exceeds limit " + MAX_CAPTURE_VOLUME);
+        }
+    }
+
     public static CaptureResult captureFromWorld(ServerLevel level, String projectId, BlockPos origin, Vec3i size) {
         if (level == null) {
             throw new IllegalStateException("Server world is unavailable");
         }
-        if (origin == null || size == null || size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
+        if (origin == null) {
             throw new IllegalArgumentException("Capture region must have positive bounds");
         }
-        long volume = (long) size.getX() * size.getY() * size.getZ();
-        if (volume > MAX_CAPTURE_VOLUME) {
-            throw new IllegalArgumentException("Capture volume " + volume + " exceeds limit " + MAX_CAPTURE_VOLUME);
-        }
+        validateCaptureSize(size);
 
         List<VoxelEntry> nonAir = new ArrayList<>();
         List<BaselineVoxel> baselineVoxels = new ArrayList<>();
@@ -739,7 +749,13 @@ public final class WorldCaptureEngine {
         }
         StructureBuilder.StructurePart part = new StructureBuilder.StructurePart();
         part.name = STATE_OVERRIDE_PART;
-        part.priority = Math.max(minPriority, maxExisting == Integer.MIN_VALUE ? 1000 : maxExisting + 10);
+        if (maxExisting == Integer.MIN_VALUE) {
+            part.priority = Math.max(minPriority, 1000);
+        } else if (maxExisting >= Integer.MAX_VALUE - 10) {
+            part.priority = Integer.MAX_VALUE;
+        } else {
+            part.priority = Math.max(minPriority, maxExisting + 10);
+        }
         part.actions = new ArrayList<>();
         for (Map.Entry<String, List<List<Integer>>> entry : grouped.entrySet()) {
             List<List<Integer>> pts = entry.getValue();

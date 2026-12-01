@@ -476,7 +476,11 @@ public final class SkillStore {
     }
 
     private static SkillDocument readSkillInternal(String id, boolean strict) {
-        Path file = skillDir(id).resolve(SKILL_FILE_NAME);
+        Path dir = skillDir(id);
+        if (dir == null) {
+            return null;
+        }
+        Path file = dir.resolve(SKILL_FILE_NAME);
         if (!Files.exists(file)) {
             return null;
         }
@@ -621,15 +625,36 @@ public final class SkillStore {
         }
     }
 
-    private static boolean existsSkill(String id) {
+    public static boolean isSafeSkillId(String id) {
         if (id == null || com.p2s.P2SBackport.isBlank(id)) {
             return false;
         }
-        return Files.exists(skillDir(id).resolve(SKILL_FILE_NAME));
+        String trimmed = id.trim();
+        if (!trimmed.equals(id) || ".".equals(trimmed) || "..".equals(trimmed) || trimmed.length() > 128) {
+            return false;
+        }
+        if (trimmed.indexOf('/') >= 0 || trimmed.indexOf('\\') >= 0 || trimmed.contains("..") || trimmed.indexOf('\0') >= 0) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean existsSkill(String id) {
+        Path dir = skillDir(id);
+        return dir != null && Files.exists(dir.resolve(SKILL_FILE_NAME));
     }
 
     private static Path skillDir(String id) {
-        return skillsRoot().resolve(id);
+        if (!isSafeSkillId(id)) {
+            return null;
+        }
+        try {
+            Path root = skillsRoot().toAbsolutePath().normalize();
+            Path resolved = root.resolve(id).normalize();
+            return resolved.getParent() != null && resolved.getParent().equals(root) ? resolved : null;
+        } catch (InvalidPathException e) {
+            return null;
+        }
     }
 
     private static Path rootDir() {

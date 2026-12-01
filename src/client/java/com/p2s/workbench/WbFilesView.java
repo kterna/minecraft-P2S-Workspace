@@ -290,11 +290,13 @@ public final class WbFilesView {
                     WbIcons.Icon.CHECK, WbUi.ButtonStyle.PRIMARY, !ClientAgentManager.isAgentRunning(), false, null,
                     () -> stageInlineEdits(selectedPath, onGoReview));
         } else {
+            String loadedText = resolveCachedOrFetch(selectedPath);
+            boolean canEdit = !ClientAgentManager.isAgentRunning() && loadedText != null;
             int editW = 68;
             rightCursor -= editW;
             WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, editW, 18,
                     P2SI18n.tr("screen.p2s.wb.files.edit").getString(),
-                    WbIcons.Icon.EDIT, WbUi.ButtonStyle.PRIMARY, !ClientAgentManager.isAgentRunning(), false, null,
+                    WbIcons.Icon.EDIT, WbUi.ButtonStyle.PRIMARY, canEdit, false, null,
                     () -> beginInlineEdit(selectedPath));
             if (info != null && info.hasPendingPatch()) {
                 int revW = 54;
@@ -365,7 +367,14 @@ public final class WbFilesView {
     private void beginInlineEdit(String path) {
         String initial = resolveCachedOrFetch(path);
         if (initial == null) {
-            initial = "";
+            statusMsg = P2SI18n.tr("screen.p2s.wb.review.loading").getString();
+            statusColorField = "warning";
+            return;
+        }
+        if (initial.length() > 131072) {
+            statusMsg = "File exceeds inline editor size limit (131072 chars)";
+            statusColorField = "danger";
+            return;
         }
         editingPath = path;
         editingBaseRevision = effectiveRevision(path);
@@ -524,19 +533,28 @@ public final class WbFilesView {
         JsonObject args = new JsonObject();
         args.addProperty("path", path);
         args.addProperty("committed", false);
-        ClientToolBridge.call("read_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+        // Use workspace_text (full untruncated TOML + exact staged_revision) instead of read_workspace_file's 12k preview.
+        ClientToolBridge.call("workspace_text", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             loadingPaths.remove(key);
-            if (res == null) return;
-            String toml = res.has("workspace_toml") ? res.get("workspace_toml").getAsString()
-                    : (res.has("state") && res.get("state").isJsonObject() && res.getAsJsonObject("state").has("workspace_toml")
-                        ? res.getAsJsonObject("state").get("workspace_toml").getAsString() : "");
+            if (res == null || (res.has("ok") && !res.get("ok").getAsBoolean())) return;
+            String toml = res.has("workspace_toml") && res.get("workspace_toml").isJsonPrimitive()
+                    ? res.get("workspace_toml").getAsString()
+                    : null;
             if (toml != null) {
-                String returnedRev = res.has("pending_revision") && res.get("pending_revision").isJsonPrimitive()
-                        && !P2SBackport.isBlank(res.get("pending_revision").getAsString())
-                        ? res.get("pending_revision").getAsString()
-                        : (res.has("revision") && res.get("revision").isJsonPrimitive()
-                            ? res.get("revision").getAsString() : expectedRev);
-                tomlCache.put(key, toml);
+                String returnedRev = "";
+                if (res.has("staged_revision") && res.get("staged_revision").isJsonPrimitive()
+                        && !P2SBackport.isBlank(res.get("staged_revision").getAsString())) {
+                    returnedRev = res.get("staged_revision").getAsString();
+                } else if (res.has("pending_revision") && res.get("pending_revision").isJsonPrimitive()
+                        && !P2SBackport.isBlank(res.get("pending_revision").getAsString())) {
+                    returnedRev = res.get("pending_revision").getAsString();
+                } else if (res.has("revision") && res.get("revision").isJsonPrimitive()
+                        && !P2SBackport.isBlank(res.get("revision").getAsString())) {
+                    returnedRev = res.get("revision").getAsString();
+                } else {
+                    returnedRev = expectedRev;
+                }
+                // Cache strictly under the returned revision so pending TOML never pollutes the committed revision key.
                 tomlCache.put(cacheKey(path, returnedRev), toml);
                 ClientSessionState.setWorkspaceFileToml(path, toml);
             }

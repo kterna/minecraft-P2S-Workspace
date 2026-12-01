@@ -227,5 +227,41 @@ class WorldCaptureEngineTest {
         assertEquals(1024L * 256L * 1024L, StructurePatchEngine.estimateScriptVolume(huge));
         assertThrows(IllegalArgumentException.class, () -> StructurePatchEngine.materialize(huge));
         assertThrows(IllegalArgumentException.class, () -> StructurePatchEngine.analyzeOverrides(huge));
+
+        // Capture volume check must reject long-overflow dimensions (2^26 * 2^12 * 2^26 wraps to 0 in 64-bit signed math)
+        assertThrows(IllegalArgumentException.class, () -> WorldCaptureEngine.validateCaptureSize(
+                new net.minecraft.core.Vec3i(1 << 26, 1 << 12, 1 << 26)));
+
+        // Large outline plane (5000x5000 = 25M area, 19996 perimeter) must analyze in O(perimeter), not O(area)
+        StructureBuilder.VbsScriptV2 outlineScript = new StructureBuilder.VbsScriptV2();
+        outlineScript.palette = Collections.singletonMap("s", "minecraft:stone");
+        StructureBuilder.StructurePart outlinePart = new StructureBuilder.StructurePart();
+        outlinePart.name = "outline";
+        outlinePart.priority = 0;
+        StructureBuilder.VbsAction plane = new StructureBuilder.VbsAction();
+        plane.type = "plane";
+        plane.axis = "y";
+        plane.mode = "outline";
+        plane.block = "s";
+        plane.from = Arrays.asList(0, 0, 0);
+        plane.to = Arrays.asList(4999, 0, 4999);
+        outlinePart.actions = Collections.singletonList(plane);
+        outlineScript.structures = Collections.singletonList(outlinePart);
+        StructurePatchEngine.OverrideStats outlineStats = StructurePatchEngine.analyzeOverrides(outlineScript);
+        assertEquals(19996, outlineStats.totalWrites);
+
+        // State override priority must saturate at Integer.MAX_VALUE instead of overflowing negative
+        StructureBuilder.VbsScriptV2 maxPrioScript = new StructureBuilder.VbsScriptV2();
+        maxPrioScript.palette = new LinkedHashMap<>();
+        StructureBuilder.StructurePart maxPrioPart = new StructureBuilder.StructurePart();
+        maxPrioPart.name = "maxp";
+        maxPrioPart.priority = Integer.MAX_VALUE;
+        maxPrioPart.actions = new ArrayList<>();
+        maxPrioScript.structures = new ArrayList<>(Collections.singletonList(maxPrioPart));
+        WorldCaptureEngine.applyStateOverridesToScript(
+                maxPrioScript, BlockPos.ZERO, BlockPos.ZERO, new net.minecraft.core.Vec3i(4, 4, 4), first, 1000);
+        StructureBuilder.StructurePart lastPart = maxPrioScript.structures.get(maxPrioScript.structures.size() - 1);
+        assertEquals(WorldCaptureEngine.STATE_OVERRIDE_PART, lastPart.name);
+        assertEquals(Integer.MAX_VALUE, lastPart.priority);
     }
 }

@@ -75,17 +75,30 @@ public abstract class P2SScreenBase extends Screen {
         return super.keyPressed(new KeyEvent(keyCode, scanCode, modifiers));
     }
 
+    private CharacterEvent activeCharEvent;
+    private boolean activeCharEventForwarded;
+
     @Override
     public boolean charTyped(CharacterEvent event) {
         int cp = event.codepoint();
         if (!Character.isValidCodePoint(cp)) {
             return false;
         }
-        boolean handled = false;
-        for (char ch : Character.toChars(cp)) {
-            handled |= p2sCharTyped(ch, 0);
+        if (cp <= 0xFFFF) {
+            return p2sCharTyped((char) cp, 0);
         }
-        return handled;
+        activeCharEvent = event;
+        activeCharEventForwarded = false;
+        try {
+            boolean handled = false;
+            for (char ch : Character.toChars(cp)) {
+                handled |= p2sCharTyped(ch, 0);
+            }
+            return handled;
+        } finally {
+            activeCharEvent = null;
+            activeCharEventForwarded = false;
+        }
     }
 
     public boolean p2sCharTyped(char codePoint, int modifiers) {
@@ -93,6 +106,13 @@ public abstract class P2SScreenBase extends Screen {
     }
 
     protected final boolean p2sSuperCharTyped(char codePoint, int modifiers) {
+        if (activeCharEvent != null) {
+            if (activeCharEventForwarded) {
+                return false;
+            }
+            activeCharEventForwarded = true;
+            return super.charTyped(activeCharEvent);
+        }
         return super.charTyped(new CharacterEvent(codePoint));
     }
 

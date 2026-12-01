@@ -514,6 +514,9 @@ public final class SessionManager {
         payload.addProperty("name", workspace.name == null ? "" : workspace.name);
         payload.addProperty("type", workspace.type == null ? "" : workspace.type);
         payload.addProperty("revision", workspace.revision == null ? "" : workspace.revision);
+        payload.addProperty("pending_revision",
+                workspace.pendingPatch != null && workspace.pendingPatch.revisionAfter != null
+                        ? workspace.pendingPatch.revisionAfter : "");
         payload.add("state", buildWorkspaceStatePayload(project, workspace, args.committed));
         return payload;
     }
@@ -809,7 +812,7 @@ public final class SessionManager {
         }
         StructurePatchEngine.DiffResult diff;
         try {
-            diff = StructurePatchEngine.diff(committedBase, next);
+            diff = StructurePatchEngine.diffProjectComposite(project, workspace.path, workspaceOrigin(project, workspace), committedBase, next);
         } catch (IllegalArgumentException e) {
             return buildToolError("propose_patch", e.getMessage());
         }
@@ -959,13 +962,12 @@ public final class SessionManager {
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> {
                     ProjectPersistence.WorkspaceFileRecord workspace = entry.getValue();
-                    StructurePatchEngine.DiffResult diff = StructurePatchEngine.diff(
+                    StructurePatchEngine.DiffResult diff = StructurePatchEngine.diffProjectComposite(
+                            project, workspace.path, workspaceOrigin(project, workspace),
                             copyScript(workspace.current), copyScript(workspace.pendingPatch.nextScript));
-                    BlockPos origin = workspaceOrigin(project, workspace);
                     List<com.p2s.preview.PreviewEncoder.Op> ops = new ArrayList<>(diff.forwardOps.size());
                     for (PatchModels.BlockOp op : diff.forwardOps) {
-                        ops.add(new com.p2s.preview.PreviewEncoder.Op(origin.getX() + op.x(), origin.getY() + op.y(),
-                                origin.getZ() + op.z(),
+                        ops.add(new com.p2s.preview.PreviewEncoder.Op(op.x(), op.y(), op.z(),
                                 P2SGameCompat.serializeBlockState(op.state())));
                     }
                     diffs.add(new com.p2s.preview.PreviewEncoder.FileDiff(entry.getKey(), ops));
@@ -1144,7 +1146,7 @@ public final class SessionManager {
         }
         StructurePatchEngine.DiffResult diff;
         try {
-            diff = StructurePatchEngine.diff(committedBase, next);
+            diff = StructurePatchEngine.diffProjectComposite(project, workspace.path, workspaceOrigin(project, workspace), committedBase, next);
         } catch (IllegalArgumentException e) {
             JsonObject payload = buildToolError("stage_workspace_file", e.getMessage());
             payload.addProperty("error_code", "validation_failed");
@@ -2016,13 +2018,10 @@ public final class SessionManager {
             return;
         }
         net.minecraft.server.level.ServerLevel level = P2SGameCompat.serverLevel(player);
-        if (commit.worldBefore != null && !commit.worldBefore.isEmpty()) {
-            StructurePatchEngine.applyWorldSnapshots(level, commit.worldBefore);
-        } else {
-            StructurePatchEngine.DiffResult diff = StructurePatchEngine.diffProjectComposite(
-                    project, workspace.path, copyScript(workspace.current), copyScript(commit.beforeScript));
-            StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, diff.forwardOps);
-        }
+        List<PatchModels.BlockOp> restoreOps = StructurePatchEngine.computeCompositeRestoreOps(
+                project, workspace.path, copyScript(workspace.current), copyScript(commit.beforeScript), commit.worldBefore);
+        commit.worldAfter = StructurePatchEngine.captureWorldSnapshots(level, BlockPos.ZERO, restoreOps);
+        StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, restoreOps);
         workspace.current = copyScript(commit.beforeScript);
         workspace.revision = commit.revisionBefore;
         pushCommit(workspace.redoStack, commit);
@@ -2058,13 +2057,10 @@ public final class SessionManager {
             return;
         }
         net.minecraft.server.level.ServerLevel level = P2SGameCompat.serverLevel(player);
-        if (commit.worldAfter != null && !commit.worldAfter.isEmpty()) {
-            StructurePatchEngine.applyWorldSnapshots(level, commit.worldAfter);
-        } else {
-            StructurePatchEngine.DiffResult diff = StructurePatchEngine.diffProjectComposite(
-                    project, workspace.path, copyScript(workspace.current), copyScript(commit.afterScript));
-            StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, diff.forwardOps);
-        }
+        List<PatchModels.BlockOp> redoOps = StructurePatchEngine.computeCompositeRestoreOps(
+                project, workspace.path, copyScript(workspace.current), copyScript(commit.afterScript), commit.worldAfter);
+        commit.worldBefore = StructurePatchEngine.captureWorldSnapshots(level, BlockPos.ZERO, redoOps);
+        StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, redoOps);
         workspace.current = copyScript(commit.afterScript);
         workspace.revision = commit.revisionAfter;
         pushCommit(workspace.undoStack, commit);

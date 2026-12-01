@@ -101,4 +101,57 @@ class ShellTest {
         assertEquals(0, recovered.exitCode());
         assertEquals(MemoryFs.sampleToml(), fs.read("workspace/recovered.toml"));
     }
+
+    @Test
+    void shellAbortStopsCommitMidWay() {
+        final MemoryFs delegate = new MemoryFs().put("workspace/house.toml", MemoryFs.sampleToml());
+        final AbortSignal signal = AbortSignal.create();
+        final java.util.List<String> written = new java.util.ArrayList<>();
+        com.p2s.agent.vfs.VirtualFs abortingFs = new com.p2s.agent.vfs.VirtualFs() {
+            @Override
+            public java.util.List<Entry> list(String dir) throws com.p2s.agent.vfs.VfsException {
+                return delegate.list(dir);
+            }
+
+            @Override
+            public String read(String path) throws com.p2s.agent.vfs.VfsException {
+                return delegate.read(path);
+            }
+
+            @Override
+            public String readCommitted(String path) throws com.p2s.agent.vfs.VfsException {
+                return delegate.readCommitted(path);
+            }
+
+            @Override
+            public boolean exists(String path) {
+                return delegate.exists(path);
+            }
+
+            @Override
+            public boolean isDirectory(String path) {
+                return delegate.isDirectory(path);
+            }
+
+            @Override
+            public void write(String path, String content) {
+                written.add(path);
+                signal.abort("stopped");
+                delegate.write(path, content);
+            }
+
+            @Override
+            public void delete(String path) throws com.p2s.agent.vfs.VfsException {
+                delegate.delete(path);
+            }
+
+            @Override
+            public void move(String from, String to) throws com.p2s.agent.vfs.VfsException {
+                delegate.move(from, to);
+            }
+        };
+        Shell.Result result = Shell.run("cat workspace/house.toml > workspace/a.toml && cat workspace/house.toml > workspace/b.toml", abortingFs, signal);
+        assertTrue(result.failed());
+        assertEquals(1, written.size(), "Abort during commit must stop subsequent file commits");
+    }
 }

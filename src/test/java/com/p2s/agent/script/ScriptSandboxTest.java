@@ -266,4 +266,24 @@ class ScriptSandboxTest {
         assertTrue(res.error().toLowerCase().contains("timed out"), "Unexpected error: " + res.error());
         assertTrue(written.size() < 3, "Remaining writes must be aborted once deadline passes, wrote=" + written);
     }
+
+    @Test
+    void parallelBatchWorkersInheritActiveScriptSignal() {
+        final java.util.concurrent.atomic.AtomicInteger seenSignal = new java.util.concurrent.atomic.AtomicInteger();
+        AgentTool probe = tool("probe", AgentTool.ExecutionMode.PARALLEL, args -> {
+            if (ScriptSandbox.currentSignal() != null) {
+                seenSignal.incrementAndGet();
+            }
+            JsonObject ok = new JsonObject();
+            ok.addProperty("ok", true);
+            return AgentToolResult.of(ok);
+        });
+        ScriptSandbox.Result res = ScriptSandbox.run(
+                "const r = batch([{tool:'probe',args:{}},{tool:'probe',args:{}}]); return r.length;",
+                com.p2s.P2SBackport.listOf(probe), new MemoryFs(), new HashMap<>(),
+                AbortSignal.create(), pool, ScriptSandbox.Options.defaults());
+        assertTrue(res.ok(), res.error());
+        assertEquals("2", res.output());
+        assertEquals(2, seenSignal.get(), "Parallel batch worker threads must inherit ACTIVE_SIGNAL");
+    }
 }

@@ -706,36 +706,67 @@ public final class StructurePatchEngine {
             String targetPath,
             StructureBuilder.VbsScriptV2 overrideScript
     ) {
+        return materializeProjectComposite(project, targetPath, null, overrideScript);
+    }
+
+    public static Map<Int3, BlockState> materializeProjectComposite(
+            ProjectPersistence.ProjectRecord project,
+            String targetPath,
+            BlockPos targetOriginOverride,
+            StructureBuilder.VbsScriptV2 overrideScript
+    ) {
         Map<Int3, BlockState> composite = new HashMap<>();
-        if (project == null || project.workspaceFiles == null || project.workspaceFiles.isEmpty()) {
+        if (project == null) {
             return composite;
         }
         String normalizedTarget = ProjectPersistence.normalizeWorkspacePath(targetPath);
         List<CompositePartEntry> entries = new ArrayList<>();
         int fileOrder = 0;
-        for (Map.Entry<String, ProjectPersistence.WorkspaceFileRecord> fileEntry : project.workspaceFiles.entrySet()) {
-            ProjectPersistence.WorkspaceFileRecord ws = fileEntry.getValue();
-            if (ws == null) {
+        boolean targetSeen = false;
+        if (project.workspaceFiles != null) {
+            for (Map.Entry<String, ProjectPersistence.WorkspaceFileRecord> fileEntry : project.workspaceFiles.entrySet()) {
+                ProjectPersistence.WorkspaceFileRecord ws = fileEntry.getValue();
+                if (ws == null) {
+                    fileOrder++;
+                    continue;
+                }
+                String wsPath = ProjectPersistence.normalizeWorkspacePath(ws.path != null ? ws.path : fileEntry.getKey());
+                boolean isTarget = normalizedTarget.equals(wsPath);
+                if (isTarget) {
+                    targetSeen = true;
+                }
+                StructureBuilder.VbsScriptV2 script = isTarget ? overrideScript : ws.current;
+                if (script == null || script.structures == null || script.structures.isEmpty()) {
+                    fileOrder++;
+                    continue;
+                }
+                int ox = isTarget && targetOriginOverride != null ? targetOriginOverride.getX()
+                        : (ws.origin != null ? ws.origin.x : (project.boundsOrigin != null ? project.boundsOrigin.x : 0));
+                int oy = isTarget && targetOriginOverride != null ? targetOriginOverride.getY()
+                        : (ws.origin != null ? ws.origin.y : (project.boundsOrigin != null ? project.boundsOrigin.y : 0));
+                int oz = isTarget && targetOriginOverride != null ? targetOriginOverride.getZ()
+                        : (ws.origin != null ? ws.origin.z : (project.boundsOrigin != null ? project.boundsOrigin.z : 0));
+                for (int pIdx = 0; pIdx < script.structures.size(); pIdx++) {
+                    StructureBuilder.StructurePart part = script.structures.get(pIdx);
+                    if (part == null) {
+                        continue;
+                    }
+                    entries.add(new CompositePartEntry(script.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz));
+                }
                 fileOrder++;
-                continue;
             }
-            String wsPath = ProjectPersistence.normalizeWorkspacePath(ws.path != null ? ws.path : fileEntry.getKey());
-            StructureBuilder.VbsScriptV2 script = normalizedTarget.equals(wsPath) ? overrideScript : ws.current;
-            if (script == null || script.structures == null || script.structures.isEmpty()) {
-                fileOrder++;
-                continue;
-            }
-            int ox = ws.origin != null ? ws.origin.x : (project.boundsOrigin != null ? project.boundsOrigin.x : 0);
-            int oy = ws.origin != null ? ws.origin.y : (project.boundsOrigin != null ? project.boundsOrigin.y : 0);
-            int oz = ws.origin != null ? ws.origin.z : (project.boundsOrigin != null ? project.boundsOrigin.z : 0);
-            for (int pIdx = 0; pIdx < script.structures.size(); pIdx++) {
-                StructureBuilder.StructurePart part = script.structures.get(pIdx);
+        }
+        if (!targetSeen && overrideScript != null && overrideScript.structures != null && !overrideScript.structures.isEmpty()) {
+            int ox = targetOriginOverride != null ? targetOriginOverride.getX() : (project.boundsOrigin != null ? project.boundsOrigin.x : 0);
+            int oy = targetOriginOverride != null ? targetOriginOverride.getY() : (project.boundsOrigin != null ? project.boundsOrigin.y : 0);
+            int oz = targetOriginOverride != null ? targetOriginOverride.getZ() : (project.boundsOrigin != null ? project.boundsOrigin.z : 0);
+            for (int pIdx = 0; pIdx < overrideScript.structures.size(); pIdx++) {
+                StructureBuilder.StructurePart part = overrideScript.structures.get(pIdx);
                 if (part == null) {
                     continue;
                 }
-                entries.add(new CompositePartEntry(script.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz));
+                entries.add(new CompositePartEntry(overrideScript.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz));
             }
-            fileOrder++;
         }
         entries.sort(Comparator
                 .comparingInt((CompositePartEntry e) -> e.priority)
@@ -752,13 +783,10 @@ public final class StructurePatchEngine {
                 Int3 local = cell.getKey();
                 BlockState state = cell.getValue();
                 Int3 worldPos = new Int3(local.x + entry.originX, local.y + entry.originY, local.z + entry.originZ);
-                if (state == null || state.isAir()) {
-                    composite.remove(worldPos);
-                } else {
-                    composite.put(worldPos, state);
-                    if (composite.size() > cellLimit) {
-                        throw new IllegalArgumentException("Composite project block count exceeds server safety limit (" + cellLimit + " blocks)");
-                    }
+                // Keep explicit AIR entries so carving natural terrain emits AIR BlockOps in composite diffs.
+                composite.put(worldPos, state == null ? Blocks.AIR.defaultBlockState() : state);
+                if (composite.size() > cellLimit) {
+                    throw new IllegalArgumentException("Composite project block count exceeds server safety limit (" + cellLimit + " blocks)");
                 }
             }
         }
@@ -767,7 +795,8 @@ public final class StructurePatchEngine {
 
     /**
      * Computes world-coordinate block ops for changing {@code targetPath} from {@code beforeTarget}
-     * to {@code afterTarget} while preserving blocks owned by overlapping workspace files.
+     * to {@code afterTarget} while preserving blocks owned by overlapping workspace files and
+     * honoring explicit {@code minecraft:air} carving actions.
      */
     public static DiffResult diffProjectComposite(
             ProjectPersistence.ProjectRecord project,
@@ -775,8 +804,18 @@ public final class StructurePatchEngine {
             StructureBuilder.VbsScriptV2 beforeTarget,
             StructureBuilder.VbsScriptV2 afterTarget
     ) {
-        Map<Int3, BlockState> beforeMap = materializeProjectComposite(project, targetPath, beforeTarget);
-        Map<Int3, BlockState> afterMap = materializeProjectComposite(project, targetPath, afterTarget);
+        return diffProjectComposite(project, targetPath, null, beforeTarget, afterTarget);
+    }
+
+    public static DiffResult diffProjectComposite(
+            ProjectPersistence.ProjectRecord project,
+            String targetPath,
+            BlockPos targetOriginOverride,
+            StructureBuilder.VbsScriptV2 beforeTarget,
+            StructureBuilder.VbsScriptV2 afterTarget
+    ) {
+        Map<Int3, BlockState> beforeMap = materializeProjectComposite(project, targetPath, targetOriginOverride, beforeTarget);
+        Map<Int3, BlockState> afterMap = materializeProjectComposite(project, targetPath, targetOriginOverride, afterTarget);
 
         Set<Int3> all = new HashSet<>();
         all.addAll(beforeMap.keySet());
@@ -790,6 +829,10 @@ public final class StructurePatchEngine {
             if (Objects.equals(oldState, newState)) {
                 continue;
             }
+            // Removing an explicit air carve when no other file occupies the cell needs no redundant AIR write.
+            if (oldState != null && oldState.isAir() && newState == null) {
+                continue;
+            }
             forward.add(new PatchModels.BlockOp(key.x, key.y, key.z, newState == null ? Blocks.AIR.defaultBlockState() : newState));
             inverse.add(new PatchModels.BlockOp(key.x, key.y, key.z, oldState == null ? Blocks.AIR.defaultBlockState() : oldState));
         }
@@ -799,11 +842,75 @@ public final class StructurePatchEngine {
 
         DiffResult result = new DiffResult();
         result.changedBlocks = forward.size();
-        result.beforeBlocks = beforeMap.size();
-        result.afterBlocks = afterMap.size();
+        result.beforeBlocks = countNonAir(beforeMap);
+        result.afterBlocks = countNonAir(afterMap);
         result.forwardOps = forward;
         result.inverseOps = inverse;
         return result;
+    }
+
+    /**
+     * Computes world-coordinate block ops for Undo/Redo of {@code targetPath} while respecting
+     * both real-world pre-change snapshots (to restore natural terrain) and any overlapping blocks
+     * currently owned by other workspace files (so undoing file A never clobbers file B).
+     */
+    public static List<PatchModels.BlockOp> computeCompositeRestoreOps(
+            ProjectPersistence.ProjectRecord project,
+            String targetPath,
+            StructureBuilder.VbsScriptV2 currentScript,
+            StructureBuilder.VbsScriptV2 restoredScript,
+            List<ProjectPersistence.WorldBlockSnapshot> worldSnapshots
+    ) {
+        Map<Int3, BlockState> currentComposite = materializeProjectComposite(project, targetPath, currentScript);
+        Map<Int3, BlockState> restoredComposite = materializeProjectComposite(project, targetPath, restoredScript);
+        Map<Int3, String> snapByPos = new HashMap<>();
+        if (worldSnapshots != null) {
+            for (ProjectPersistence.WorldBlockSnapshot snap : worldSnapshots) {
+                if (snap != null) {
+                    snapByPos.put(new Int3(snap.x, snap.y, snap.z), snap.state);
+                }
+            }
+        }
+
+        Set<Int3> affected = new HashSet<>();
+        affected.addAll(currentComposite.keySet());
+        affected.addAll(restoredComposite.keySet());
+        affected.addAll(snapByPos.keySet());
+
+        List<PatchModels.BlockOp> ops = new ArrayList<>();
+        for (Int3 pos : affected) {
+            BlockState curState = currentComposite.get(pos);
+            BlockState targetState = restoredComposite.get(pos);
+            if (targetState != null) {
+                if (!Objects.equals(curState, targetState)) {
+                    ops.add(new PatchModels.BlockOp(pos.x, pos.y, pos.z, targetState));
+                }
+                continue;
+            }
+            // No workspace file in the restored project owns this cell.
+            if (snapByPos.containsKey(pos)) {
+                String raw = snapByPos.get(pos);
+                BlockState parsed = (raw != null && !P2SBackport.isBlank(raw))
+                        ? com.p2s.compat.P2SGameCompat.parseBlockState(raw)
+                        : null;
+                ops.add(new PatchModels.BlockOp(pos.x, pos.y, pos.z,
+                        parsed == null ? Blocks.AIR.defaultBlockState() : parsed));
+            } else if (curState != null && !curState.isAir()) {
+                ops.add(new PatchModels.BlockOp(pos.x, pos.y, pos.z, Blocks.AIR.defaultBlockState()));
+            }
+        }
+        ops.sort(BLOCK_OP_COMPARATOR);
+        return ops;
+    }
+
+    private static int countNonAir(Map<Int3, BlockState> map) {
+        int count = 0;
+        for (BlockState state : map.values()) {
+            if (state != null && !state.isAir()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static final class CompositePartEntry {
@@ -1172,6 +1279,147 @@ public final class StructurePatchEngine {
         return stats;
     }
 
+    @FunctionalInterface
+    private interface Int3Consumer {
+        void accept(int x, int y, int z);
+    }
+
+    /** Emits only the cells belonging to a box mode (solid/shell/walls) without scanning empty interiors. */
+    private static void emitBox(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, String mode, Int3Consumer out) {
+        switch (mode) {
+            case "solid":
+                for (int x = minX; x <= maxX; x++) {
+                    for (int y = minY; y <= maxY; y++) {
+                        for (int z = minZ; z <= maxZ; z++) {
+                            out.accept(x, y, z);
+                        }
+                    }
+                }
+                break;
+            case "walls":
+                if (minX == maxX || minZ == maxZ) {
+                    for (int x = minX; x <= maxX; x++) {
+                        for (int y = minY; y <= maxY; y++) {
+                            for (int z = minZ; z <= maxZ; z++) {
+                                out.accept(x, y, z);
+                            }
+                        }
+                    }
+                    break;
+                }
+                for (int y = minY; y <= maxY; y++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        out.accept(minX, y, z);
+                        out.accept(maxX, y, z);
+                    }
+                    for (int x = minX + 1; x < maxX; x++) {
+                        out.accept(x, y, minZ);
+                        out.accept(x, y, maxZ);
+                    }
+                }
+                break;
+            case "shell":
+                if ((long) maxX - minX <= 1L || (long) maxY - minY <= 1L || (long) maxZ - minZ <= 1L) {
+                    for (int x = minX; x <= maxX; x++) {
+                        for (int y = minY; y <= maxY; y++) {
+                            for (int z = minZ; z <= maxZ; z++) {
+                                out.accept(x, y, z);
+                            }
+                        }
+                    }
+                    break;
+                }
+                for (int x = minX; x <= maxX; x++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        out.accept(x, minY, z);
+                        out.accept(x, maxY, z);
+                    }
+                }
+                for (int y = minY + 1; y < maxY; y++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        out.accept(minX, y, z);
+                        out.accept(maxX, y, z);
+                    }
+                    for (int x = minX + 1; x < maxX; x++) {
+                        out.accept(x, y, minZ);
+                        out.accept(x, y, maxZ);
+                    }
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** Emits only the cells belonging to a plane mode (solid/outline) in O(emitted cells). */
+    private static void emitPlane(int axisIdx, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, String mode, Int3Consumer out) {
+        if ("solid".equals(mode)) {
+            if (axisIdx == 0) {
+                for (int y = minY; y <= maxY; y++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        out.accept(minX, y, z);
+                    }
+                }
+            } else if (axisIdx == 1) {
+                for (int x = minX; x <= maxX; x++) {
+                    for (int z = minZ; z <= maxZ; z++) {
+                        out.accept(x, minY, z);
+                    }
+                }
+            } else {
+                for (int x = minX; x <= maxX; x++) {
+                    for (int y = minY; y <= maxY; y++) {
+                        out.accept(x, y, minZ);
+                    }
+                }
+            }
+            return;
+        }
+        if (!"outline".equals(mode)) {
+            return;
+        }
+        if (axisIdx == 0) {
+            if (minY == maxY || minZ == maxZ) {
+                emitPlane(axisIdx, minX, minY, minZ, maxX, maxY, maxZ, "solid", out);
+                return;
+            }
+            for (int z = minZ; z <= maxZ; z++) {
+                out.accept(minX, minY, z);
+                out.accept(minX, maxY, z);
+            }
+            for (int y = minY + 1; y < maxY; y++) {
+                out.accept(minX, y, minZ);
+                out.accept(minX, y, maxZ);
+            }
+        } else if (axisIdx == 1) {
+            if (minX == maxX || minZ == maxZ) {
+                emitPlane(axisIdx, minX, minY, minZ, maxX, maxY, maxZ, "solid", out);
+                return;
+            }
+            for (int x = minX; x <= maxX; x++) {
+                out.accept(x, minY, minZ);
+                out.accept(x, minY, maxZ);
+            }
+            for (int z = minZ + 1; z < maxZ; z++) {
+                out.accept(minX, minY, z);
+                out.accept(maxX, minY, z);
+            }
+        } else {
+            if (minX == maxX || minY == maxY) {
+                emitPlane(axisIdx, minX, minY, minZ, maxX, maxY, maxZ, "solid", out);
+                return;
+            }
+            for (int x = minX; x <= maxX; x++) {
+                out.accept(x, minY, minZ);
+                out.accept(x, maxY, minZ);
+            }
+            for (int y = minY + 1; y < maxY; y++) {
+                out.accept(minX, y, minZ);
+                out.accept(maxX, y, minZ);
+            }
+        }
+    }
+
     private static void writeBox(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state,
                                  int cellLimit, long writeLimit, long[] visited) {
         int[] from = coords(action.from);
@@ -1180,42 +1428,12 @@ public final class StructurePatchEngine {
             return;
         }
         int[] bounds = bounds(from, to);
-        int minX = bounds[0];
-        int minY = bounds[1];
-        int minZ = bounds[2];
-        int maxX = bounds[3];
-        int maxY = bounds[4];
-        int maxZ = bounds[5];
         String mode = normalize(action.mode);
         if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
-
-        for (int x = minX; x <= maxX; x++) {
-            for (int y = minY; y <= maxY; y++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    boolean place;
-                    switch (mode) {
-                        case "solid":
-                            place = true;
-                            break;
-                        case "shell":
-                            place = x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
-                            break;
-                        case "walls":
-                            place = x == minX || x == maxX || z == minZ || z == maxZ;
-                            break;
-                        default:
-                            place = false;
-                            break;
-                    }
-                    if (!place) {
-                        continue;
-                    }
-                    putWithLimit(map, x, y, z, state, cellLimit, writeLimit, visited);
-                }
-            }
-        }
+        emitBox(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5], mode,
+                (x, y, z) -> putWithLimit(map, x, y, z, state, cellLimit, writeLimit, visited));
     }
 
     private static void writePlane(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state,
@@ -1230,42 +1448,12 @@ public final class StructurePatchEngine {
             return;
         }
         int[] bounds = bounds(from, to);
-        int minX = bounds[0];
-        int minY = bounds[1];
-        int minZ = bounds[2];
-        int maxX = bounds[3];
-        int maxY = bounds[4];
-        int maxZ = bounds[5];
         String mode = normalize(action.mode);
         if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
-
-        for (int x = minX; x <= maxX; x++) {
-            for (int y = minY; y <= maxY; y++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    if (!isOnAxisPlane(axisIdx, from, x, y, z)) {
-                        continue;
-                    }
-                    if ("outline".equals(mode)) {
-                        boolean boundary;
-                        if (axisIdx == 0) {
-                            boundary = y == minY || y == maxY || z == minZ || z == maxZ;
-                        } else if (axisIdx == 1) {
-                            boundary = x == minX || x == maxX || z == minZ || z == maxZ;
-                        } else {
-                            boundary = x == minX || x == maxX || y == minY || y == maxY;
-                        }
-                        if (!boundary) {
-                            continue;
-                        }
-                    } else if (!"solid".equals(mode)) {
-                        continue;
-                    }
-                    putWithLimit(map, x, y, z, state, cellLimit, writeLimit, visited);
-                }
-            }
-        }
+        emitPlane(axisIdx, bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5], mode,
+                (x, y, z) -> putWithLimit(map, x, y, z, state, cellLimit, writeLimit, visited));
     }
 
     private static void writeLine(Map<Int3, BlockState> map, StructureBuilder.VbsAction action, BlockState state,
@@ -1300,42 +1488,12 @@ public final class StructurePatchEngine {
             return;
         }
         int[] bounds = bounds(from, to);
-        int minX = bounds[0];
-        int minY = bounds[1];
-        int minZ = bounds[2];
-        int maxX = bounds[3];
-        int maxY = bounds[4];
-        int maxZ = bounds[5];
         String mode = normalize(action.mode);
         if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
-
-        for (int x = minX; x <= maxX; x++) {
-            for (int y = minY; y <= maxY; y++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    boolean place;
-                    switch (mode) {
-                        case "solid":
-                            place = true;
-                            break;
-                        case "shell":
-                            place = x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
-                            break;
-                        case "walls":
-                            place = x == minX || x == maxX || z == minZ || z == maxZ;
-                            break;
-                        default:
-                            place = false;
-                            break;
-                    }
-                    if (!place) {
-                        continue;
-                    }
-                    recordWrite(written, stats, part, x, y, z);
-                }
-            }
-        }
+        emitBox(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5], mode,
+                (x, y, z) -> recordWrite(written, stats, part, x, y, z));
     }
 
     private static void analyzePlane(Map<Int3, BlockSource> written, OverrideStats stats, StructureBuilder.StructurePart part,
@@ -1350,42 +1508,12 @@ public final class StructurePatchEngine {
             return;
         }
         int[] bounds = bounds(from, to);
-        int minX = bounds[0];
-        int minY = bounds[1];
-        int minZ = bounds[2];
-        int maxX = bounds[3];
-        int maxY = bounds[4];
-        int maxZ = bounds[5];
         String mode = normalize(action.mode);
         if (P2SBackport.isBlank(mode)) {
             mode = "solid";
         }
-
-        for (int x = minX; x <= maxX; x++) {
-            for (int y = minY; y <= maxY; y++) {
-                for (int z = minZ; z <= maxZ; z++) {
-                    if (!isOnAxisPlane(axisIdx, from, x, y, z)) {
-                        continue;
-                    }
-                    if ("outline".equals(mode)) {
-                        boolean boundary;
-                        if (axisIdx == 0) {
-                            boundary = y == minY || y == maxY || z == minZ || z == maxZ;
-                        } else if (axisIdx == 1) {
-                            boundary = x == minX || x == maxX || z == minZ || z == maxZ;
-                        } else {
-                            boundary = x == minX || x == maxX || y == minY || y == maxY;
-                        }
-                        if (!boundary) {
-                            continue;
-                        }
-                    } else if (!"solid".equals(mode)) {
-                        continue;
-                    }
-                    recordWrite(written, stats, part, x, y, z);
-                }
-            }
-        }
+        emitPlane(axisIdx, bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5], mode,
+                (x, y, z) -> recordWrite(written, stats, part, x, y, z));
     }
 
     private static void analyzeLine(Map<Int3, BlockSource> written, OverrideStats stats, StructureBuilder.StructurePart part,

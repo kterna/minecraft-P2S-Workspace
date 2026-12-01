@@ -172,6 +172,31 @@ class WorldCaptureEngineLiveTest {
         StructurePatchEngine.DiffResult compositeDiff = StructurePatchEngine.diffProjectComposite(
                 project, "low.toml", lowWs.current, lowAfter);
         assertEquals(0, compositeDiff.changedBlocks, "Higher-priority overlapping file block must not be erased");
+
+        // Explicit minecraft:air carving where no project file had a block must emit AIR BlockOp!
+        String carveToml = "format_version = 1\n\n[workspace]\nname = \"low\"\ntype = \"floor\"\n\n"
+                + "[palette]\nstone = \"minecraft:stone\"\n\n"
+                + "[[part]]\nname = \"base\"\npriority = 10\n\n"
+                + "[[part.action]]\ntype = \"points\"\nblock = \"stone\"\nat = [[0, 0, 0], [1, 0, 0]]\n\n"
+                + "[[part.action]]\ntype = \"points\"\nblock = \"minecraft:air\"\nat = [[2, 0, 0]]\n";
+        StructureBuilder.VbsScriptV2 carved = WorkspaceTomlCodec.toScript(WorkspaceTomlCodec.parse(carveToml));
+        StructurePatchEngine.DiffResult carveDiff = StructurePatchEngine.diffProjectComposite(
+                project, "low.toml", lowWs.current, carved);
+        assertEquals(1, carveDiff.changedBlocks, "Explicit air carve must emit a world AIR BlockOp");
+        assertEquals(12, carveDiff.forwardOps.get(0).x());
+        assertTrue(carveDiff.forwardOps.get(0).state().isAir());
+
+        // Composite Undo restore: restoring low.toml with worldBefore containing (10,64,10)=dirt and (11,64,10)=grass_block
+        // must NOT overwrite (10,64,10) owned by high.toml, while restoring (11,64,10) to grass_block!
+        java.util.List<ProjectPersistence.WorldBlockSnapshot> snaps = Arrays.asList(
+                new ProjectPersistence.WorldBlockSnapshot(10, 64, 10, "minecraft:dirt"),
+                new ProjectPersistence.WorldBlockSnapshot(11, 64, 10, "minecraft:grass_block")
+        );
+        java.util.List<PatchModels.BlockOp> restoreOps = StructurePatchEngine.computeCompositeRestoreOps(
+                project, "low.toml", lowWs.current, new StructureBuilder.VbsScriptV2(), snaps);
+        assertEquals(1, restoreOps.size(), "Undo must skip (10,64,10) owned by high.toml and only restore (11,64,10)");
+        assertEquals(11, restoreOps.get(0).x());
+        assertEquals("minecraft:grass_block", P2SGameCompat.blockId(restoreOps.get(0).state()));
     }
 
     private static ProjectPersistence.WorkspaceFileRecord workspace(

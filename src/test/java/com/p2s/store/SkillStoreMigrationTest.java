@@ -74,5 +74,11 @@ class SkillStoreMigrationTest {
             }
         }
         assertTrue(parsedSnippets >= 150, "Expected >=150 parsed v2 TOML snippets, got " + parsedSnippets);
+        assertFalse(SkillStore.isSafeSkillId("../escape"));
+        assertFalse(SkillStore.isSafeSkillId("../../p2s_client"));
+        assertFalse(SkillStore.isSafeSkillId("a/b"));
+        assertFalse(SkillStore.isSafeSkillId("a\\b"));
+        assertFalse(SkillStore.isSafeSkillId(".."));
+        assertTrue(SkillStore.isSafeSkillId("default-builder"));
     }
 }
