@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-01 v1.1.2 多文件合成撤销、预览闪退修复与 Studio 交互稳定性加固
+
+- **预览渲染闪退修复（1.15.2–1.21.11）**：修复待审预览同时包含半透明虚影方块与拆除/空气雕刻线框时，因复用已冲刷的 `RenderType.lines()` `VertexConsumer` 引发 `IllegalStateException: Not building!` 客户端崩溃的问题；`GhostBlockRenderer` 改为先虚影方块、后线框两趟批处理绘制。
+- **多文件合成、空气雕刻与撤销/重做**：修复多文件同坐标优先级叠加、显式 `minecraft:air` 空气雕刻与 `buildPreviewSnapshot`/`propose_patch`/`stage_workspace_file` 的组合语义一致性；撤销与重做改为组合感知（恢复真实地表地形与被雕刻方块，同时不覆盖更高优先级文件的重叠区域）。
+- **Studio 工作台 UI 与大文件体验**：
+  - 修复 LLM 设置滚动区命中裁剪、连续多次修改 URL 保存及状态栏高度抖动问题；
+  - 工作区文件编辑器与审阅 Diff 统一切换为不截断的 `workspace_text`，修复大文件（>12KB）编辑截断、丢弃暂存后缓存脏数据及文件重命名参数错误；
+  - 优化 `LineDiff` 公共首尾行裁剪，大文件局部修改精确展示增量差异而不退化为整文件替换；
+  - 修复窄屏聊天输入区文字溢出、全屏预览 `Esc` 优先还原及隐藏输入框焦点残留导致的吞键/`O` 键失效；修复 `1.21.11`–`26.3` 代理对字符输入处理。
+- **安全边界、协议传输与沙箱健壮性**：修复 `SkillStore` 路径校验、服务端项目/选区/回滚状态一致性、`WorldCaptureEngine` 选区体积溢出检查与重复重构 `_state_overrides` 优先级饱和、几何动作空腔迭代性能、`ScriptSandbox` 并发取消信号透传、`OverlayFs` 提交取消检查以及 `Anthropic`/`Gemini`/`OpenAI Responses`/SSE 流式传输边界问题。
+- **实机边界验收**：新增 MC `1.21` 实机 `--suite edge-ux` 验收套件，覆盖窄屏缩放、LLM 连续保存与请求落地、真实地形叠加雕刻 Undo/Redo、>42KB 跨桥传输内联编辑及捕获重构全流程。
+
 ## 2026-11-30 v1.1.1 选区导入重构、常用方块状态支持与联机稳定性修复
 
 - **选区导入与分类重构工作流**：项目列表新增“导入选区（Import Area）”入口（提取非空气方块并贪心合并为 `captured.toml`，不自动触发 Agent），新增 `capture_world`、`verify_capture_equivalence`、`commit_capture_refactor` 多步重构工作流，仅严格校验必要非空气方块与方块 ID，并支持通过 `_state_overrides` 程序化覆写常见方块状态。
