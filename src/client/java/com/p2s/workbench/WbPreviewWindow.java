@@ -102,7 +102,7 @@ public final class WbPreviewWindow {
             return;
         }
         int headerH = 24;
-        int footerH = Math.min(72, Math.max(48, cardH / 4));
+        int footerH = 38;
         vx1 = cardX + 6;
         vy1 = cardY + headerH + 4;
         vx2 = cardX + cardW - 6;
@@ -231,20 +231,6 @@ public final class WbPreviewWindow {
         WbUi.box(gfx, vx1 + 5, vy1 + 5, cw, 13, overlayBg, borderCol);
         gfx.drawString(font, compass, vx1 + 9, vy1 + 8, overlayFg, false);
 
-        // Top-right proposal visibility toggle pill
-        boolean hidden = ClientPreviewStore.hidden();
-        String visLabel = P2SI18n.tr(hidden ? "screen.p2s.wb.world.applied_only" : "screen.p2s.wb.world.show").getString();
-        int vw = Math.min(vx2 - vx1 - cw - 18, font.width(visLabel) + 12);
-        if (vw >= 42) {
-            int tx = vx2 - 5 - vw;
-            int ty = vy1 + 5;
-            boolean hov = WbUi.isHovered(mx, my, tx, ty, vw, 13);
-            WbUi.box(gfx, tx, ty, vw, 13, hov ? WbUi.c("raised") : overlayBg, hov ? WbUi.c("accent") : borderCol);
-            gfx.drawString(font, WbUi.clip(font, visLabel, vw - 8), tx + 4, ty + 3,
-                    hidden ? WbUi.c("muted") : WbUi.c("accent"), false);
-            regions.addClick(tx, ty, vw, 13, () -> ClientPreviewStore.setHidden(!ClientPreviewStore.hidden()));
-        }
-
         // Bottom-left compact camera angle preset pills inside viewport (等轴 / 俯视 / 正视)
         OrbitCamera.Preset curPreset = OrbitCamera.active() ? OrbitCamera.preset() : null;
         OrbitCamera.Preset[] presets = {
@@ -307,41 +293,13 @@ public final class WbPreviewWindow {
     private void renderFooter(P2SGfx gfx, WbUi.Regions regions, Font font, double mx, double my, int y) {
         int fx = cardX + 7;
         int fw = cardW - 14;
-        int bottomLimit = cardY + cardH - 5;
+        int bottomLimit = cardY + cardH - 4;
 
-        // Legend line: +add / -remove swatches + camera mode tag
-        int addCol = WbUi.c("preview-add");
-        int remCol = WbUi.c("preview-remove");
-
-        int addBlocks = 0;
-        int remBlocks = 0;
-        List<ClientPreviewStore.FilePreview> files = ClientPreviewStore.files();
-        for (ClientPreviewStore.FilePreview fp : files) {
-            if (fp.ghosts() == null) {
-                continue;
-            }
-            for (ClientPreviewStore.Ghost g : fp.ghosts()) {
-                if (g.removal()) {
-                    remBlocks++;
-                } else {
-                    addBlocks++;
-                }
-            }
-        }
-        int cx = fx;
-        WbUi.rect(gfx, cx, y + 2, 7, 7, addCol);
-        String addStr = "+" + addBlocks;
-        gfx.drawString(font, addStr, cx + 10, y + 1, WbUi.c("text"), false);
-        cx += 14 + font.width(addStr);
-
-        WbUi.rect(gfx, cx, y + 2, 7, 7, remCol);
-        String remStr = "-" + remBlocks;
-        gfx.drawString(font, remStr, cx + 10, y + 1, WbUi.c("text"), false);
-
+        // Top footer row: live project block count on left, camera mode toggle on right
         String modeStr = P2SI18n.tr(OrbitCamera.active() ? "screen.p2s.wb.preview.region" : "screen.p2s.wb.preview.player").getString();
         int modeW = Math.min(82, font.width(modeStr) + 10);
         int mxRight = fx + fw - modeW;
-        if (cx + 16 + font.width(remStr) + modeW < fx + fw) {
+        if (modeW + 40 < fw) {
             WbUi.button(gfx, regions, font, mx, my, mxRight, y - 1, modeW, 13,
                     modeStr, null, OrbitCamera.active() ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.GHOST,
                     true, OrbitCamera.active(), P2SI18n.tr("screen.p2s.wb.preview.mode_tip"), () -> {
@@ -355,50 +313,19 @@ public final class WbPreviewWindow {
                     });
         }
 
-        int curY = y + 14;
-        // Pending file chips for preview focus switching
-        if (!files.isEmpty() && curY + 13 <= bottomLimit) {
-            String activePath = ClientSessionState.getSelectedWorkspacePath();
-            int px = fx;
-            for (ClientPreviewStore.FilePreview fp : files) {
-                String p = fp.path();
-                String shortName = p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p;
-                String chip = WbUi.clip(font, shortName, Math.min(90, fw / 2));
-                int chipW = font.width(chip) + 10;
-                if (px + chipW > fx + fw) {
-                    px = fx;
-                    curY += 15;
-                    if (curY + 13 > bottomLimit) {
-                        break;
-                    }
-                }
-                boolean sel = p.equals(activePath);
-                boolean hov = WbUi.isHovered(mx, my, px, curY, chipW, 13);
-                int bg = sel ? WbUi.c("selected") : (hov ? WbUi.c("raised") : WbUi.c("inset"));
-                int bd = sel ? WbUi.c("accent") : WbUi.c("line");
-                WbUi.box(gfx, px, curY, chipW, 13, bg, bd);
-                gfx.drawString(font, chip, px + 5, curY + 3, sel ? WbUi.c("accent") : WbUi.c("text"), false);
-                regions.addClick(px, curY, chipW, 13, () -> {
-                    if (ClientSessionState.setSelectedWorkspacePath(p)) {
-                        ClientServerBridge.sendSessionAction("session_select_workspace", p);
-                    }
-                    if (!userPreferPlayerView && fp.bounds() != null) {
-                        OrbitCamera.focusRegion(fp.bounds());
-                    }
-                });
-                px += chipW + 4;
-            }
-            curY += 16;
-        }
+        String primary = !ClientSessionState.hasProject()
+                ? P2SI18n.tr("screen.p2s.wb.preview.no_project").getString()
+                : P2SI18n.tr("screen.p2s.wb.preview.total_blocks", ClientSessionState.getTotalBlocks()).getString();
+        int primaryMaxW = Math.max(40, fw - modeW - 8);
+        gfx.drawString(font, WbUi.clip(font, primary, primaryMaxW), fx, y + 1, WbUi.c("text"), false);
 
-        // Bottom summary line
+        int curY = y + 16;
         if (curY + font.lineHeight <= bottomLimit) {
-            String summary = ClientSessionState.hasPendingPatch() && !P2SBackport.isBlank(ClientSessionState.getPendingSummary())
-                    ? ClientSessionState.getPendingSummary()
-                    : (!ClientSessionState.hasProject()
-                        ? P2SI18n.tr("screen.p2s.wb.preview.no_project").getString()
-                        : P2SI18n.tr("screen.p2s.wb.preview.total_blocks", ClientSessionState.getTotalBlocks()).getString());
-            gfx.drawString(font, WbUi.clip(font, summary, fw), fx, curY, WbUi.c("muted"), false);
+            String meta = ClientSessionState.hasProject()
+                    ? P2SI18n.tr("screen.p2s.wb.status.workspace_meta",
+                            ClientSessionState.getWorkspaceFiles().size(), ClientSessionState.getTotalBlocks()).getString()
+                    : P2SI18n.tr("screen.p2s.wb.world.hint").getString();
+            gfx.drawString(font, WbUi.clip(font, meta, fw), fx, curY, WbUi.c("faint"), false);
         }
     }
 

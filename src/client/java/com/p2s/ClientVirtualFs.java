@@ -22,9 +22,9 @@ import java.util.function.BiFunction;
 
 /**
  * Client view of the v2 virtual file system: {@code workspace/} through the server tool bridge
- * (reads return the staged version, writes stage for approval), {@code skills/} and
- * {@code agents/} from the local stores (read only). One instance serves one tool call or one
- * script, so the workspace listing and revisions are cached for its lifetime.
+ * (reads return the current workspace file, writes apply directly to the world with Undo/Checkpoint),
+ * {@code skills/} and {@code agents/} from the local stores (read only). One instance serves one
+ * tool call or one script, so the workspace listing and revisions are cached for its lifetime.
  */
 final class ClientVirtualFs implements VirtualFs {
     private final BiFunction<String, JsonObject, JsonObject> server;
@@ -300,15 +300,18 @@ final class ClientVirtualFs implements VirtualFs {
         if (base != null && !P2SBackport.isBlank(base)) {
             args.addProperty("base_revision", base);
         } else if (workspace().containsKey(normalized)) {
-            throw new VfsException("Read the staged version of " + normalized
+            throw new VfsException("Read the current version of " + normalized
                     + " before replacing it, or pass its current base_revision to write.");
         } else {
             args.addProperty("create", true);
         }
         JsonObject result = call("stage_workspace_file", args);
         workspace().putIfAbsent(normalized, normalized);
-        if (result.has("staged_revision")) {
-            String revision = result.get("staged_revision").getAsString();
+        String revision = result.has("revision") && !result.get("revision").isJsonNull()
+                ? result.get("revision").getAsString()
+                : (result.has("staged_revision") && !result.get("staged_revision").isJsonNull()
+                        ? result.get("staged_revision").getAsString() : "");
+        if (!P2SBackport.isBlank(revision)) {
             stagedRevisions.put(normalized, revision);
             runRevisions.put(normalized, revision);
         }

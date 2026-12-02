@@ -89,19 +89,18 @@ public final class ToolCatalogV2 {
     private static List<ToolDefinition> build() {
         Map<String, ToolDefinition> tools = new LinkedHashMap<>();
         add(tools, "ls", true, com.p2s.P2SBackport.setOf(),
-                "List a directory of the virtual file system. Roots: workspace/ (project workspace files; writes are staged "
-                        + "for the player's approval), skills/<id>/SKILL.md and skills/<id>/subdocs/* (read only), "
+                "List a directory of the virtual file system. Roots: workspace/ (project workspace files; writes are "
+                        + "validated and applied directly to the world), skills/<id>/SKILL.md and skills/<id>/subdocs/* (read only), "
                         + "agents/<profile>.json (read only). Use path \"\" for the roots.",
                 "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Directory, e.g. workspace or skills/default-builder.\"}},\n"
                         + " \"additionalProperties\":false}");
         add(tools, "read", true, com.p2s.P2SBackport.setOf(),
-                "Read a text file with line numbers. Workspace files return the staged (pending) version unless committed=true. "
-                        + "Long files are cut at limit lines; continue with offset.",
+                "Read a text file with line numbers. Long files are cut at limit lines; continue with offset.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"path\":{\"type\":\"string\",\"description\":\"File path, e.g. workspace/house.toml or skills/style-knowledge/SKILL.md.\"},\n"
                         + "  \"offset\":{\"type\":\"integer\",\"description\":\"First line to return, 1-based. Default 1.\"},\n"
                         + "  \"limit\":{\"type\":\"integer\",\"description\":\"Maximum lines to return. Default 400.\"},\n"
-                        + "  \"committed\":{\"type\":\"boolean\",\"description\":\"Read the approved version instead of the staged one.\"}},\n"
+                        + "  \"committed\":{\"type\":\"boolean\",\"description\":\"Deprecated compatibility flag; all saved files are committed directly.\"}},\n"
                         + " \"required\":[\"path\"],\"additionalProperties\":false}");
         add(tools, "grep", true, com.p2s.P2SBackport.setOf(),
                 "Search files under a path for a regular expression (Java syntax) and return path:line:text matches.",
@@ -119,9 +118,9 @@ public final class ToolCatalogV2 {
                         + "  \"path\":{\"type\":\"string\",\"description\":\"Directory to search. Default: all roots.\"}},\n"
                         + " \"required\":[\"pattern\"],\"additionalProperties\":false}");
         add(tools, "edit", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
-                "Replace exact text in a workspace file. Each old_text must occur exactly once in the current (staged) text; "
+                "Replace exact text in a workspace file. Each old_text must occur exactly once in the current text; "
                         + "copy it from read without the line-number prefix and include enough lines to be unique. All edits "
-                        + "apply or none do. The result is staged for the player's approval; nothing is built yet.",
+                        + "apply or none do. Validated changes are committed and built directly in the world (with Undo/Checkpoints).",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"path\":{\"type\":\"string\",\"description\":\"Workspace file, e.g. workspace/house.toml.\"},\n"
                         + "  \"edits\":{\"type\":\"array\",\"description\":\"Applied in order.\",\"items\":{\"type\":\"object\",\"properties\":{\n"
@@ -130,16 +129,16 @@ public final class ToolCatalogV2 {
                         + " \"required\":[\"path\",\"edits\"],\"additionalProperties\":false}");
         add(tools, "write", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
                 "Create a workspace file, or replace its whole content, with workspace TOML ([workspace], [palette], "
-                        + "[[part]] and [[part.action]] tables). Types: layout, floor, facade, component, semantic, generated, manual, shared. New files can set world origin and positive size together inside the project. Existing files require a staged read in this run or the current base_revision. Staged for the player's approval.",
+                        + "[[part]] and [[part.action]] tables). Types: layout, floor, facade, component, semantic, generated, manual, shared. New files can set world origin and positive size together inside the project. Existing files require a read in this run or the current base_revision. Validated changes are committed and built directly in the world.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"path\":{\"type\":\"string\",\"description\":\"Workspace file, e.g. workspace/tower.toml.\"},\n"
                         + "  \"content\":{\"type\":\"string\",\"description\":\"Complete workspace TOML.\"},\n"
-                        + "  \"base_revision\":{\"type\":\"string\",\"description\":\"Current staged revision; optional after reading this file.\"}},\n"
+                        + "  \"base_revision\":{\"type\":\"string\",\"description\":\"Current file revision; optional after reading this file.\"}},\n"
                         + " \"required\":[\"path\",\"content\"],\"additionalProperties\":false}");
         add(tools, "set_part", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
                 "Replace or append the actions of one part of a workspace file, creating the part if missing. Actions use the "
                         + "workspace action format: {type: box|plane|line|points, block, from, to, at, mode, axis, facing}. "
-                        + "Staged for the player's approval.",
+                        + "Validated changes are committed and built directly in the world.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"path\":{\"type\":\"string\"},\n"
                         + "  \"part\":{\"type\":\"string\",\"description\":\"Part name.\"},\n"
@@ -148,14 +147,14 @@ public final class ToolCatalogV2 {
                         + "  \"priority\":{\"type\":\"integer\"}},\n"
                         + " \"required\":[\"path\",\"part\",\"actions\"],\"additionalProperties\":false}");
         add(tools, "move", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
-                "Rename a workspace file. Takes effect immediately (not staged).",
+                "Rename a workspace file immediately.",
                 "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"},\"new_path\":{\"type\":\"string\"}},\n"
                         + " \"required\":[\"path\",\"new_path\"],\"additionalProperties\":false}");
         add(tools, "delete", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
-                "Delete a workspace file. Takes effect immediately (not staged).",
+                "Delete a workspace file immediately.",
                 "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"],\"additionalProperties\":false}");
         add(tools, "project_info", true, com.p2s.P2SBackport.setOf(),
-                "Project overview: bounds, workspace files with summaries, files with staged changes, and the selection.",
+                "Project overview: bounds, workspace files with summaries, and the selection.",
                 "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}");
         add(tools, "inspect_world", false, com.p2s.P2SBackport.setOf(),
                 "Read the real blocks now in the world inside the project. Give a workspace path (its box) or from/to world "

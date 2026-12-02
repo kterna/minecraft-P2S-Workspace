@@ -1098,7 +1098,7 @@ public final class SubagentManager {
         sb.append("- Use only available tools and prefer minimal tool calls.").append('\n');
         sb.append("- If insufficient context exists, explain precisely what is missing.").append('\n');
         if (task.v2) {
-            sb.append("- Files: workspace/ (project files, edits are staged for the player's review), skills/ and agents/")
+            sb.append("- Files: workspace/ (project files; validated edits apply directly to the world), skills/ and agents/")
                     .append(" (read only). Use ls/read/grep/find to look, edit/write/set_part/sh/script to change.").append('\n');
             sb.append("- Skills may mention propose_patch or read_skill; use the file tools instead.").append('\n');
         }

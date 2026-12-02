@@ -69,7 +69,6 @@ public final class ClientNetworkHandler {
                     payload.workspaceFilesJson()
                 );
                 ClientAgentManager.onSessionViewChanged();
-                ClientAgentManager.maybeAutoApplyPendingPatch();
             });
         });
 
@@ -100,7 +99,6 @@ public final class ClientNetworkHandler {
                     payload.riskLevel()
                 );
                 ClientAgentManager.onSessionViewChanged();
-                ClientAgentManager.maybeAutoApplyPendingPatch();
             });
         });
 

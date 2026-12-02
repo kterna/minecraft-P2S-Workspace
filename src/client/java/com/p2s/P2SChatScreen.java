@@ -3279,12 +3279,12 @@ public class P2SChatScreen extends P2SScreenBase {
         }
         boolean selectedPending = canActOnSelectedPendingPatch();
         if (contextApplyButton != null) {
-            contextApplyButton.active = selectedPending && !discardReasonMode;
-            contextApplyButton.visible = !discardReasonMode;
+            contextApplyButton.active = false;
+            contextApplyButton.visible = false;
         }
         if (contextDiscardButton != null) {
-            contextDiscardButton.active = selectedPending && !discardReasonMode;
-            contextDiscardButton.visible = !discardReasonMode;
+            contextDiscardButton.active = false;
+            contextDiscardButton.visible = false;
         }
         if (discardReasonInput != null) {
             P2SWidgetCompat.setVisible(discardReasonInput, discardReasonMode);

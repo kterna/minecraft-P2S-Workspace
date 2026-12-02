@@ -72,9 +72,12 @@ class AgentToolsV2Test {
                     }
                     toml = args.get("workspace_toml").getAsString();
                     revision = "rev-" + (staged.size() + 1);
-                    payload.addProperty("staged", true);
+                    payload.addProperty("applied", true);
+                    payload.addProperty("staged", false);
+                    payload.addProperty("revision", revision);
                     payload.addProperty("staged_revision", revision);
                     payload.addProperty("changed_blocks", 3);
+                    payload.addProperty("block_ops", 3);
                 }
                     break;
                 default:
@@ -151,12 +154,15 @@ class AgentToolsV2Test {
     }
 
     @Test
-    void editReadsTheStagedTextAndStagesAgainstItsRevision() throws Exception {
+    void editReadsCurrentTextAndAppliesDirectlyAgainstItsRevision() throws Exception {
         FakeHost host = new FakeHost(false);
         JsonObject result = call(tools(host).get("edit"),
                 "{\"path\":\"workspace/house.toml\",\"edits\":[{\"old_text\":\"minecraft:oak_slab\",\"new_text\":\"minecraft:spruce_slab\"}]}");
         assertTrue(result.get("ok").getAsBoolean(), result.toString());
+        assertTrue(result.get("applied").getAsBoolean(), result.toString());
+        assertEquals("rev-2", result.get("revision").getAsString());
         assertEquals(3, result.get("changed_blocks").getAsInt());
+        assertTrue(result.get("note").getAsString().contains("Applied directly to the world"), result.toString());
         assertEquals("rev-1", host.staged.get(0).get("base_revision").getAsString());
         assertTrue(host.toml.contains("minecraft:spruce_slab"));
     }

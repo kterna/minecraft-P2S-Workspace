@@ -16,7 +16,6 @@ import com.p2s.workbench.WbFilesView;
 import com.p2s.workbench.WbIcons;
 import com.p2s.workbench.WbPreviewWindow;
 import com.p2s.workbench.WbProjectsView;
-import com.p2s.workbench.WbReviewView;
 import com.p2s.workbench.WbSessionsView;
 import com.p2s.workbench.WbSettingsView;
 import com.p2s.workbench.WbUi;
@@ -29,14 +28,13 @@ import java.util.List;
 
 /**
  * Full-screen standalone Studio IDE shell for Prompt2Structure.
- * Unifies Chat, Pending Review, Workspace Files (with in-place editing), Projects & Selection,
+ * Unifies Chat, Workspace Files (with in-place editing), Projects & Selection,
  * Sessions & Checkpoints, and Unified Settings (with visual theme swatches & inline Skills editor),
  * paired with a bounded right-side architectural preview viewport.
  */
 public class P2SWorkbenchScreen extends P2SScreenBase {
     public enum Stage {
         CHAT("screen.p2s.wb.nav.chat", WbIcons.Icon.CHAT, true),
-        REVIEW("screen.p2s.wb.nav.review", WbIcons.Icon.REVIEW, true),
         FILES("screen.p2s.wb.nav.files", WbIcons.Icon.FILES, true),
         PROJECTS("screen.p2s.wb.nav.projects", WbIcons.Icon.PROJECTS, false),
         SESSIONS("screen.p2s.wb.nav.sessions", WbIcons.Icon.SESSIONS, false),
@@ -75,7 +73,6 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private Boolean previousHideGui;
 
     private WbChatView chatView;
-    private WbReviewView reviewView;
     private WbFilesView filesView;
     private WbProjectsView projectsView;
     private WbSessionsView sessionsView;
@@ -100,14 +97,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         if (chatView == null) {
             chatView = new WbChatView(this.font);
-            reviewView = new WbReviewView(this.font);
             filesView = new WbFilesView(this.font);
             projectsView = new WbProjectsView(this.font);
             sessionsView = new WbSessionsView(this.font);
             settingsView = new WbSettingsView(this.font);
             allEditBoxes.clear();
             allEditBoxes.addAll(chatView.widgets());
-            allEditBoxes.addAll(reviewView.widgets());
             allEditBoxes.addAll(filesView.widgets());
             allEditBoxes.addAll(projectsView.widgets());
             allEditBoxes.addAll(sessionsView.widgets());
@@ -232,18 +227,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             switch (stage) {
                 case CHAT:
                     chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                            () -> switchStage(Stage.REVIEW), () -> switchStage(Stage.PROJECTS));
-                    break;
-                case REVIEW:
-                    reviewView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                            () -> switchStage(Stage.CHAT), path -> {
-                                filesView.openPath(path);
-                                switchStage(Stage.FILES);
-                            });
+                            () -> switchStage(Stage.PROJECTS));
                     break;
                 case FILES:
-                    filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                            () -> switchStage(Stage.REVIEW));
+                    filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
                     break;
                 case PROJECTS:
                     projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
@@ -471,21 +458,17 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         int y = bodyY + 8;
         int pad = 6;
         int itemW = railW - pad * 2 - 1;
-        int pendingCount = ClientSessionState.getPendingWorkspacePaths().size();
         int filesCount = ClientSessionState.getWorkspaceFiles().size();
 
         gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.rail.group_work").getString(), pad + 2, y, WbUi.c("faint"), false);
         y += 13;
 
-        for (Stage s : new Stage[]{Stage.CHAT, Stage.REVIEW, Stage.FILES}) {
+        for (Stage s : new Stage[]{Stage.CHAT, Stage.FILES}) {
             String badge = null;
             int badgeCol = WbUi.c("accent");
             if (s == Stage.CHAT && ClientAgentManager.isAgentRunning()) {
                 badge = "●";
                 badgeCol = WbUi.c("tool-running");
-            } else if (s == Stage.REVIEW && pendingCount > 0) {
-                badge = Integer.toString(pendingCount);
-                badgeCol = WbUi.c("warning");
             } else if (s == Stage.FILES && filesCount > 0) {
                 badge = Integer.toString(filesCount);
                 badgeCol = WbUi.c("muted");
@@ -576,11 +559,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
         boolean running = ClientAgentManager.isAgentRunning();
         boolean hasChoice = ClientSessionState.hasPendingChoice();
-        int pendingCount = ClientSessionState.getPendingWorkspacePaths().size();
 
         int dotCol = running ? WbUi.c("tool-running")
-                : (hasChoice ? WbUi.c("info")
-                : (pendingCount > 0 ? WbUi.c("warning") : WbUi.c("tool-done")));
+                : (hasChoice ? WbUi.c("info") : WbUi.c("tool-done"));
         WbUi.rect(gfx, 8, by + 7, 6, 6, dotCol);
 
         String stateTxt;
@@ -590,8 +571,6 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             stateTxt = P2SI18n.tr("screen.p2s.wb.status.running").getString();
         } else if (hasChoice) {
             stateTxt = P2SI18n.tr("screen.p2s.wb.status.choice").getString();
-        } else if (pendingCount > 0) {
-            stateTxt = P2SI18n.tr("screen.p2s.wb.status.pending", pendingCount).getString();
         } else {
             stateTxt = P2SI18n.tr("screen.p2s.wb.status.ready").getString();
         }
@@ -671,8 +650,6 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         switch (stage) {
             case CHAT:
                 return chatView != null && chatView.hasFocusedInput();
-            case REVIEW:
-                return reviewView != null && reviewView.hasFocusedInput();
             case FILES:
                 return filesView != null && filesView.hasFocusedInput();
             case PROJECTS:
@@ -800,9 +777,6 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             case CHAT:
                 handled = chatView.mouseScrolled(mx, my, scrollY);
                 break;
-            case REVIEW:
-                handled = reviewView.mouseScrolled(mx, my, scrollY);
-                break;
             case FILES:
                 handled = filesView.mouseScrolled(mx, my, scrollY);
                 break;
@@ -824,7 +798,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sKeyPressed(int keyCode, int scanCode, int modifiers) {
-        // Alt + 1..6 quick stage switching
+        // Alt + 1..5 quick stage switching
         if ((modifiers & P2SInputCompat.MOD_ALT) != 0) {
             Stage[] values = Stage.values();
             int idx = keyCode - P2SInputCompat.KEY_1;
@@ -852,9 +826,6 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             switch (stage) {
                 case CHAT:
                     viewHandled = chatView.keyPressed(keyCode, scanCode, modifiers);
-                    break;
-                case REVIEW:
-                    viewHandled = reviewView.keyPressed(keyCode, scanCode, modifiers);
                     break;
                 case FILES:
                     viewHandled = filesView.keyPressed(keyCode, scanCode, modifiers);
@@ -909,9 +880,6 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         switch (stage) {
             case CHAT:
                 viewHandled = chatView.charTyped(codePoint, modifiers);
-                break;
-            case REVIEW:
-                viewHandled = reviewView.charTyped(codePoint, modifiers);
                 break;
             case FILES:
                 viewHandled = filesView.charTyped(codePoint, modifiers);

@@ -228,22 +228,14 @@ def edge_ux_reply(body, run_dir):
         return case, tag, {'role': 'assistant', 'content': f'ACK EDGE PING2 {tag}'}, 'stop'
 
     if case == 'TERRAIN':
-        # Stage layer_b (prio 50) and layer_a (prio 10) simultaneously so the test can apply B then A
-        # and verify composite-aware Undo/Redo + explicit air carving on real grass terrain.
-        calls = []
-        for idx, (path, content) in enumerate((
-            ('workspace/layer_b.toml', _layer_b_toml(tag)),
-            ('workspace/layer_a.toml', _layer_a_toml(tag)),
-        )):
-            cid = f'edge_TERRAIN_{tag}_{idx}'
-            if cid not in answered:
-                calls.append({
-                    'id': cid,
-                    'type': 'function',
-                    'function': {'name': 'write', 'arguments': json.dumps({'path': path, 'content': content})},
-                })
-        if calls:
-            return case, tag, {'role': 'assistant', 'content': None, 'tool_calls': calls}, 'tool_calls'
+        # Apply layer_b (prio 50) first, then layer_a (prio 10) sequentially so Undo cleanly targets layer_a
+        # and we verify composite-aware Undo/Redo + explicit air carving on real grass terrain.
+        step = next_call('layer_b', 'write', {'path': 'workspace/layer_b.toml', 'content': _layer_b_toml(tag)})
+        if step:
+            return case, tag, step[0], step[1]
+        step = next_call('layer_a', 'write', {'path': 'workspace/layer_a.toml', 'content': _layer_a_toml(tag)})
+        if step:
+            return case, tag, step[0], step[1]
         return case, tag, {'role': 'assistant', 'content': f'ACK EDGE TERRAIN {tag}'}, 'stop'
 
     if case == 'LARGE':

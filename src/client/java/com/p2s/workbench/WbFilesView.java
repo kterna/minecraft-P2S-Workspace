@@ -95,8 +95,7 @@ public final class WbFilesView {
             int w,
             int h,
             double mx,
-            double my,
-            Runnable onGoReview
+            double my
     ) {
         P2SWidgetCompat.setVisible(promptBox, false);
         String currentProjectId = ClientSessionState.getProjectId() == null ? "" : ClientSessionState.getProjectId();
@@ -127,7 +126,7 @@ public final class WbFilesView {
         codeH = h - 12;
 
         renderTreePane(gfx, regions, files, selectedPath, mx, my);
-        renderCodePane(gfx, regions, selectedPath, files, mx, my, onGoReview);
+        renderCodePane(gfx, regions, selectedPath, files, mx, my);
     }
 
     private void renderTreePane(
@@ -231,12 +230,8 @@ public final class WbFilesView {
                     ItemStack icon = WbUi.hintBlockItem(f.path() + " " + f.summary());
                     gfx.renderItem(icon, treeX + indent, ry + 1);
                     String name = f.path().contains("/") ? f.path().substring(f.path().lastIndexOf('/') + 1) : f.path();
-                    int dotSpace = f.hasPendingPatch() ? 10 : 0;
-                    gfx.drawString(font, WbUi.clip(font, name, treeW - indent - 24 - dotSpace), treeX + indent + 18, ry + 5,
+                    gfx.drawString(font, WbUi.clip(font, name, treeW - indent - 24), treeX + indent + 18, ry + 5,
                             sel ? WbUi.c("accent") : WbUi.c("text"), false);
-                    if (f.hasPendingPatch()) {
-                        WbUi.rect(gfx, treeX + treeW - 14, ry + 7, 5, 5, WbUi.c("warning"));
-                    }
                     regions.addClick(treeX + 4, ry, treeW - 10, rowH - 1, () -> openPath(f.path()));
                 }
             }
@@ -253,8 +248,7 @@ public final class WbFilesView {
             String selectedPath,
             List<ClientSessionState.WorkspaceFileInfo> files,
             double mx,
-            double my,
-            Runnable onGoReview
+            double my
     ) {
         WbUi.card(gfx, codeX, codeY, codeW, codeH, "panel", "line");
         if (selectedPath == null || P2SBackport.isBlank(selectedPath)) {
@@ -292,7 +286,7 @@ public final class WbFilesView {
             WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, saveW, 18,
                     P2SI18n.tr("screen.p2s.wb.files.stage_save").getString(),
                     WbIcons.Icon.CHECK, WbUi.ButtonStyle.PRIMARY, !ClientAgentManager.isAgentRunning(), false, null,
-                    () -> stageInlineEdits(selectedPath, onGoReview));
+                    () -> saveInlineEdits(selectedPath));
         } else {
             String loadedText = resolveCachedOrFetch(selectedPath);
             boolean canEdit = !ClientAgentManager.isAgentRunning() && loadedText != null;
@@ -302,18 +296,9 @@ public final class WbFilesView {
                     P2SI18n.tr("screen.p2s.wb.files.edit").getString(),
                     WbIcons.Icon.EDIT, WbUi.ButtonStyle.PRIMARY, canEdit, false, null,
                     () -> beginInlineEdit(selectedPath));
-            if (info != null && info.hasPendingPatch()) {
-                int revW = 54;
-                rightCursor -= revW + 4;
-                WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, revW, 18,
-                        P2SI18n.tr("screen.p2s.wb.chat.go_review").getString(),
-                        WbIcons.Icon.REVIEW, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false, null, onGoReview);
-            }
         }
 
-        String badge = info != null && info.hasPendingPatch()
-                ? P2SI18n.tr("screen.p2s.wb.files.pending_badge").getString()
-                : (info != null ? info.revision() : "");
+        String badge = info != null && info.revision() != null ? info.revision() : "";
         String hdrTxt = selectedPath + (badge.isEmpty() ? "" : (" · " + badge));
         gfx.drawString(font, WbUi.clip(font, hdrTxt, Math.max(30, rightCursor - (codeX + 10) - 6)), codeX + 8, codeY + 9, WbUi.c("text"), false);
 
@@ -389,7 +374,7 @@ public final class WbFilesView {
         statusColorField = "info";
     }
 
-    private void stageInlineEdits(String path, Runnable onGoReview) {
+    private void saveInlineEdits(String path) {
         String baseRev = !P2SBackport.isBlank(editingBaseRevision) ? editingBaseRevision : effectiveRevision(path);
         String edited = inlineEditor.getText();
         JsonObject args = new JsonObject();
@@ -404,15 +389,17 @@ public final class WbFilesView {
 
         ClientToolBridge.call("stage_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
-                String err = res != null && res.has("error") ? res.get("error").getAsString() : "Stage failed";
+                String err = res != null && res.has("error") ? res.get("error").getAsString() : "Save failed";
                 statusMsg = err;
                 statusColorField = "danger";
                 return;
             }
             evictCacheForPath(path);
-            String nextRev = res.has("staged_revision") && res.get("staged_revision").isJsonPrimitive()
-                    ? res.get("staged_revision").getAsString()
-                    : effectiveRevision(path);
+            String nextRev = res.has("revision") && res.get("revision").isJsonPrimitive()
+                    ? res.get("revision").getAsString()
+                    : (res.has("staged_revision") && res.get("staged_revision").isJsonPrimitive()
+                            ? res.get("staged_revision").getAsString()
+                            : effectiveRevision(path));
             tomlCache.put(cacheKey(path, nextRev), edited);
             ClientSessionState.setWorkspaceFileToml(path, edited);
             editing = false;
@@ -420,9 +407,6 @@ public final class WbFilesView {
             statusMsg = P2SI18n.tr("screen.p2s.wb.files.staged_ok").getString();
             statusColorField = "success";
             ClientServerBridge.sendSessionAction("session_select_workspace", path);
-            if (res.has("staged") && res.get("staged").getAsBoolean() && onGoReview != null) {
-                onGoReview.run();
-            }
         }));
     }
 

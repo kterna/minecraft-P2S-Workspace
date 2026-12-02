@@ -198,7 +198,9 @@ final class AgentToolsV2 {
             payload.addProperty("next_offset", last + 1);
         }
         if (!committed && fs.readRevision(path) != null) {
-            payload.addProperty("staged_revision", fs.readRevision(path));
+            String rev = fs.readRevision(path);
+            payload.addProperty("revision", rev);
+            payload.addProperty("staged_revision", rev);
         }
         if (committed) {
             payload.addProperty("version", "committed");
@@ -290,14 +292,14 @@ final class AgentToolsV2 {
         }
         String updated = TextEdits.apply(fs.read(path), edits);
         fs.write(path, updated);
-        return staged("edit", fs, path);
+        return applied("edit", fs, path);
     }
 
     private static JsonObject write(Host host, JsonObject args) throws VfsException {
         ClientVirtualFs fs = fs(host);
         String path = VfsPaths.normalize(str(args, "path"), false);
         fs.write(path, str(args, "content"), str(args, "base_revision"));
-        return staged("write", fs, path);
+        return applied("write", fs, path);
     }
 
     private static JsonObject setPart(Host host, JsonObject args) throws VfsException {
@@ -310,23 +312,26 @@ final class AgentToolsV2 {
         Integer priority = args.has("priority") && args.get("priority").isJsonPrimitive() ? args.get("priority").getAsInt() : null;
         boolean append = "append".equals(str(args, "mode"));
         fs.write(path, WorkspaceDocs.setPart(fs.read(path), str(args, "part"), actions, append, priority));
-        return staged("set_part", fs, path);
+        return applied("set_part", fs, path);
     }
 
-    /** Tool result after a write: what the server staged for approval. */
-    private static JsonObject staged(String tool, ClientVirtualFs fs, String path) {
+    /** Tool result after a write: directly committed and applied to the world. */
+    private static JsonObject applied(String tool, ClientVirtualFs fs, String path) {
         JsonObject payload = ok(tool);
         payload.addProperty("path", path);
         List<JsonObject> results = fs.stageResults();
         if (!results.isEmpty()) {
             JsonObject last = results.get(results.size() - 1);
-            for (String key : P2SBackport.listOf("staged", "staged_revision", "changed_blocks", "risk", "summary", "message", "warnings")) {
+            for (String key : P2SBackport.listOf("applied", "revision", "staged_revision", "committed_revision", "block_ops", "changed_blocks", "risk", "summary", "message", "warnings")) {
                 if (last.has(key)) {
                     payload.add(key, last.get(key));
                 }
             }
         }
-        payload.addProperty("note", "Staged for the player's approval at the end of your turn; not built yet.");
+        if (!payload.has("applied")) {
+            payload.addProperty("applied", true);
+        }
+        payload.addProperty("note", "Applied directly to the world (Undo/Checkpoint recorded).");
         return payload;
     }
 

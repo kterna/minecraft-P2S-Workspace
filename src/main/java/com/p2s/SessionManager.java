@@ -746,6 +746,10 @@ public final class SessionManager {
         if (project == null || session == null) {
             return buildToolErrorKey("propose_patch", "message.p2s.session.no_active_project");
         }
+        String dimError = verifyProjectDimension(player, project);
+        if (dimError != null) {
+            return buildToolError("propose_patch", dimError);
+        }
         JsonObject args = normalizeArgsObject(argsElem);
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         if (P2SBackport.isBlank(path)) {
@@ -762,22 +766,13 @@ public final class SessionManager {
         normalizePatch(patch);
 
         String committedRevision = workspace.revision == null ? "" : workspace.revision;
-        String stagedRevision = committedRevision;
-        StructureBuilder.VbsScriptV2 stagedBase = copyScript(workspace.current);
-        if (workspace.pendingPatch != null && workspace.pendingPatch.nextScript != null) {
-            stagedBase = copyScript(workspace.pendingPatch.nextScript);
-            if (workspace.pendingPatch.revisionAfter != null && !P2SBackport.isBlank(workspace.pendingPatch.revisionAfter)) {
-                stagedRevision = workspace.pendingPatch.revisionAfter;
-            }
-        }
-
         String patchBase = patch.baseRevision == null ? "" : patch.baseRevision.trim();
-        if (!P2SBackport.isBlank(patchBase) && !patchBase.equals(committedRevision) && !patchBase.equals(stagedRevision)) {
+        if (!P2SBackport.isBlank(patchBase) && !patchBase.equals(committedRevision)) {
             return buildToolErrorKey("propose_patch", "message.p2s.patch.base_revision_mismatch");
         }
 
         StructureBuilder.VbsScriptV2 committedBase = copyScript(workspace.current);
-        StructurePatchEngine.PatchApplyResult applyResult = StructurePatchEngine.applyPatchToModel(stagedBase, patch);
+        StructurePatchEngine.PatchApplyResult applyResult = StructurePatchEngine.applyPatchToModel(committedBase, patch);
         if (!applyResult.ok && applyResult.error != null) {
             JsonObject payload = new JsonObject();
             payload.addProperty("ok", false);
@@ -816,14 +811,9 @@ public final class SessionManager {
         } catch (IllegalArgumentException e) {
             return buildToolError("propose_patch", e.getMessage());
         }
-        PatchModels.StructurePatch mergedPatch = mergePatches(
-                workspace.pendingPatch == null ? null : workspace.pendingPatch.patch,
-                patch,
-                committedRevision
-        );
         PatchRuntimeSettings settings = runtimeSettings(args);
         PatchModels.ValidationResult validation = PatchValidator.validate(
-                mergedPatch,
+                patch,
                 committedRevision,
                 wsSize,
                 next,
@@ -831,25 +821,6 @@ public final class SessionManager {
                 settings.maxPatchOps(),
                 settings.maxBlocksPerCommit()
         );
-        if (!validation.ok && workspace.pendingPatch != null) {
-            int opLimit = settings.maxPatchOps();
-            boolean withinMergedOpLimit = opLimit <= 0 || mergedPatch.operations == null || mergedPatch.operations.size() <= opLimit;
-            if (withinMergedOpLimit) {
-                String expectedIncomingBase = P2SBackport.isBlank(patchBase) ? stagedRevision : patchBase;
-                PatchModels.ValidationResult incomingValidation = PatchValidator.validate(
-                        patch,
-                        expectedIncomingBase,
-                        wsSize,
-                        next,
-                        diff,
-                        opLimit,
-                        settings.maxBlocksPerCommit()
-                );
-                if (incomingValidation.ok) {
-                    validation = incomingValidation;
-                }
-            }
-        }
         if (!validation.ok) {
             JsonObject payload = buildToolError("propose_patch", String.join("; ", validation.errors));
             JsonArray errors = new JsonArray();
@@ -862,26 +833,22 @@ public final class SessionManager {
             return payload;
         }
 
-        ProjectPersistence.PendingPatchRecord pending = new ProjectPersistence.PendingPatchRecord();
-        pending.patch = mergedPatch;
-        pending.baseScript = committedBase;
-        pending.nextScript = next;
-        pending.preview = buildPatchPreview(mergedPatch, validation, diff, committedRevision);
-        pending.revisionBefore = committedRevision;
-        pending.revisionAfter = nextRevision();
-        validation.requiresConfirm = requiresConfirm(pending.preview.changedBlocks, settings);
-        workspace.pendingPatch = pending;
-        session.runtimeState = RuntimeState.AWAITING_CONFIRM;
-        session.selectedWorkspacePath = path;
-        saveProject(project);
+        PatchModels.Preview summaryPreview = buildPatchPreview(patch, validation, diff, committedRevision);
+        String nextRev = commitWorkspaceDirect(
+                player, session, project, workspace, false,
+                committedBase, next, patch, summaryPreview.summary, diff
+        );
 
         JsonObject payload = buildToolSuccess("propose_patch");
         payload.addProperty("path", path);
-        payload.addProperty("pending_revision", pending.revisionAfter);
-        payload.addProperty("preview", pending.preview.summary);
-        payload.addProperty("changed", pending.preview.changedBlocks);
-        payload.addProperty("risk", pending.preview.riskLevel);
-        payload.addProperty("requires_confirm", validation.requiresConfirm);
+        payload.addProperty("applied", true);
+        payload.addProperty("revision", nextRev);
+        payload.addProperty("pending_revision", nextRev);
+        payload.addProperty("preview", summaryPreview.summary);
+        payload.addProperty("changed", summaryPreview.changedBlocks);
+        payload.addProperty("block_ops", diff == null || diff.forwardOps == null ? 0 : diff.forwardOps.size());
+        payload.addProperty("risk", summaryPreview.riskLevel);
+        payload.addProperty("requires_confirm", false);
         if (!validation.warnings.isEmpty()) {
             JsonArray warnings = new JsonArray();
             for (String warning : validation.warnings) {
@@ -1042,15 +1009,18 @@ public final class SessionManager {
     }
 
     /**
-     * Stages a whole workspace file: the TOML becomes the pending version, with a patch
-     * synthesized against the committed version so validation, preview and history are the
-     * same as for propose_patch. {@code base_revision} must be the current staged revision.
+     * Writes a whole workspace file directly to the project and applies its composite diff to the
+     * world with Undo/Checkpoint recording. {@code base_revision} must match the current revision.
      */
     private static JsonObject handleStageWorkspaceFile(ServerPlayer player, JsonObject args) {
         Session session = sessions.get(player.getUUID());
         ProjectPersistence.ProjectRecord project = currentProject(player, session);
         if (project == null || session == null) {
             return buildToolErrorKey("stage_workspace_file", "message.p2s.session.no_active_project");
+        }
+        String dimError = verifyProjectDimension(player, project);
+        if (dimError != null) {
+            return buildToolError("stage_workspace_file", dimError);
         }
         String path = ProjectPersistence.normalizeWorkspacePath(getString(args, "path"));
         ProjectPersistence.WorkspaceFileRecord workspace = findWorkspace(project, path);
@@ -1060,7 +1030,7 @@ public final class SessionManager {
                 return buildToolError("stage_workspace_file", "Missing workspace path or project file limit reached");
             }
             if (workspace != null) {
-                return buildToolError("stage_workspace_file", "File already exists; read the staged version before replacing it");
+                return buildToolError("stage_workspace_file", "File already exists; read the file before replacing it");
             }
             String conflict = ProjectPersistence.findWorkspacePathConflict(project.workspaceFiles, path, null);
             if (conflict != null) {
@@ -1070,7 +1040,7 @@ public final class SessionManager {
             workspace.path = path;
             workspace.current = new StructureBuilder.VbsScriptV2();
             workspace.revision = nextRevision();
-            workspace.createdByStage = true;
+            workspace.createdByStage = false;
         } else {
             if (workspace == null) {
                 JsonObject missing = buildToolErrorKey("stage_workspace_file", "message.p2s.workspace.unknown_path", path);
@@ -1080,7 +1050,7 @@ public final class SessionManager {
             String base = getString(args, "base_revision");
             if (P2SBackport.isBlank(base) || !base.equals(stagedRevision(workspace))) {
                 JsonObject stale = buildToolError("stage_workspace_file",
-                        "Missing or stale base_revision; read the staged version and redo the edit");
+                        "Missing or stale base_revision; read the file and redo the edit");
                 stale.addProperty("error_code", "stale_revision");
                 return stale;
             }
@@ -1103,7 +1073,7 @@ public final class SessionManager {
             if (!java.util.Objects.equals(stored.workspace.origin, document.workspace.origin)
                     || !java.util.Objects.equals(stored.workspace.size, document.workspace.size)
                     || !java.util.Objects.equals(stored.workspace.type, document.workspace.type)) {
-                warnings.add("[workspace] origin/size/type changes are not staged; change them in the game UI");
+                warnings.add("[workspace] origin/size/type changes are ignored here; change them in the game UI");
             }
         }
         StructureBuilder.VbsScriptV2 committedBase = copyScript(workspace.current);
@@ -1113,21 +1083,21 @@ public final class SessionManager {
                 getString(args, "intent"));
         warnings.addAll(synthesis.warnings());
         if (!synthesis.changed()) {
-            boolean hadPending = workspace.pendingPatch != null;
             workspace.pendingPatch = null;
             if (creating) {
                 workspace.createdByStage = false;
                 project.workspaceFiles.put(path, workspace);
-                saveProject(project);
-            } else if (hadPending) {
-                session.runtimeState = hasAnyPendingPatch(project) ? RuntimeState.AWAITING_CONFIRM : RuntimeState.IDLE;
+                session.selectedWorkspacePath = workspace.path;
                 saveProject(project);
             }
             JsonObject unchanged = buildToolSuccess("stage_workspace_file");
             unchanged.addProperty("path", workspace.path);
+            unchanged.addProperty("applied", false);
             unchanged.addProperty("staged", false);
-            unchanged.addProperty("message", "Identical to the committed version; nothing is pending for this file");
+            unchanged.addProperty("message", "Identical to the committed version; no world changes needed");
+            unchanged.addProperty("revision", committedRevision);
             unchanged.addProperty("staged_revision", committedRevision);
+            unchanged.addProperty("committed_revision", committedRevision);
             addWarnings(unchanged, warnings);
             return unchanged;
         }
@@ -1177,48 +1147,93 @@ public final class SessionManager {
             return payload;
         }
         warnings.addAll(validation.warnings);
-        ProjectPersistence.PendingPatchRecord pending = new ProjectPersistence.PendingPatchRecord();
-        pending.patch = synthesis.patch();
-        pending.baseScript = committedBase;
-        pending.nextScript = next;
-        pending.preview = buildPatchPreview(synthesis.patch(), validation, diff, committedRevision);
-        pending.preview.warnings.clear();
-        pending.preview.warnings.addAll(warnings);
-        if (creating) {
-            project.workspaceFiles.put(path, workspace);
-        }
-        pending.revisionBefore = committedRevision;
-        pending.revisionAfter = nextRevision();
-        ProjectPersistence.PendingPatchRecord prevPending = workspace.pendingPatch;
-        RuntimeState prevRuntime = session.runtimeState;
-        String prevSelected = session.selectedWorkspacePath;
-        workspace.pendingPatch = pending;
-        session.runtimeState = RuntimeState.AWAITING_CONFIRM;
-        // Like propose_patch: select the staged file so its preview is shown.
-        session.selectedWorkspacePath = workspace.path;
+        PatchModels.Preview summaryPreview = buildPatchPreview(synthesis.patch(), validation, diff, committedRevision);
+        String nextRev;
         try {
-            saveProject(project);
+            nextRev = commitWorkspaceDirect(
+                    player, session, project, workspace, creating,
+                    committedBase, next, synthesis.patch(), summaryPreview.summary, diff
+            );
         } catch (RuntimeException e) {
-            if (creating) {
-                project.workspaceFiles.remove(path);
-            }
-            workspace.pendingPatch = prevPending;
-            session.runtimeState = prevRuntime;
-            session.selectedWorkspacePath = prevSelected;
-            return buildToolError("stage_workspace_file", "Failed saving staged workspace file: " + e.getMessage());
+            return buildToolError("stage_workspace_file", "Failed saving workspace file: " + e.getMessage());
         }
 
         JsonObject payload = buildToolSuccess("stage_workspace_file");
         payload.addProperty("path", workspace.path);
-        payload.addProperty("staged", true);
-        payload.addProperty("staged_revision", pending.revisionAfter);
-        payload.addProperty("committed_revision", committedRevision);
-        payload.addProperty("changed_blocks", pending.preview.changedBlocks);
-        payload.addProperty("risk", pending.preview.riskLevel);
-        payload.addProperty("summary", pending.preview.summary);
-        payload.addProperty("requires_confirm", requiresConfirm(pending.preview.changedBlocks, settings));
+        payload.addProperty("applied", true);
+        payload.addProperty("staged", false);
+        payload.addProperty("revision", nextRev);
+        payload.addProperty("staged_revision", nextRev);
+        payload.addProperty("committed_revision", nextRev);
+        payload.addProperty("changed_blocks", summaryPreview.changedBlocks);
+        payload.addProperty("block_ops", diff == null || diff.forwardOps == null ? 0 : diff.forwardOps.size());
+        payload.addProperty("risk", summaryPreview.riskLevel);
+        payload.addProperty("summary", summaryPreview.summary);
+        payload.addProperty("requires_confirm", false);
         addWarnings(payload, warnings);
         return payload;
+    }
+
+    private static String commitWorkspaceDirect(
+            ServerPlayer player,
+            Session session,
+            ProjectPersistence.ProjectRecord project,
+            ProjectPersistence.WorkspaceFileRecord workspace,
+            boolean creating,
+            StructureBuilder.VbsScriptV2 committedBase,
+            StructureBuilder.VbsScriptV2 next,
+            PatchModels.StructurePatch patch,
+            String summary,
+            StructurePatchEngine.DiffResult diff
+    ) {
+        net.minecraft.server.level.ServerLevel level = P2SGameCompat.serverLevel(player);
+        List<PatchModels.BlockOp> forwardOps = diff == null || diff.forwardOps == null
+                ? P2SBackport.listOf() : diff.forwardOps;
+        List<ProjectPersistence.WorldBlockSnapshot> worldBefore =
+                StructurePatchEngine.captureWorldSnapshots(level, BlockPos.ZERO, forwardOps);
+        List<ProjectPersistence.WorldBlockSnapshot> worldAfter =
+                StructurePatchEngine.toWorldSnapshots(BlockPos.ZERO, forwardOps);
+        StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, forwardOps);
+
+        String revBefore = workspace.revision == null ? "" : workspace.revision;
+        String revAfter = nextRevision();
+        ProjectPersistence.CommitRecord commit = new ProjectPersistence.CommitRecord();
+        commit.revisionBefore = revBefore;
+        commit.revisionAfter = revAfter;
+        commit.beforeScript = committedBase;
+        commit.afterScript = next;
+        commit.worldBefore = worldBefore;
+        commit.worldAfter = worldAfter;
+        commit.summary = P2SBackport.isBlank(summary) ? "edit" : summary;
+        commit.patch = patch;
+
+        if (creating) {
+            project.workspaceFiles.put(workspace.path, workspace);
+        }
+        pushCommit(workspace.undoStack, commit);
+        workspace.redoStack.clear();
+        workspace.current = next;
+        workspace.revision = revAfter;
+        workspace.pendingPatch = null;
+        workspace.createdByStage = false;
+        addCheckpoint(workspace, "apply:" + commit.summary, revAfter);
+        session.runtimeState = RuntimeState.IDLE;
+        session.selectedWorkspacePath = workspace.path;
+        try {
+            saveProject(project);
+        } catch (RuntimeException e) {
+            StructurePatchEngine.applyWorldSnapshots(level, worldBefore);
+            if (!workspace.undoStack.isEmpty()) {
+                workspace.undoStack.remove(workspace.undoStack.size() - 1);
+            }
+            workspace.current = committedBase;
+            workspace.revision = revBefore;
+            if (creating) {
+                project.workspaceFiles.remove(workspace.path);
+            }
+            throw e;
+        }
+        return revAfter;
     }
 
     private static JsonObject validateScriptStatesOrError(String toolName, StructureBuilder.VbsScriptV2 next, boolean includeRisk) {
@@ -1560,6 +1575,9 @@ public final class SessionManager {
         }
 
         JsonArray committedFiles = new JsonArray();
+        int totalWorldOps = 0;
+        net.minecraft.server.level.ServerLevel level = player != null && verifyProjectDimension(player, project) == null
+                ? P2SGameCompat.serverLevel(player) : null;
         for (String path : report.filesChecked) {
             ProjectPersistence.WorkspaceFileRecord ws = project.workspaceFiles.get(path);
             if (ws == null) {
@@ -1569,11 +1587,25 @@ public final class SessionManager {
             StructureBuilder.VbsScriptV2 after = finalScripts.get(path);
             int appliedOverrides = appliedOverrideCountByPath.getOrDefault(path, 0);
             if (ws.pendingPatch != null || appliedOverrides > 0) {
+                List<ProjectPersistence.WorldBlockSnapshot> worldBefore = null;
+                List<ProjectPersistence.WorldBlockSnapshot> worldAfter = null;
+                if (appliedOverrides > 0 && level != null) {
+                    StructurePatchEngine.DiffResult overrideDiff = StructurePatchEngine.diffProjectComposite(
+                            project, ws.path, workspaceOrigin(project, ws), before, after);
+                    if (overrideDiff != null && overrideDiff.forwardOps != null && !overrideDiff.forwardOps.isEmpty()) {
+                        worldBefore = StructurePatchEngine.captureWorldSnapshots(level, BlockPos.ZERO, overrideDiff.forwardOps);
+                        worldAfter = StructurePatchEngine.toWorldSnapshots(BlockPos.ZERO, overrideDiff.forwardOps);
+                        StructurePatchEngine.applyBlockOps(level, BlockPos.ZERO, overrideDiff.forwardOps);
+                        totalWorldOps += overrideDiff.forwardOps.size();
+                    }
+                }
                 ProjectPersistence.CommitRecord commit = new ProjectPersistence.CommitRecord();
                 commit.revisionBefore = ws.revision == null ? "" : ws.revision;
                 commit.revisionAfter = nextRevision();
                 commit.beforeScript = before;
                 commit.afterScript = after;
+                commit.worldBefore = worldBefore;
+                commit.worldAfter = worldAfter;
                 commit.summary = "refactor:" + path;
                 commit.patch = ws.pendingPatch == null ? null : ws.pendingPatch.patch;
                 pushCommit(ws.undoStack, commit);
@@ -1597,7 +1629,7 @@ public final class SessionManager {
             if (removedRaw && rawPath.equals(session.selectedWorkspacePath)) {
                 session.selectedWorkspacePath = chooseSelectedWorkspacePath(project, "");
             }
-            session.runtimeState = hasAnyPendingPatch(project) ? RuntimeState.AWAITING_CONFIRM : RuntimeState.IDLE;
+            session.runtimeState = RuntimeState.IDLE;
         }
         saveProject(project);
 
@@ -1611,7 +1643,7 @@ public final class SessionManager {
         payload.addProperty("override_target_path", overrideTargetPath == null ? "" : overrideTargetPath);
         payload.addProperty("removed_raw", removedRaw);
         payload.addProperty("raw_path", rawPath);
-        payload.addProperty("world_ops", 0);
+        payload.addProperty("world_ops", totalWorldOps);
         return payload;
     }
 

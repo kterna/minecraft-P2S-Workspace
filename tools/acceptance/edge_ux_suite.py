@@ -150,7 +150,7 @@ class EdgeUxAcceptance(Acceptance):
                        s['guiWidth'] == 480 and s['guiHeight'] == 270 and s['screen'].endswith('P2SWorkbenchScreen'),
                        gui=[s['guiWidth'], s['guiHeight']], screen=s['screen'])
             self.shot('02-narrow-chat')
-            self.key('Alt_L', '6')
+            self.key('Alt_L', '5')
             time.sleep(0.25)
             self.shot('03-narrow-settings')
             self.resize(*orig_size)
@@ -162,7 +162,7 @@ class EdgeUxAcceptance(Acceptance):
             # =====================================================================
             # 2) Settings -> LLM Repeated Edit & Save + Scroll + Validation + Live URL Proof
             # =====================================================================
-            self.key('Alt_L', '6')
+            self.key('Alt_L', '5')
             time.sleep(0.25)
             s = g.state()
             geom_settings = self._studio_geometry(s, shows_preview=False)
@@ -333,32 +333,14 @@ class EdgeUxAcceptance(Acceptance):
                        any(r.get('case') == 'PING2' and str(r.get('request_path', '')).endswith('?pass=2') for r in req_lines),
                        lastReq=req_lines[-1] if req_lines else None)
 
-            # Propose layer_b (prio 50) & layer_a (prio 10)
+            # Direct-apply layer_b (prio 50) then layer_a (prio 10) in one agent turn (no staging/apply gate)
             g.action('message', text=f'P2S-EDGE-TERRAIN-{self.tag}')
-            s = g.wait('both overlapping layers staged',
-                       lambda st: not st['busy'] and len(st['pendingPaths']) == 2, timeout=35, fail_on_agent_error=True)
-            path_b = next(p for p in s['pendingPaths'] if p.endswith('layer_b.toml'))
-            path_a = next(p for p in s['pendingPaths'] if p.endswith('layer_a.toml'))
-
-            # Apply higher-priority layer_b FIRST
-            g.action('workspace.select', path=path_b)
-            g.wait('layer_b selected', lambda st: st.get('selectedPath') == path_b)
-            g.action('patch.apply', path=path_b)
-            g.wait('layer_b applied', lambda st: not st['busy'] and st['pendingPaths'] == [path_a], timeout=25)
-            after_b = [g.block(c) for c in (c_non_overlap, c_overlap, c_carve, c_air_gold)]
-            self.check('layer_b placed oak_planks and gold_block',
-                       after_b == [real_ground, 'minecraft:oak_planks', real_ground, 'minecraft:gold_block'],
-                       after_b=after_b)
-
-            # Apply lower-priority layer_a SECOND (overlaps (2,1,1) AND carves real grass at (3,1,1)!)
-            g.action('workspace.select', path=path_a)
-            g.wait('layer_a selected', lambda st: st.get('selectedPath') == path_a)
-            g.action('patch.apply', path=path_a)
-            g.wait('layer_a applied',
-                   lambda st: not st['busy'] and not st['pendingPaths'] and f'ACK EDGE TERRAIN {self.tag}' in str(st.get('lastAssistant')),
-                   timeout=30)
+            s = g.wait('both overlapping layers applied directly to world',
+                       lambda st: not st['busy'] and not st['pendingPaths']
+                       and f'ACK EDGE TERRAIN {self.tag}' in str(st.get('lastAssistant')),
+                       timeout=40, fail_on_agent_error=True)
             after_a = [g.block(c) for c in (c_non_overlap, c_overlap, c_carve, c_air_gold)]
-            self.check('layer_a respects higher-prio overlap AND carves real grass to air',
+            self.check('direct-apply layer_b + layer_a respects higher-prio overlap AND carves real grass to air',
                        after_a == ['minecraft:stone_bricks', 'minecraft:oak_planks', 'minecraft:air', 'minecraft:gold_block'],
                        after_a=after_a)
 
@@ -380,45 +362,34 @@ class EdgeUxAcceptance(Acceptance):
                        actual=after_redo)
 
             # =====================================================================
-            # 4) >42KB Payload Bridge + Review + Files Inline Edit + Discard Cache + Create/Rename/Delete + Esc Focus
+            # 4) >42KB Payload Bridge + Direct Apply + Files Inline Edit & Undo + Create/Rename/Delete + Esc Focus
             # =====================================================================
             g.action('message', text=f'P2S-EDGE-LARGE-{self.tag}')
-            s = g.wait('>42KB large_facade.toml staged without EncoderException',
-                       lambda st: not st['busy'] and any(p.endswith('large_facade.toml') for p in st['pendingPaths']),
+            s = g.wait('>42KB large_facade.toml applied directly without EncoderException',
+                       lambda st: not st['busy'] and not st['pendingPaths']
+                       and f'ACK EDGE LARGE {self.tag}' in str(st.get('lastAssistant')),
                        timeout=45, fail_on_agent_error=True)
-            large_path = next(p for p in s['pendingPaths'] if p.endswith('large_facade.toml'))
-            self.check('large >42KB TOML crossed client<->server bridge cleanly', bool(large_path), path=large_path)
-
-            # Open Review (Alt+2), inspect >42KB diff, screenshot
-            self.key('Alt_L', '2')
-            time.sleep(0.8)
-            self.shot('11-review-large-toml')
-
-            # Apply large_facade.toml via physical Review Apply button!
-            s = g.state()
-            geom_prev = self._studio_geometry(s, shows_preview=True)
-            rev_apply_x = geom_prev['center_x'] + 8 + 55
-            rev_btn_y = geom_prev['body_y'] + geom_prev['body_h'] - 34 + 30 - 24 + 10
-            self.click_gui(s, rev_apply_x, rev_btn_y)
-            g.wait('large_facade.toml applied via physical Review Apply button',
-                   lambda st: not st['busy'] and not st['pendingPaths'] and f'ACK EDGE LARGE {self.tag}' in str(st.get('lastAssistant')),
-                   timeout=45)
 
             # Verify committed >42KB file on server disk has tail_marker part intact
             ws_dir = self.args.game_dir / 'config/p2s_projects_v2/workspaces' / receipt['id']
-            committed_large = (ws_dir / large_path).read_text()
+            large_file = next((p for p in ws_dir.rglob('large_facade.toml')), None)
+            self.check('large >42KB TOML crossed client<->server bridge and persisted cleanly',
+                       large_file is not None, wsDir=str(ws_dir))
+            large_path = str(large_file.relative_to(ws_dir)).replace('\\', '/')
+            committed_large = large_file.read_text()
             tail_marker = f'tail_marker_{self.tag}'
             self.check('committed >42KB file preserved full content including tail marker',
                        len(committed_large.encode('utf-8')) > 42000 and tail_marker in committed_large,
                        bytes=len(committed_large.encode('utf-8')), hasTail=tail_marker in committed_large)
 
-            # Switch to Files (Alt+3), wait for full untruncated workspace_text load, click Edit, append a valid part, click Stage!
-            self.key('Alt_L', '3')
+            # Switch to Files (Alt+2), wait for full untruncated workspace_text load, click Edit, insert a part, click Save & Apply!
+            self.key('Alt_L', '2')
             g.action('workspace.select', path=large_path)
             time.sleep(1.0)
-            self.shot('12-files-large-view')
+            self.shot('11-files-large-view')
 
             s = g.state()
+            geom_prev = self._studio_geometry(s, shows_preview=True)
             split_w = max(122, int(geom_prev['center_w'] * 0.37)) if geom_prev['center_w'] < 380 else min(205, int(geom_prev['center_w'] * 0.36))
             code_x = geom_prev['center_x'] + split_w + 6
             code_w = max(100, geom_prev['center_w'] - split_w - 12)
@@ -426,6 +397,9 @@ class EdgeUxAcceptance(Acceptance):
             edit_btn_x = code_x + code_w - 6 - 34
             edit_btn_y = code_y + 13
             stage_btn_x = code_x + code_w - 6 - 46 - 4 - 52
+
+            c_emerald = [origin[0] + 7, origin[1] + 5, origin[2] + 7]
+            self.check('inline edit target cell starts as air', g.block(c_emerald) == 'minecraft:air', block=g.block(c_emerald))
 
             self.click_gui(s, edit_btn_x, edit_btn_y)
             time.sleep(0.35)
@@ -448,56 +422,34 @@ class EdgeUxAcceptance(Acceptance):
                     self.win.type_text(line)
                 self.key('Return', settle=0.05)
             time.sleep(0.25)
-            self.shot('13-files-inline-editing')
-            # Click Stage & Save button -> transitions to Review
+            self.shot('12-files-inline-editing')
+            # Click Save & Apply -> applies directly to the world without leaving Files!
             self.click_gui(s, stage_btn_x, edit_btn_y)
-            g.wait('inline edit of >42KB file staged cleanly',
-                   lambda st: large_path in st['pendingPaths'], timeout=25)
+            end = time.monotonic() + 25
+            while time.monotonic() < end and g.block(c_emerald) != 'minecraft:emerald_block':
+                time.sleep(0.25)
+            self.check('Files Save & Apply directly placed emerald_block into real MC 1.21 world',
+                       g.block(c_emerald) == 'minecraft:emerald_block' and not g.state().get('pendingPaths'),
+                       block=g.block(c_emerald))
+            self.shot('13-files-after-save-apply')
 
-            # Export diagnostic ZIP while staged to prove staged >42KB file was NOT truncated at 12KB!
+            edited_large = large_file.read_text()
+            self.check('Files inline edit of >42KB file kept tail marker (zero 12KB truncation)',
+                       'live_inline_edit_ok' in edited_large and tail_marker in edited_large and len(edited_large.encode('utf-8')) > 42000,
+                       bytes=len(edited_large.encode('utf-8')), hasEdit='live_inline_edit_ok' in edited_large,
+                       hasTail=tail_marker in edited_large)
+
+            # Export diagnostic ZIP to verify archive export works cleanly after direct apply
             zpath = self._export_zip()
             with zipfile.ZipFile(zpath) as zf:
-                staged_entry = next((n for n in zf.namelist() if n.startswith('workspace/staged/') and n.endswith('large_facade.toml')), None)
-                staged_text = zf.read(staged_entry).decode('utf-8') if staged_entry else ''
-            self.check('Files inline edit of >42KB file kept tail marker (zero 12KB truncation)',
-                       'live_inline_edit_ok' in staged_text and tail_marker in staged_text and len(staged_text.encode('utf-8')) > 42000,
-                       stagedBytes=len(staged_text.encode('utf-8')), hasEdit='live_inline_edit_ok' in staged_text,
-                       hasTail=tail_marker in staged_text)
+                ws_entries = [n for n in zf.namelist() if n.endswith('large_facade.toml')]
+            self.check('diagnostic ZIP includes committed >42KB workspace file', bool(ws_entries), entries=ws_entries)
 
-            # Now we are in Review: test Discard drawer -> Escape -> Discard drawer -> type reason -> Confirm Discard!
-            s = g.state()
-            rev_disc_x = geom_prev['center_x'] + 8 + 110 + 12 + 32
-            self.click_gui(s, rev_disc_x, rev_btn_y)
-            s = g.wait('Discard reason box opened',
-                       lambda st: any(w['visible'] and w['focused'] for w in st.get('widgets', [])), timeout=6)
-            self.shot('14-review-discard-drawer')
-
-            # Press Escape inside discardReasonBox -> must dismiss drawer AND NOT leave hidden widget focused!
-            self.key('Escape')
-            time.sleep(0.25)
-            s_after_esc = g.state()
-            self.check('Escape in Discard box closes drawer cleanly without leaving hidden box focused',
-                       s_after_esc['screen'].endswith('P2SWorkbenchScreen')
-                       and large_path in s_after_esc['pendingPaths']
-                       and not any(w['focused'] for w in s_after_esc.get('widgets', [])),
-                       focused=[w for w in s_after_esc.get('widgets', []) if w['focused']])
-
-            # Reopen Discard drawer, type reason, click Confirm Discard
-            self.click_gui(s_after_esc, rev_disc_x, rev_btn_y)
-            s = g.wait('Discard reason box reopened',
-                       lambda st: any(w['visible'] and w['focused'] for w in st.get('widgets', [])), timeout=6)
-            self.win.type_text('discard-cache-check')
-            time.sleep(0.15)
-            # Confirm Discard button is at x = center_x + 8 + 8 .. + 130, y = body_y + body_h - 56 + 52 - 24 + 9
-            conf_x = geom_prev['center_x'] + 8 + 8 + 60
-            conf_y = geom_prev['body_y'] + geom_prev['body_h'] - 56 + 52 - 24 + 9
-            self.click_gui(s, conf_x, conf_y)
-            g.wait('discard cleared pending patch', lambda st: not st['pendingPaths'], timeout=20)
-
-            # Switch to Files (Alt+3) and test Create -> Escape focus -> Create -> Rename -> Delete!
-            self.key('Alt_L', '3')
-            time.sleep(0.45)
-            self.shot('15-files-after-discard')
+            # Undo the inline edit -> emerald_block must revert back to air!
+            g.action('undo')
+            time.sleep(0.8)
+            self.check('Undo reverts direct Files inline edit emerald_block back to air',
+                       g.block(c_emerald) == 'minecraft:air', block=g.block(c_emerald))
 
             # Tree toolbar coordinates: treeX = center_x + 6, treeW = split_w - 6, treeY = body_y + 6
             tree_x = geom_prev['center_x'] + 6
@@ -527,7 +479,7 @@ class EdgeUxAcceptance(Acceptance):
             self.key('Control_L', 'a')
             self.key('BackSpace')
             self.win.type_text('parts/ux_created.toml')
-            self.shot('16-files-create-prompt')
+            self.shot('14-files-create-prompt')
             self.key('Return')
             g.wait('parts/ux_created.toml created and selected',
                    lambda st: st.get('selectedPath') == 'parts/ux_created.toml', timeout=15)
@@ -567,11 +519,9 @@ class EdgeUxAcceptance(Acceptance):
             g.wait('capture project created', lambda st: st.get('projectId') == cap_receipt['id'])
 
             g.action('message', text=f'P2S-EDGE-CAPTURE-SEED-{self.tag}')
-            g.wait('capture seed staged', lambda st: not st['busy'] and len(st['pendingPaths']) == 1, timeout=30, fail_on_agent_error=True)
-            g.action('patch.apply_all')
-            g.wait('capture seed applied',
+            g.wait('capture seed applied directly',
                    lambda st: not st['busy'] and not st['pendingPaths'] and f'ACK EDGE CAPTURE-SEED {self.tag}' in str(st.get('lastAssistant')),
-                   timeout=30)
+                   timeout=35, fail_on_agent_error=True)
 
             g.action('message', text=f'P2S-EDGE-CAPTURE-REFACTOR-{self.tag}')
             s = g.wait('capture + split + repeated refactor finished',
@@ -579,9 +529,11 @@ class EdgeUxAcceptance(Acceptance):
                        timeout=45, fail_on_agent_error=True)
             cap_report_path = self.args.run_dir / 'fixture' / f'edge-capture-{self.tag}.json'
             cap_summary = json.loads(cap_report_path.read_text()) if cap_report_path.is_file() else {}
+            stair_pos = [cap_origin[0], cap_origin[1] + 1, cap_origin[2]]
             self.check('capture_world + verify_capture_equivalence + repeated commit_capture_refactor preserved _state_overrides',
-                       f'ACK EDGE CAPTURE-REFACTOR {self.tag}' in str(s.get('lastAssistant')),
-                       assistant=s.get('lastAssistant'), summary=cap_summary)
+                       f'ACK EDGE CAPTURE-REFACTOR {self.tag}' in str(s.get('lastAssistant'))
+                       and g.block(stair_pos) == 'minecraft:oak_stairs',
+                       assistant=s.get('lastAssistant'), stairBlock=g.block(stair_pos), summary=cap_summary)
 
             # =====================================================================
             # 6) Preview Splitter Drag + Fullscreen Toggle + Esc Layering
@@ -592,14 +544,14 @@ class EdgeUxAcceptance(Acceptance):
             geom_chat = self._studio_geometry(s, shows_preview=True)
             splitter_x = geom_chat['w'] - geom_chat['prev_w']
             self.drag_gui(s, splitter_x, geom_chat['body_y'] + 180, splitter_x - 120, geom_chat['body_y'] + 180)
-            self.shot('17-preview-splitter-wide')
+            self.shot('15-preview-splitter-wide')
 
             # Toggle preview fullscreen via the preview card's [全屏] button -> Escape exits fullscreen WITHOUT closing Studio!
             # Preview card header: cardX = w - new_prev_w + 8, rightBtnW=32, fsBtnW=34, bxRight = cardX + cardW - 5 - 32
             # Since cardRight = w - 8, fsBtn center is (w - 8 - 5 - 32 - 3 - 17, body_y + 8 + 1 + 12) = (w - 65, body_y + 21)
             self.click_gui(s, geom_chat['w'] - 65, geom_chat['body_y'] + 21)
             time.sleep(0.35)
-            self.shot('18-preview-fullscreen')
+            self.shot('16-preview-fullscreen')
             self.key('Escape')
             time.sleep(0.25)
             s = g.state()
@@ -617,7 +569,7 @@ class EdgeUxAcceptance(Acceptance):
             g.wait('final Escape closes Studio', lambda st: not st.get('screen'), timeout=8)
             self.key('o')
             g.wait('O reopens Studio cleanly', lambda st: st.get('screen', '').endswith('P2SWorkbenchScreen'), timeout=8)
-            self.shot('19-reopened-clean')
+            self.shot('17-reopened-clean')
         finally:
             self.win.close()
             (self.out / 'interaction.json').write_text(json.dumps({'moves': self.moves}, ensure_ascii=False, indent=2) + '\n')

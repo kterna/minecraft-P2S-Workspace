@@ -82,8 +82,8 @@ public final class ClientAgentManager {
             + "- `propose_patch` must send `{path, patch_toml}`; write actual patch operations as TOML inside `patch_toml`.\n"
             + "- Use `insert_part` when creating a brand-new part; `insert_actions` is only for appending actions to an existing part.\n"
             + "- Use create_workspace_file / rename_workspace_file / delete_workspace_file for file management.\n"
-            + "- Propose edits with propose_patch and wait for user apply/discard decision.\n"
-            + "- A successful propose_patch or request_user_choice pauses your turn; later calls in the same batch are not executed.\n"
+            + "- Apply edits with propose_patch; validated changes are built directly in the world with automatic Undo and Checkpoints.\n"
+            + "- A successful request_user_choice pauses your turn; later calls in the same batch are not executed.\n"
             + "- Use search_block_ids when unsure about block id names.\n"
             + "- Use list_profiles/get_profile before creating subagents when profile choice matters.\n"
             + "- Use create_subagent for delegated tasks. You are notified automatically when a subagent finishes; use get_subagent for its full result instead of polling repeatedly.\n"
@@ -94,10 +94,10 @@ public final class ClientAgentManager {
     private static final String CLIENT_TOOL_CONTRACT_V2 = "## Client Agent Contract (tools v2)\n"
             + "- Files: workspace/ holds this project's workspace files (TOML); skills/ and agents/ are read-only references. Start with project_info, then ls/read/grep/find.\n"
             + "- Change workspace files with edit (exact text replacement), write (whole file), set_part (one part's actions), sh (bash-like text commands) or script (JavaScript: loops, geometry via geo.*, many tool calls in one go).\n"
-            + "- Every change is staged, not built. When your turn ends the player reviews all staged files and applies or discards them; you then receive one message with their decisions. Do not ask the player to apply in the middle of your work; finish, then summarize what you staged.\n"
-            + "- read returns the staged version, so later edits build on earlier ones. If a write fails because the file changed, read it again and redo the edit.\n"
+            + "- Every validated workspace edit is committed and applied directly to the Minecraft world (with automatic Undo and Checkpoints). Finish the requested work, then summarize what you built or changed.\n"
+            + "- read returns the current committed workspace file. If a write fails because the file changed, read it again and redo the edit.\n"
             + "- Workspace TOML: a [workspace] header (new files may set world origin + size together and type; existing headers are fixed), [palette], and [[part]] tables with name and priority, each holding [[part.action]] entries: type box|plane|line|points, block (palette key or strict minecraft:id / minecraft:id[prop=val]), from/to (box, plane, line) or at (points: list of [x,y,z]), mode (box: solid|shell|walls; plane: solid|outline), axis (plane: x|y|z with from[axis] == to[axis]), facing. Never mix [facing=...] inside block/palette with action.facing on the same action. Coordinates are relative to the workspace origin.\n"
-            + "- BlockStates are strictly validated with ZERO silent fallback: invalid block IDs, invalid [prop=val] properties/values in this Minecraft version, or unsupported action.facing will fail staging immediately. Call describe_block_state before guessing properties across versions.\n"
+            + "- BlockStates are strictly validated with ZERO silent fallback: invalid block IDs, invalid [prop=val] properties/values in this Minecraft version, or unsupported action.facing will fail immediately without changing the world. Call describe_block_state before guessing properties across versions.\n"
             + "- Change only the parts the task needs; keep unrelated parts untouched and give new parts clear names.\n"
             + "- For curved or repetitive shapes use script with geo.* instead of writing hundreds of points by hand. When you would otherwise make many small tool calls, use script with batch(...) or sh.\n"
             + "- Read skills as files under skills/ (SKILL.md and subdocs/*.md) and apply their building rules with the v2 tools above. If any custom skill mentions legacy tools (propose_patch, patch_toml, read_skill, read_workspace_file), map those actions to write/edit/set_part/script and [[part]] TOML.\n"
@@ -249,14 +249,6 @@ public final class ClientAgentManager {
         if (P2SBackport.isBlank(visible)) {
             visible = msg;
         }
-        if (ClientSessionState.hasAnyPendingPatch()) {
-            postToClient(() -> ClientSessionState.onChatResponse(
-                    "Pending patch awaiting decision. Use Apply or Discard first.",
-                    false,
-                    "awaiting_confirm"
-            ));
-            return;
-        }
         if (ClientSessionState.hasPendingChoice()) {
             postToClient(() -> ClientSessionState.onChatResponse(
                     "Pending choice awaiting selection. Pick one option first.",
@@ -303,142 +295,19 @@ public final class ClientAgentManager {
         });
     }
 
-    /** Apply the selected pending file. */
+    /** @deprecated Edits now apply directly to the world; retained only for binary compatibility. */
+    @Deprecated
     public static void submitPatchApply() {
-        submitPatchDecision(true, "", false);
     }
 
-    /** Apply every file with a staged change (Shift+Apply and auto-apply). */
+    /** @deprecated Edits now apply directly to the world; retained only for binary compatibility. */
+    @Deprecated
     public static void submitPatchApplyAll() {
-        submitPatchDecision(true, "", true);
     }
 
+    /** @deprecated Edits now apply directly to the world; retained only for binary compatibility. */
+    @Deprecated
     public static void submitPatchDiscard(String reason) {
-        submitPatchDecision(false, reason, false);
-    }
-
-    /**
-     * Apply / Discard. The server commits or drops each file and returns a receipt; only receipts
-     * reach the model, so "applied" always means committed. While other files still have staged
-     * changes the agent is not woken: decisions are collected and reported in one message once
-     * nothing is left to review, so the agent never works on top of half-reviewed changes.
-     */
-    private static void submitPatchDecision(boolean apply, String reason, boolean all) {
-        List<String> paths = all ? ClientSessionState.getPendingWorkspacePaths()
-                : ClientSessionState.hasPendingPatch() ? P2SBackport.listOf(ClientSessionState.getPendingPath()) : P2SBackport.listOf();
-        if (paths.isEmpty()) {
-            return;
-        }
-        String selectedSummary = ClientSessionState.getPendingSummary();
-        String safeReason = reason == null ? "" : reason.trim();
-        Map<String, String> reviewedRevisions = new LinkedHashMap<>();
-        for (ClientSessionState.WorkspaceFileInfo info : ClientSessionState.getWorkspaceFiles()) {
-            if (info != null && info.path() != null && !P2SBackport.isBlank(info.pendingRevision())) {
-                reviewedRevisions.put(info.path(), info.pendingRevision());
-            }
-        }
-
-        LocalSession session;
-        RunIdentity run;
-        PendingApproval approval;
-        synchronized (LOCK) {
-            session = ensureSessionLocked();
-            if (session == null) {
-                return;
-            }
-            if (session.runs.isRunning()) {
-                postToClient(() -> ClientSessionState.setStatus("busy"));
-                return;
-            }
-            run = beginRunLocked(session);
-            approval = session.pendingApproval;
-        }
-
-        String visible = (apply ? "Applied" : "Discarded") + (paths.size() > 1 ? " " + paths.size() + " files" : " patch: " + selectedSummary)
-                + (safeReason.isEmpty() ? "" : " (Reason: " + safeReason + ")");
-        postToClient(session, run, () -> {
-            ClientSessionState.addUserMessage(visible);
-            ClientSessionState.setStatus(apply ? "applying" : "planning");
-        });
-
-        startRun(session, run, () -> {
-            int failures = 0;
-            for (String path : paths) {
-                JsonObject args = new JsonObject();
-                if (path != null && !P2SBackport.isBlank(path)) {
-                    args.addProperty("path", path);
-                }
-                String expectedRev = reviewedRevisions.get(path);
-                if ((expectedRev == null || P2SBackport.isBlank(expectedRev))
-                        && approval != null && approval.path().equals(path) && !P2SBackport.isBlank(approval.revision())) {
-                    expectedRev = approval.revision();
-                }
-                if (expectedRev != null && !P2SBackport.isBlank(expectedRev)) {
-                    args.addProperty("expected_revision", expectedRev);
-                }
-                if (!apply && !P2SBackport.isBlank(safeReason)) {
-                    args.addProperty("reason", safeReason);
-                }
-                JsonObject receipt = callServerTool(session, run, apply ? "session_apply_patch" : "session_discard_patch", args);
-                if (!isCurrentRun(session, run) || isRunAborted(session)) {
-                    return AgentEvent.EndReason.ABORTED;
-                }
-                if (AgentToolResult.isErrorPayload(receipt)) {
-                    failures++;
-                    String error = asString(receipt, "error");
-                    postToClient(session, run, () -> ClientSessionState.onChatResponse(
-                            P2SI18n.tr(apply ? "message.p2s.agent.apply_failed" : "message.p2s.agent.discard_failed",
-                                    path + ": " + (P2SBackport.isBlank(error) ? "unknown error" : error)).getString(),
-                            false, "error"));
-                    continue;
-                }
-                String shown = ClientVirtualFs.toVfs(P2SBackport.isBlank(asString(receipt, "path")) ? path : asString(receipt, "path"));
-                String summary = asString(receipt, "summary");
-                String decision = apply
-                        ? "APPLIED " + shown + " (committed as revision " + asString(receipt, "revision") + ")"
-                        : "DISCARDED " + shown + (safeReason.isEmpty() ? "" : " - reason: " + safeReason);
-                synchronized (LOCK) {
-                    StringBuilder reviewed = new StringBuilder(decision);
-                    if (!P2SBackport.isBlank(summary)) reviewed.append(": ").append(summary);
-                    if (receipt.has("warnings") && receipt.get("warnings").isJsonArray()) {
-                        for (JsonElement warning : receipt.getAsJsonArray("warnings")) {
-                            reviewed.append("\n  Warning: ").append(warning.getAsString());
-                        }
-                    }
-                    session.reviewDecisions.add(reviewed.toString());
-                    if (approval != null && approval.path().equals(path)) {
-                        session.pendingApproval = null;
-                    }
-                }
-            }
-            if (failures == paths.size()) {
-                return AgentEvent.EndReason.ERROR;
-            }
-            JsonObject state = callServerTool(session, run, "get_project_state", new JsonObject());
-            java.util.Set<String> remaining = ClientVirtualFs.pendingPaths(state);
-            if (!AgentToolResult.isErrorPayload(state) && !remaining.isEmpty()) {
-                int left = remaining.size();
-                postToClient(session, run, () -> ClientSessionState.addSystemMessage(
-                        P2SI18n.tr("message.p2s.agent.review_remaining", left).getString()));
-                return AgentEvent.EndReason.COMPLETED;
-            }
-            List<String> decisions;
-            synchronized (LOCK) {
-                decisions = P2SBackport.listCopyOf(session.reviewDecisions);
-                session.reviewDecisions.clear();
-            }
-            if (decisions.isEmpty()) {
-                return AgentEvent.EndReason.COMPLETED;
-            }
-            StringBuilder history = new StringBuilder("Player review of your staged changes:");
-            for (String decision : decisions) {
-                history.append("\n- ").append(decision);
-            }
-            boolean anyDiscarded = decisions.stream().anyMatch(d -> d.startsWith("DISCARDED"));
-            history.append(anyDiscarded ? "\nRevise the discarded changes, then continue." : "\nContinue with the next step.");
-            postToClient(session, run, () -> ClientSessionState.setStatus("planning"));
-            return promptAgent(session, run, P2SBackport.listOf(AgentMessage.User.of(history.toString())));
-        });
     }
 
     public static void submitChoiceSelection(String optionId) {
@@ -537,8 +406,7 @@ public final class ClientAgentManager {
                     return;
                 }
                 AgentMessage.User message = AgentMessage.User.of(notice);
-                if (session.runs.isRunning() || ClientSessionState.hasAnyPendingPatch()
-                        || ClientSessionState.hasPendingChoice()) {
+                if (session.runs.isRunning() || ClientSessionState.hasPendingChoice()) {
                     session.agent.steer(message);
                     return;
                 }
@@ -614,18 +482,8 @@ public final class ClientAgentManager {
         }
     }
 
-    /** Successful approvals and choices hand control to the user and pause the run. */
+    /** Interactive user choices hand control to the user and pause the run. */
     private static AgentToolResult.Control interactionControl(LocalSession session, String toolName, JsonObject payload) {
-        if ("propose_patch".equals(toolName)) {
-            String path = asString(payload, "path");
-            String revision = asString(payload, "pending_revision");
-            if (session != null) {
-                synchronized (LOCK) {
-                    session.pendingApproval = new PendingApproval(path, revision);
-                }
-            }
-            return AgentToolResult.Control.PAUSE;
-        }
         if ("request_user_choice".equals(toolName) || "ask_user".equals(toolName)) {
             return AgentToolResult.Control.PAUSE;
         }
@@ -766,7 +624,7 @@ public final class ClientAgentManager {
                 if (!sameProject) {
                     return;
                 }
-                boolean waitingForUser = ClientSessionState.hasAnyPendingPatch() || ClientSessionState.hasPendingChoice();
+                boolean waitingForUser = ClientSessionState.hasPendingChoice();
                 if (reason != AgentEvent.EndReason.ABORTED && reason != AgentEvent.EndReason.PAUSED
                         && !waitingForUser && session.agent.hasQueuedMessages()) {
                     // Messages steered after the agent's last check: run them now instead of
@@ -777,10 +635,6 @@ public final class ClientAgentManager {
                     ClientSessionState.setStatus("planning");
                     startRun(session, next, () -> promptAgent(session, next, queued));
                     return;
-                }
-                // Not after a failed run: a rejected auto-apply would otherwise retry forever.
-                if (reason != AgentEvent.EndReason.ERROR) {
-                    maybeAutoApplyPendingPatch();
                 }
                 if (reason != AgentEvent.EndReason.ABORTED && reason != AgentEvent.EndReason.PAUSED
                         && reason != AgentEvent.EndReason.ERROR && !waitingForUser) {
@@ -1234,9 +1088,6 @@ public final class ClientAgentManager {
     private static String statusAfterToolCalls() {
         if (ClientSessionState.hasPendingChoice()) {
             return "awaiting_choice";
-        }
-        if (ClientSessionState.hasPendingPatch()) {
-            return "awaiting_confirm";
         }
         return "thinking";
     }
@@ -1816,18 +1667,6 @@ public final class ClientAgentManager {
         restoreSession(latestEntry.id());
     }
 
-    public static void maybeAutoApplyPendingPatch() {
-        if (!P2SClientConfig.getAutoApplyPatch() || !ClientSessionState.hasAnyPendingPatch()) {
-            return;
-        }
-        synchronized (LOCK) {
-            if (currentSession == null || currentSession.runs.isRunning()) {
-                return;
-            }
-        }
-        submitPatchApplyAll();
-    }
-
     public static void restoreSession(String sessionId) {
         if (sessionId == null || P2SBackport.isBlank(sessionId)) {
             return;
@@ -2208,8 +2047,7 @@ public final class ClientAgentManager {
     }
 
     private static ClientPersistentMemoryManager.UpdateInput collectPersistentMemoryUpdateInput(LocalSession session) {
-        if (session == null || session.agent == null
-                || ClientSessionState.hasAnyPendingPatch() || ClientSessionState.hasPendingChoice()) {
+        if (session == null || session.agent == null || ClientSessionState.hasPendingChoice()) {
             return null;
         }
 
@@ -2323,55 +2161,15 @@ public final class ClientAgentManager {
         }
     }
 
-    private static final class PendingApproval {
-        private final String path;
-        private final String revision;
-
-        private PendingApproval(String path, String revision) {
-            path = path == null ? "" : path;
-            revision = revision == null ? "" : revision;
-            this.path = path;
-            this.revision = revision;
-        }
-
-        public String path() {
-            return path;
-        }
-
-        public String revision() {
-            return revision;
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof PendingApproval)) return false;
-            PendingApproval other = (PendingApproval) o;
-            return java.util.Objects.equals(this.path, other.path) && java.util.Objects.equals(this.revision, other.revision);
-        }
-
-        @Override
-        public int hashCode() {
-            return java.util.Objects.hash(path, revision);
-        }
-
-        @Override
-        public String toString() {
-            return "PendingApproval[path=" + this.path + ", revision=" + this.revision + "]";
-        }
-    }
     private static final class LocalSession {
         String id;
         AgentRunGuard runs;
         Agent agent;
         ClientContextWindow contextWindow;
-        /** Fences harness work outside the agent loop (compaction, approval receipts). */
+        /** Fences harness work outside the agent loop (compaction). */
         AbortSignal runSignal;
         RunIdentity activeRun;
-        PendingApproval pendingApproval;
         final List<QueuedEntry> queuedUserEntries = new ArrayList<>();
-        /** Player decisions on staged files, reported to the model once none are left pending. */
-        final List<String> reviewDecisions = new ArrayList<>();
         /** Values scripts keep across calls (store/load); saved with the session. */
         final Map<String, JsonElement> scriptStore = new ConcurrentHashMap<>();
         ClientSessionState.SessionViewSnapshot lastView;

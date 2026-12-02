@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased 直接执行工作流与 Studio 精简
+
+- **直接执行 + Undo/Checkpoint 安全网**：移除原先外挂在 Agent 循环之外的“暂存（staging）→ 待审队列 → Apply/Discard → 伪造用户审批续聊”状态机，回归纯粹的 `pi-agent-core` 工具执行循环；所有通过校验的工作区写入（`write`、`edit`、`set_part`、`script`、`sh`、`propose_patch` 以及 Studio 文件内联编辑）直接提交并即时应用到 Minecraft 世界，自动记录组合感知的 `Undo`/`Redo` 与 `Checkpoint`，并在 `commit_capture_refactor` 注入 `_state_overrides` 时同步更新世界方块状态。
+- **Studio 与设置界面精简**：移除独立的「待审变更」页面（`WbReviewView`）、聊天页待审横幅、预览窗提案开关以及过时的 `autoApplyPatch`/`confirmRequired`/`riskAutoApplyThreshold` 配置控件（保留 JSON 配置、网络协议字段和验收桥接兼容）；Studio 导航收敛为 5 个阶段（`Alt+1~5`），文件内联编辑改为直接「保存并应用」。
+- **单测与实机验收同步**：更新 `AgentToolsV2Test` 及 MC `1.21` `--suite edge-ux` 实机验收流程，验证直接写入、多文件叠加雕刻组合撤销/重做、>42KB 文件内联保存即时放置与撤销以及捕获重构闭环。
+
 ## 2026-12-01 v1.1.2 多文件合成撤销、预览闪退修复与 Studio 交互稳定性加固
 
 - **预览渲染闪退修复（1.15.2–1.21.11）**：修复待审预览同时包含半透明虚影方块与拆除/空气雕刻线框时，因复用已冲刷的 `RenderType.lines()` `VertexConsumer` 引发 `IllegalStateException: Not building!` 客户端崩溃的问题；`GhostBlockRenderer` 改为先虚影方块、后线框两趟批处理绘制。

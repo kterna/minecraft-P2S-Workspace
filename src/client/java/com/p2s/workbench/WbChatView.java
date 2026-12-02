@@ -74,7 +74,6 @@ public final class WbChatView {
             int h,
             double mx,
             double my,
-            Runnable onGoReview,
             Runnable onGoProjects
     ) {
         P2SWidgetCompat.setVisible(inputBox, true);
@@ -110,18 +109,16 @@ public final class WbChatView {
         int titleAvail = Math.max(40, rightX - (x + 10) - 6);
         gfx.drawString(font, WbUi.clip(font, titleText + sizeMeta, titleAvail), x + 10, y + 9, WbUi.c("text"), false);
 
-        // Compute bottom areas (Queue bar + Attachments + Pending/Choice quick bar + Composer)
+        // Compute bottom areas (Queue bar + Attachments + Choice quick bar + Composer)
         List<ClientSessionState.QueuedMessageInfo> queued = ClientSessionState.getQueuedMessages();
         boolean running = ClientAgentManager.isAgentRunning();
         boolean hasChoice = ClientSessionState.hasPendingChoice();
-        boolean hasPending = ClientSessionState.hasAnyPendingPatch();
 
         int composerH = 50 + (attachedPaths.isEmpty() ? 0 : 18);
         int queueH = queued.isEmpty() ? 0 : (16 + queued.size() * 18 + 6);
-        int pendingBannerH = (!running && hasPending) ? 26 : 0;
         int choiceH = hasChoice ? estimateChoiceBannerH(w - 16) : 0;
 
-        int footerTop = y + h - composerH - queueH - pendingBannerH - choiceH;
+        int footerTop = y + h - composerH - queueH - choiceH;
         listX = x + 8;
         listY = y + topBarH + 4;
         listW = Math.max(80, w - 16);
@@ -146,10 +143,6 @@ public final class WbChatView {
         if (hasChoice) {
             renderChoiceBanner(gfx, regions, x + 8, cursorY, w - 16, choiceH - 4, mx, my);
             cursorY += choiceH;
-        }
-        if (pendingBannerH > 0) {
-            renderPendingBanner(gfx, regions, x + 8, cursorY, w - 16, pendingBannerH - 4, mx, my, onGoReview);
-            cursorY += pendingBannerH;
         }
         if (!queued.isEmpty()) {
             renderQueueBar(gfx, regions, x + 8, cursorY, w - 16, queueH - 4, queued, mx, my);
@@ -707,32 +700,6 @@ public final class WbChatView {
             ox += bw + 4;
         }
         return 14 + font.lineHeight + rows * 20 + 24;
-    }
-
-    private void renderPendingBanner(
-            P2SGfx gfx,
-            WbUi.Regions regions,
-            int x,
-            int y,
-            int w,
-            int h,
-            double mx,
-            double my,
-            Runnable onGoReview
-    ) {
-        int count = ClientSessionState.getPendingWorkspacePaths().size();
-        WbUi.accentCard(gfx, x, y, w, h, "inset", "warning");
-        String txt = P2SI18n.tr("screen.p2s.wb.chat.pending_banner", count).getString();
-        String applyTxt = P2SI18n.tr("screen.p2s.wb.apply_all", count).getString();
-        String revTxt = P2SI18n.tr("screen.p2s.wb.chat.go_review").getString();
-        int btnApplyW = Math.max(76, font.width(applyTxt) + 14);
-        int btnRevW = Math.max(58, font.width(revTxt) + 14);
-        gfx.drawString(font, WbUi.clip(font, txt, Math.max(40, w - btnApplyW - btnRevW - 24)), x + 8, y + 7, WbUi.c("warning"), false);
-
-        WbUi.button(gfx, regions, font, mx, my, x + w - 6 - btnRevW, y + 3, btnRevW, 16,
-                revTxt, null, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false, null, onGoReview);
-        WbUi.button(gfx, regions, font, mx, my, x + w - 10 - btnRevW - btnApplyW, y + 3, btnApplyW, 16,
-                applyTxt, null, WbUi.ButtonStyle.PRIMARY, true, false, null, ClientAgentManager::submitPatchApplyAll);
     }
 
     private void renderQueueBar(
