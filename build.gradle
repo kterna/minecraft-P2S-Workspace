@@ -10,7 +10,7 @@ plugins {
 version = project.mod_version
 group = project.maven_group
 
-def configuredVersions = (new JsonSlurper().parseText(file('settings.json').text).versions ?: []) as List<String>
+def configuredVersions = subprojects.collect { it.name }
 
 tasks.register('buildAndGather') {
 	configuredVersions.each { versionName ->

@@ -23,10 +23,29 @@ pluginManagement {
 	}
 }
 
+plugins {
+	id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
 rootProject.name = 'minecraft-P2S-Workspace'
 
 def settings = new JsonSlurper().parseText(file('settings.json').text)
-for (String version : settings.versions) {
+def allVersions = (settings.versions ?: []) as List<String>
+
+// Optional local filter for faster IntelliJ IDEA sync (e.g. put `p2s.versions=1.21` in local.properties
+// or pass `-Pp2s.versions=1.21,26.3`). Unset / blank loads all 16 versions (used by CI & full builds).
+def localProps = new Properties()
+def localPropsFile = file('local.properties')
+if (localPropsFile.isFile()) {
+	localPropsFile.withInputStream { localProps.load(it) }
+}
+def versionFilterRaw = (providers.gradleProperty('p2s.versions').orNull ?: localProps.getProperty('p2s.versions', '')).trim()
+def enabledVersions = versionFilterRaw ? versionFilterRaw.split(',').collect { it.trim() }.findAll { it } : allVersions
+
+for (String version : enabledVersions) {
+	if (!allVersions.contains(version)) {
+		throw new GradleException("Unknown Minecraft version '${version}' in p2s.versions (expected one of ${allVersions})")
+	}
 	include(":$version")
 
 	def proj = project(":$version")

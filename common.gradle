@@ -240,7 +240,7 @@ tasks.withType(JavaCompile).configureEach {
 java {
 	withSourcesJar()
 
-	if (targetJava == 8 || targetJava > 21) {
+	if (targetJava == 8 || targetJava > 21 || JavaVersion.current().majorVersion.toInteger() < targetJava) {
 		toolchain {
 			languageVersion = JavaLanguageVersion.of(targetJava)
 		}
