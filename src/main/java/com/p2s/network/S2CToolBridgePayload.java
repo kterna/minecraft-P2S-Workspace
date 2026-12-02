@@ -13,7 +13,7 @@ public final class S2CToolBridgePayload implements P2SPacket {
         this.error = error;
     }
 
-    public static final int MAX_RESPONSE_CHARS = 262_144;
+    public static final int MAX_RESPONSE_CHARS = 32_767;
     public static final int SAFE_PACKET_JSON_CHARS = 12_000;
     public static final int SAFE_PACKET_JSON_BYTES = 24_000;
 

@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-03 v1.1.4 修复大工作区同步数据包超 32767 字符断连问题
+
+- **严格遵守 32767 字符线缆上限**：修复 `S2CSessionSyncPayload` 在当前工作区 TOML 超过 32,767 字符（如 42KB）时因上限设为 65,536 而跳过 GZIP 压缩、导致运行环境触发 `EncoderException: String too big (max 32767)` 并踢出客户端的问题；同步收紧 `C2SSessionActionPayload`（增加超限自动 `@p2s-gzip@` 压缩/解压）与 `S2CToolBridgePayload.MAX_RESPONSE_CHARS` 至 `32767`，并为 `encodeLargeJson` 补齐 UTF-8 字节长度校验与安全回退。
+- **单元测试加固**：在 `PacketBridgeSafetyTest` 中新增 >42KB `currentWorkspaceToml` 压缩往返与全字段 `<= 32767` 断言，通过 MC `1.16.5`、`1.21`、`26.2` 编译与全量单元测试。
+
 ## 2026-12-02 v1.1.3 图像输入与图像工坊、直接执行工作流及 26.3/构建兼容性修复
 
 - **聊天图片粘贴与四协议多模态发送**：对话构建页支持 `Ctrl+V` / 按钮直接粘贴剪贴板图片（单条最多 4 张，支持纯图或图文混发、缩略图预览、大图 Lightbox 放大与单张移除）；`OpenAI Chat Completions`、`OpenAI Responses`、`Anthropic Messages`、`Google Gemini` 四套传输协议统一支持多模态图片编码，按需从本地 `config/p2s_images_v1/` 读取 base64（仅最近 3 条含图消息携带完整图像数据，会话 JSON 只存图片元数据不存 base64）。

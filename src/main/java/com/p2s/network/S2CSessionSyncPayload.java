@@ -96,8 +96,8 @@ public final class S2CSessionSyncPayload implements P2SPacket {
         buf.writeUtf(PacketTextSafety.clampUtf(pendingRisk, 32), 32);
         buf.writeVarInt(pendingChangedBlocks);
         buf.writeUtf(encodeLargeJson(checkpointsJson, 16384, "[]"), 16384);
-        buf.writeUtf(encodeLargeJson(currentWorkspaceToml, 65536, ""), 65536);
-        buf.writeUtf(encodeLargeJson(workspaceFilesJson, 32767, "[]"), 32767);
+        buf.writeUtf(encodeLargeJson(currentWorkspaceToml, MAX_WIRE_UTF_CHARS, ""), MAX_WIRE_UTF_CHARS);
+        buf.writeUtf(encodeLargeJson(workspaceFilesJson, MAX_WIRE_UTF_CHARS, "[]"), MAX_WIRE_UTF_CHARS);
     }
 
     public static S2CSessionSyncPayload read(P2SPacketBuf buf) {
@@ -128,40 +128,45 @@ public final class S2CSessionSyncPayload implements P2SPacket {
                 buf.readUtf(32),
                 buf.readVarInt(),
                 decodeLargeJson(buf.readUtf(16384), "[]"),
-                decodeLargeJson(buf.readUtf(65536), ""),
-                decodeLargeJson(buf.readUtf(32767), "[]")
+                decodeLargeJson(buf.readUtf(MAX_WIRE_UTF_CHARS), ""),
+                decodeLargeJson(buf.readUtf(MAX_WIRE_UTF_CHARS), "[]")
         );
     }
 
+    static final int MAX_WIRE_UTF_CHARS = 32767;
     private static final String COMPRESSED_PREFIX = "@p2s-gzip@";
 
     private static String fitDisplayText(String value, int maxLength) {
         if (value == null || value.isEmpty() || maxLength <= 0) {
             return "";
         }
-        int maxBytes = maxLength > Integer.MAX_VALUE / 3 ? Integer.MAX_VALUE : maxLength * 3;
-        if (value.length() <= maxLength && PacketTextSafety.utf8Length(value) <= maxBytes) {
+        int effectiveMax = Math.min(maxLength, MAX_WIRE_UTF_CHARS);
+        int maxBytes = effectiveMax > Integer.MAX_VALUE / 3 ? Integer.MAX_VALUE : effectiveMax * 3;
+        if (value.length() <= effectiveMax && PacketTextSafety.utf8Length(value) <= maxBytes) {
             return value;
         }
-        if (maxLength <= 3) {
-            return PacketTextSafety.clampUtf(value, maxLength);
+        if (effectiveMax <= 3) {
+            return PacketTextSafety.clampUtf(value, effectiveMax);
         }
-        return PacketTextSafety.clampUtf(value, maxLength - 3) + "...";
+        return PacketTextSafety.clampUtf(value, effectiveMax - 3) + "...";
     }
 
     private static String encodeLargeJson(String value, int maxLength, String fallback) {
-        String normalized = value == null ? fallback : value;
+        String safeFallback = fallback == null ? "" : fallback;
+        int effectiveMax = Math.max(0, Math.min(maxLength, MAX_WIRE_UTF_CHARS));
+        String normalized = value == null ? safeFallback : value;
         if (normalized == null || normalized.isEmpty()) {
-            return fallback == null ? "" : fallback;
+            return PacketTextSafety.clampUtf(safeFallback, effectiveMax);
         }
-        if (normalized.length() <= maxLength) {
+        int maxBytes = effectiveMax > Integer.MAX_VALUE / 3 ? Integer.MAX_VALUE : effectiveMax * 3;
+        if (normalized.length() <= effectiveMax && PacketTextSafety.utf8Length(normalized) <= maxBytes) {
             return normalized;
         }
         String compressed = compressToTaggedBase64(normalized);
-        if (compressed != null && compressed.length() <= maxLength) {
+        if (compressed != null && compressed.length() <= effectiveMax) {
             return compressed;
         }
-        return fallback == null ? "" : fallback;
+        return PacketTextSafety.clampUtf(safeFallback, effectiveMax);
     }
 
     private static String decodeLargeJson(String value, String fallback) {

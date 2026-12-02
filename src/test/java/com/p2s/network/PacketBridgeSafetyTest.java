@@ -102,32 +102,104 @@ class PacketBridgeSafetyTest {
             oversizedAction.append("中");
         }
         RecordingBuf actionBuf = new RecordingBuf();
-        new C2SSessionActionPayload(oversizedAction.toString(), multibyte.toString()).write(actionBuf);
+        String multibyteStr = multibyte.toString();
+        new C2SSessionActionPayload(oversizedAction.toString(), multibyteStr).write(actionBuf);
         assertEquals(32, actionBuf.strings.get(0).length());
-        assertEquals(40_000, actionBuf.strings.get(1).length());
+        assertTrue(actionBuf.strings.get(1).length() <= 32767, "C2SSessionActionPayload wire string must stay <= 32767");
         assertTrue(actionBuf.maxLengths.stream().allMatch(Boolean::booleanValue));
+        assertTrue(actionBuf.allWithin32767());
+        C2SSessionActionPayload roundTrippedAction = C2SSessionActionPayload.read(actionBuf.forRead());
+        assertEquals(multibyteStr, roundTrippedAction.payload());
 
         RecordingBuf bridgeBuf = new RecordingBuf();
-        new C2SToolBridgePayload(multibyte.substring(0, 200), multibyte.substring(0, 200), multibyte.toString())
+        new C2SToolBridgePayload(multibyte.substring(0, 200), multibyte.substring(0, 200), multibyteStr)
                 .write(bridgeBuf);
         assertEquals(128, bridgeBuf.strings.get(0).length());
         assertEquals(128, bridgeBuf.strings.get(1).length());
         assertEquals(32767, bridgeBuf.strings.get(2).length());
         assertTrue(bridgeBuf.maxLengths.stream().allMatch(Boolean::booleanValue));
+        assertTrue(bridgeBuf.allWithin32767());
+    }
+
+    @Test
+    void s2cSessionSyncCompressesLargeWorkspaceTomlWithin32767WireLimit() {
+        StringBuilder toml = new StringBuilder("[structure]\nname = \"cottage\"\n");
+        for (int i = 0; i < 900; i++) {
+            toml.append("[[parts.wall_").append(i).append(".ops]]\n")
+                    .append("op = \"box\"\nblock = \"minecraft:spruce_planks\"\n")
+                    .append("from = [0, 0, ").append(i).append("]\nto = [4, 3, ").append(i).append("]\n");
+        }
+        String largeToml = toml.toString();
+        assertTrue(largeToml.length() > 42_000, "Test TOML must reproduce >42k char payload");
+
+        S2CSessionSyncPayload original = new S2CSessionSyncPayload(
+                true, true, "sess-1", "proj-1", "Cottage", "desc",
+                10, 64, -20, true, 26, 31, 52, "main.toml", 12, 4200,
+                "parts", "summary", "IDLE", "rev-30",
+                false, "", "", "", 0,
+                "[]", largeToml, "[{\"path\":\"main.toml\"}]"
+        );
+
+        RecordingBuf buf = new RecordingBuf();
+        original.write(buf);
+        assertTrue(buf.maxLengths.stream().allMatch(Boolean::booleanValue));
+        assertTrue(buf.allWithin32767(), "Every wire string in S2CSessionSyncPayload must be <= 32767 chars");
+
+        S2CSessionSyncPayload decoded = S2CSessionSyncPayload.read(buf.forRead());
+        assertEquals(largeToml, decoded.currentWorkspaceToml());
+        assertEquals("main.toml", decoded.selectedWorkspacePath());
+        assertEquals("[{\"path\":\"main.toml\"}]", decoded.workspaceFilesJson());
     }
 
     private static final class RecordingBuf implements P2SPacketBuf {
+        final List<Boolean> booleans = new ArrayList<>();
+        final List<Integer> ints = new ArrayList<>();
+        final List<Integer> varInts = new ArrayList<>();
         final List<String> strings = new ArrayList<>();
+        final List<Integer> declaredMaxLengths = new ArrayList<>();
         final List<Boolean> maxLengths = new ArrayList<>();
 
-        @Override public void writeBoolean(boolean value) {}
+        boolean allWithin32767() {
+            for (int i = 0; i < strings.size(); i++) {
+                String s = strings.get(i);
+                int max = declaredMaxLengths.get(i);
+                if (max > 32767 || s.length() > 32767 || s.getBytes(StandardCharsets.UTF_8).length > 32767 * 3) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        P2SPacketBuf forRead() {
+            return new P2SPacketBuf() {
+                int bi, ii, vi, si;
+                @Override public void writeBoolean(boolean value) {}
+                @Override public boolean readBoolean() { return booleans.get(bi++); }
+                @Override public void writeInt(int value) {}
+                @Override public int readInt() { return ints.get(ii++); }
+                @Override public void writeVarInt(int value) {}
+                @Override public int readVarInt() { return varInts.get(vi++); }
+                @Override public void writeUtf(String value, int maxLength) {}
+                @Override public String readUtf(int maxLength) {
+                    String s = strings.get(si++);
+                    assertTrue(maxLength <= 32767, "readUtf maxLength must be <= 32767");
+                    assertTrue(s.length() <= maxLength, "readUtf string exceeded maxLength");
+                    return s;
+                }
+                @Override public void writeBlockPos(BlockPos pos) {}
+                @Override public BlockPos readBlockPos() { return BlockPos.ZERO; }
+            };
+        }
+
+        @Override public void writeBoolean(boolean value) { booleans.add(value); }
         @Override public boolean readBoolean() { return false; }
-        @Override public void writeInt(int value) {}
+        @Override public void writeInt(int value) { ints.add(value); }
         @Override public int readInt() { return 0; }
-        @Override public void writeVarInt(int value) {}
+        @Override public void writeVarInt(int value) { varInts.add(value); }
         @Override public int readVarInt() { return 0; }
         @Override public void writeUtf(String value, int maxLength) {
             strings.add(value);
+            declaredMaxLengths.add(maxLength);
             maxLengths.add(value.length() <= maxLength
                     && value.getBytes(StandardCharsets.UTF_8).length <= maxLength * 3);
         }
