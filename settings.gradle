@@ -23,6 +23,8 @@ pluginManagement {
 	}
 }
 
+rootProject.name = 'minecraft-P2S-Workspace'
+
 def settings = new JsonSlurper().parseText(file('settings.json').text)
 for (String version : settings.versions) {
 	include(":$version")

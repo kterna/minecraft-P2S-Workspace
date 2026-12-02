@@ -16,10 +16,12 @@
 当前主要用户入口是：**全屏 Studio 工作台（默认热键 `O`，`26.2+` 为 `K`） + 选区物品 + 项目/工作区 UI**（经典三栏聊天界面保留在工作台 `⋯` 菜单中）。
 
 ## 构建、测试与开发命令
-- `./gradlew build`：构建所有已配置的 Minecraft 版本，并将发布产物收集到 `build/libs`。
+- `./gradlew build`：构建并测试所有已配置的 16 个 Minecraft 版本，并将发布产物收集到 `build/libs`。
 - `./gradlew buildAndGather`：根构建中使用的显式产物收集任务。
-- `./gradlew :1.21:runServer`：启动 1.21 开发服务器。
-- `./gradlew :1.21.1:runServer`：启动 1.21.1 开发服务器。
+- `./gradlew :<version>:runClient`：启动指定版本（如 `1.21`、`1.21.1`、`26.3`）开发客户端。
+- `./gradlew :<version>:runServer`：启动指定版本开发服务器。
+- `./gradlew :<version>:test`：运行指定版本单元测试。
+- IntelliJ IDEA 共享运行配置位于 `.run/*.run.xml`（按 `Client` / `Server` / `Build & Test` 分组覆盖全部 16 个版本），打开项目并重新同步 Gradle 后即可在顶部运行栏直接使用。
 
 GitHub Actions 中的 `build.yml` 会安装 JDK `8` / `25` / `21` 并执行 `./gradlew build`；`release-on-tag.yml` 会在 `v*` tag 推送时执行相同全版本构建并上传 `build/libs/*.jar`。
 
@@ -29,7 +31,7 @@ GitHub Actions 中的 `build.yml` 会安装 JDK `8` / `25` / `21` 并执行 `./g
 Gradle 当前没有强制格式化器。较新的 Java 文件大多使用 4 空格缩进，但部分旧文件仍保留制表符；修改代码时请遵循所在文件的本地风格，不要顺手重排无关内容。
 
 ## 测试规范
-共享 JUnit 5 回归测试位于 `src/test/java`，由 `common.gradle` 接入两个版本的 `test` / `build`。目前覆盖 Agent 核心循环（事件顺序、工具调度屏障、暂停与停止、插话与排队）、取消信号竞态、SSE 解析与工具参数校验、会话记录编解码、上下文配对修复与裁剪、运行归属、延迟回调失效、客户端会话快照隔离、工具协议兼容及权限边界。此外覆盖 v2 工具：脚本源码修正（Rhino 1.9 的循环与 `const` 问题）、脚本沙箱（超时、停止、事务、`batch` 并发）、`geo` 几何、`sh` 命令与提交规则、虚拟文件系统与事务、工作区文档模型、补丁合成、v2 工具目录与扩展注册、v2 工具接线。依赖完整游戏初始化的部分（补丁校验与方块差异、世界读取、界面）只能在游戏内验证。Agent 核心结构与迁移记录见 `docs/architecture/agent-runtime-migration.md`。共享测试资源位于 `src/test/resources`，其中旧工具定义快照用于核对重构前后的协议兼容性。请将 `./gradlew build` 视为最低验证门槛；构建和测试均需 Java 21 JDK。然后在对应版本的开发服务器中手动验证受影响的游戏内流程或 UI 流程，尤其是：
+共享 JUnit 5 回归测试位于 `src/test/java`，由 `common.gradle` 接入全部 16 个版本的 `test` / `build`。目前覆盖 Agent 核心循环（事件顺序、工具调度屏障、暂停与停止、插话与排队）、取消信号竞态、SSE 解析与工具参数校验、会话记录编解码、上下文配对修复与裁剪、运行归属、延迟回调失效、客户端会话快照隔离、工具协议兼容及权限边界。此外覆盖 v2 工具：脚本源码修正（Rhino 1.9 的循环与 `const` 问题）、脚本沙箱（超时、停止、事务、`batch` 并发）、`geo` 几何、`sh` 命令与提交规则、虚拟文件系统与事务、工作区文档模型、补丁合成、v2 工具目录与扩展注册、v2 工具接线。依赖完整游戏初始化的部分（补丁校验与方块差异、世界读取、界面）只能在游戏内验证。Agent 核心结构与迁移记录见 `docs/architecture/agent-runtime-migration.md`。共享测试资源位于 `src/test/resources`，其中旧工具定义快照用于核对重构前后的协议兼容性。请将 `./gradlew build` 视为最低验证门槛；构建和测试均需 Java 21 JDK。然后在对应版本的开发服务器中手动验证受影响的游戏内流程或 UI 流程，尤其是：
 
 - 项目创建 / 打开 / 重命名
 - 工作区浏览、创建、保存、重命名、删除
@@ -44,10 +46,10 @@ Gradle 当前没有强制格式化器。较新的 Java 文件大多使用 4 空�
 ## 常用提权命令集合
 在 Codex CLI / 受限沙箱环境里，以下命令经常因为写入 Gradle 缓存、`.git/` 索引锁或只读目录而需要提权。优先申请**窄前缀**，不要申请过宽的规则。
 
-- 编译 / 构建：`./gradlew build`、`./gradlew :1.21:compileClientJava`、`./gradlew :1.21.1:compileClientJava`
-- 运行调试：`./gradlew :1.21:runServer`、`./gradlew :1.21.1:runServer`
+- 编译 / 构建：`./gradlew build`、`./gradlew :<version>:compileClientJava`（如 `:1.21:compileClientJava`、`:26.3:compileClientJava`）
+- 运行调试：`./gradlew :<version>:runClient`、`./gradlew :<version>:runServer`
 - Git 写操作：`git add -A`、`git commit -m "..."`；只有用户明确要求发布时再执行 `git push`
-- 常见窄前缀：`["./gradlew","build"]`、`["./gradlew",":1.21:runServer"]`、`["./gradlew",":1.21.1:runServer"]`、`["git","commit"]`、`["git","push"]`
+- 常见窄前缀：`["./gradlew","build"]`、`["./gradlew",":1.21:runClient"]`、`["./gradlew",":1.21:runServer"]`、`["git","commit"]`、`["git","push"]`
 - 注意事项：`.git/` 与仓库内 `.codex/` 往往默认受保护；需要修改 skill / agent 元数据时，预期会再次触发提权
 - 禁止事项：不要为破坏性命令申请宽前缀；不要把 heredoc / 整段脚本本身当成 `prefix_rule`
 
