@@ -141,15 +141,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         double vpWFrac = (previewWindow.vx2() - previewWindow.vx1()) / Math.max(1.0, (double) this.width);
         double vpHFrac = (previewWindow.vy2() - previewWindow.vy1()) / Math.max(1.0, (double) this.height);
         double aspect = (double) this.width / Math.max(1.0, this.height);
-        double fovY = previewWindow.isUserPreferPlayerView()
-                ? P2SClientLifecycleCompat.fovDegrees(this.minecraft)
-                : OrbitCamera.PREVIEW_FOV_DEG;
-        OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, fovY);
-        OrbitCamera.syncPreviewRegion(previewWindow.isUserPreferPlayerView());
+        OrbitCamera.updateViewportMetrics(vpWFrac, vpHFrac, aspect, OrbitCamera.PREVIEW_FOV_DEG);
+        OrbitCamera.syncPreviewRegion(false);
     }
 
     private void ensureRegionPreviewActive() {
-        if (!stage.showsPreview || previewWindow.isCollapsed() || previewWindow.isUserPreferPlayerView()) {
+        if (!stage.showsPreview || previewWindow.isCollapsed()) {
             return;
         }
         int railW = this.width < 680 ? 102 : 130;
@@ -1109,10 +1106,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         double ndcX = (vpCenterX - this.width * 0.5) / (this.width * 0.5);
         double ndcY = (this.height * 0.5 - vpCenterY) / (this.height * 0.5);
         double aspect = (double) this.width / Math.max(1.0, this.height);
-        double fovY = previewWindow.isUserPreferPlayerView()
-                ? P2SClientLifecycleCompat.fovDegrees(this.minecraft)
-                : OrbitCamera.PREVIEW_FOV_DEG;
-        return new double[]{ndcX, ndcY, aspect, fovY};
+        return new double[]{ndcX, ndcY, aspect, OrbitCamera.PREVIEW_FOV_DEG};
     }
 
     public static double[] activePreviewViewportParams() {

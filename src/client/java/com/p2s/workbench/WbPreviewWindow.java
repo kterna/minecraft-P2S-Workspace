@@ -24,7 +24,6 @@ import java.util.List;
 public final class WbPreviewWindow {
     private boolean collapsed;
     private boolean dragging;
-    private boolean userPreferPlayerView;
 
     // Outer card bounds
     private int cardX;
@@ -48,14 +47,6 @@ public final class WbPreviewWindow {
             dragging = false;
             OrbitCamera.endDrag();
         }
-    }
-
-    public boolean isUserPreferPlayerView() {
-        return userPreferPlayerView;
-    }
-
-    public void setUserPreferPlayerView(boolean preferPlayerView) {
-        this.userPreferPlayerView = preferPlayerView;
     }
 
     public void toggleCollapsed() {
@@ -187,7 +178,6 @@ public final class WbPreviewWindow {
                 P2SI18n.tr("screen.p2s.wb.preview.reset_short").getString(),
                 null, WbUi.ButtonStyle.SECONDARY, canReset, false,
                 P2SI18n.tr("screen.p2s.wb.world.reset"), () -> {
-                    userPreferPlayerView = false;
                     if (!OrbitCamera.focusDefaultRegion()) {
                         OrbitCamera.stop();
                     }
@@ -258,10 +248,7 @@ public final class WbPreviewWindow {
             int pBd = (act || hov) ? WbUi.c("accent") : borderCol;
             WbUi.box(gfx, px, py, pw, 13, pBg, pBd);
             gfx.drawString(font, label, px + 4, py + 3, act ? WbUi.c("accent") : overlayFg, false);
-            regions.addClick(px, py, pw, 13, () -> {
-                userPreferPlayerView = false;
-                OrbitCamera.applyPreset(p);
-            });
+            regions.addClick(px, py, pw, 13, () -> OrbitCamera.applyPreset(p));
             px += pw + 3;
         }
 
@@ -295,29 +282,10 @@ public final class WbPreviewWindow {
         int fw = cardW - 14;
         int bottomLimit = cardY + cardH - 4;
 
-        // Top footer row: live project block count on left, camera mode toggle on right
-        String modeStr = P2SI18n.tr(OrbitCamera.active() ? "screen.p2s.wb.preview.region" : "screen.p2s.wb.preview.player").getString();
-        int modeW = Math.min(82, font.width(modeStr) + 10);
-        int mxRight = fx + fw - modeW;
-        if (modeW + 40 < fw) {
-            WbUi.button(gfx, regions, font, mx, my, mxRight, y - 1, modeW, 13,
-                    modeStr, null, OrbitCamera.active() ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.GHOST,
-                    true, OrbitCamera.active(), P2SI18n.tr("screen.p2s.wb.preview.mode_tip"), () -> {
-                        if (OrbitCamera.active()) {
-                            userPreferPlayerView = true;
-                            OrbitCamera.stop();
-                        } else {
-                            userPreferPlayerView = false;
-                            OrbitCamera.focusDefaultRegion();
-                        }
-                    });
-        }
-
         String primary = !ClientSessionState.hasProject()
                 ? P2SI18n.tr("screen.p2s.wb.preview.no_project").getString()
                 : P2SI18n.tr("screen.p2s.wb.preview.total_blocks", ClientSessionState.getTotalBlocks()).getString();
-        int primaryMaxW = Math.max(40, fw - modeW - 8);
-        gfx.drawString(font, WbUi.clip(font, primary, primaryMaxW), fx, y + 1, WbUi.c("text"), false);
+        gfx.drawString(font, WbUi.clip(font, primary, fw), fx, y + 1, WbUi.c("text"), false);
 
         int curY = y + 16;
         if (curY + font.lineHeight <= bottomLimit) {
@@ -335,7 +303,6 @@ public final class WbPreviewWindow {
         }
         if (button == P2SInputCompat.MOUSE_MIDDLE) {
             dragging = false;
-            userPreferPlayerView = false;
             if (!OrbitCamera.focusDefaultRegion()) {
                 OrbitCamera.stop();
             }
@@ -343,7 +310,6 @@ public final class WbPreviewWindow {
         }
         if (button == P2SInputCompat.MOUSE_LEFT || button == P2SInputCompat.MOUSE_RIGHT) {
             dragging = true;
-            userPreferPlayerView = false;
             OrbitCamera.beginDrag();
             return true;
         }

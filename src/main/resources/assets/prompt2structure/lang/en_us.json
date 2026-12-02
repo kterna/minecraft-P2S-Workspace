@@ -688,5 +688,16 @@
   "screen.p2s.wb.settings.img_model": "Image Model ID",
   "screen.p2s.wb.settings.img_size": "Default Size",
   "screen.p2s.wb.settings.img_max_edge": "Max Upload Edge",
-  "screen.p2s.wb.settings.img_hint": "Supports OpenAI Images, Gemini Native, and OpenAI Chat-compatible image endpoints; blank URL/Key inherits main LLM."
+  "screen.p2s.wb.settings.img_hint": "Supports OpenAI Images, Gemini Native, and OpenAI Chat-compatible image endpoints; blank URL/Key inherits main LLM.",
+  "screen.p2s.wb.settings.example_url": "Example URL: %s",
+  "screen.p2s.wb.settings.fill_example": "Fill Example",
+  "screen.p2s.wb.settings.fetch_models": "Fetch",
+  "screen.p2s.wb.settings.fetching_short": "…",
+  "screen.p2s.wb.settings.fetch_models_tip": "Query the current API's /models endpoint to pick a model",
+  "screen.p2s.wb.settings.fetching_models": "Fetching available models from /models…",
+  "screen.p2s.wb.settings.models_loaded": "Loaded %s model(s) — click one below to select",
+  "screen.p2s.wb.settings.models_failed": "Failed to fetch models: %s",
+  "screen.p2s.wb.settings.models_filter_hint": "Filter models by keyword (e.g. gpt, claude, gemini, image)…",
+  "screen.p2s.wb.settings.models_empty": "No matching models",
+  "screen.p2s.wb.settings.model_selected": "Selected model: %s"
 }

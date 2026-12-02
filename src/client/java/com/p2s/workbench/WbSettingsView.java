@@ -6,7 +6,9 @@ import com.p2s.P2SClientConfig;
 import com.p2s.P2SI18n;
 import com.p2s.agent.llm.ImageGenProtocol;
 import com.p2s.agent.llm.LlmApi;
+import com.p2s.agent.llm.ModelListClient;
 import com.p2s.agent.llm.ThinkingLevel;
+import com.p2s.compat.P2SClientLifecycleCompat;
 import com.p2s.compat.P2SGameCompat;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SInputCompat;
@@ -16,6 +18,7 @@ import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.SkillStore;
 import com.p2s.theme.P2STheme;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -30,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Studio Stage 6: Unified Settings Hub.
@@ -156,11 +160,18 @@ public final class WbSettingsView {
     private final P2SThemedEditBox keepRecentBox;
     private final P2SThemedEditBox memGlobalBox;
     private final P2SThemedEditBox memProjectBox;
+    private enum ModelPickerTarget {
+        NONE,
+        LLM,
+        IMAGE
+    }
+
     private final P2SThemedEditBox imgApiUrlBox;
     private final P2SThemedEditBox imgApiKeyBox;
     private final P2SThemedEditBox imgModelBox;
     private final P2SThemedEditBox imgSizeBox;
     private final P2SThemedEditBox imgMaxEdgeBox;
+    private final P2SThemedEditBox modelFilterBox;
     private final P2SMultiLineTextEditor extraInstructionsEditor;
     private LlmApi protocol;
     private ThinkingLevel thinking;
@@ -172,6 +183,14 @@ public final class WbSettingsView {
     private boolean imgGenAgentToolEnabled;
     private ImageGenProtocol imgGenProtocol = ImageGenProtocol.OPENAI_IMAGES;
     private boolean imgApiKeyMasked = true;
+    private ModelPickerTarget modelPickerTarget = ModelPickerTarget.NONE;
+    private boolean modelFetching;
+    private ModelPickerTarget modelFetchingTarget = ModelPickerTarget.NONE;
+    private List<String> fetchedModels = Collections.emptyList();
+    private int modelPickerScroll;
+    private int modelPickerMaxScroll;
+    private int modelPickerX, modelPickerY, modelPickerW, modelPickerH;
+    private final AtomicInteger modelFetchGen = new AtomicInteger();
     private boolean extraInstructionsVisible;
     private int llmScroll;
     private int llmMaxScroll;
@@ -215,12 +234,13 @@ public final class WbSettingsView {
         this.keepRecentBox = box(10, "20000");
         this.memGlobalBox = box(8, "8");
         this.memProjectBox = box(8, "16");
-        this.imgApiUrlBox = box(512, P2SI18n.tr("screen.p2s.wb.settings.img_inherit_hint").getString());
+        this.imgApiUrlBox = box(512, ModelListClient.exampleImageUrl(ImageGenProtocol.OPENAI_IMAGES));
         this.imgApiKeyBox = box(1024, P2SI18n.tr("screen.p2s.wb.settings.img_inherit_hint").getString());
         applyImgApiKeyMask();
-        this.imgModelBox = box(256, "gpt-image-1 / gemini-2.5-flash-image");
+        this.imgModelBox = box(256, ModelListClient.exampleImageModel(ImageGenProtocol.OPENAI_IMAGES));
         this.imgSizeBox = box(32, "1024x1024");
         this.imgMaxEdgeBox = box(8, "1024");
+        this.modelFilterBox = box(128, P2SI18n.tr("screen.p2s.wb.settings.models_filter_hint").getString());
         this.extraInstructionsEditor = new P2SMultiLineTextEditor(font);
         this.extraInstructionsEditor.setMaxLength(16384);
         this.extraInstructionsEditor.setShowLineNumbers(false);
@@ -246,7 +266,7 @@ public final class WbSettingsView {
         return P2SBackport.listOf(
                 selectionItemBox, itemFilterBox,
                 apiUrlBox, apiKeyBox, modelBox, tempBox,
-                imgApiUrlBox, imgApiKeyBox, imgModelBox, imgSizeBox, imgMaxEdgeBox,
+                imgApiUrlBox, imgApiKeyBox, imgModelBox, imgSizeBox, imgMaxEdgeBox, modelFilterBox,
                 httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, ctxWindowBox, keepRecentBox, memGlobalBox, memProjectBox,
                 skillNameBox, skillDescBox, subdocPathBox
         );
@@ -300,6 +320,13 @@ public final class WbSettingsView {
         P2SWidgetCompat.moveCursorToStart(imgModelBox, false);
         imgSizeBox.setValue(P2SClientConfig.getImageGenSize());
         imgMaxEdgeBox.setValue(Integer.toString(P2SClientConfig.getImageGenMaxEdge()));
+        refreshProtocolHints();
+    }
+
+    private void refreshProtocolHints() {
+        P2SWidgetCompat.setHint(apiUrlBox, P2SGameCompat.literal(ModelListClient.exampleUrl(protocol)));
+        P2SWidgetCompat.setHint(imgApiUrlBox, P2SGameCompat.literal(ModelListClient.exampleImageUrl(imgGenProtocol)));
+        P2SWidgetCompat.setHint(imgModelBox, P2SGameCompat.literal(ModelListClient.exampleImageModel(imgGenProtocol)));
     }
 
     private void applyApiKeyMask() {
@@ -619,16 +646,19 @@ public final class WbSettingsView {
         llmH = Math.max(60, h - footH - 4);
 
         int contentW = w - 10;
-        int totalH = 656;
+        int pickerExtraH = modelPickerTarget == ModelPickerTarget.NONE ? 0 : 124;
+        int totalH = 684 + pickerExtraH;
         llmMaxScroll = Math.max(0, totalH - llmH);
         if (llmScroll > llmMaxScroll) llmScroll = llmMaxScroll;
+        modelPickerX = modelPickerY = modelPickerW = modelPickerH = 0;
 
         gfx.enableScissor(llmX, llmY, llmX + llmW, llmY + llmH);
         regions.pushClip(llmX, llmY, llmW, llmH);
         int curY = llmY + 2 - llmScroll;
 
         // Section 1: Endpoint & Model
-        int s1H = 142;
+        int s1BaseH = 156;
+        int s1H = s1BaseH + (modelPickerTarget == ModelPickerTarget.LLM ? 124 : 0);
         WbUi.card(gfx, x, curY, contentW, s1H, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.llm_conn").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
 
@@ -649,7 +679,18 @@ public final class WbSettingsView {
         }
 
         int thirdW = (contentW - 36) / 3;
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.model").getString(), modelBox, x + 10, curY + 56, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        int fetchBtnW = 40;
+        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.config.llm.model").getString(), thirdW), x + 10, curY + 56, WbUi.c("faint"), false);
+        positionScrolledWidget(modelBox, x + 10, curY + 68, Math.max(40, thirdW - fetchBtnW - 4), llmX, llmY, llmX + llmW, llmY + llmH);
+        modelBox.renderBox(gfx, (int) mx, (int) my, 0f);
+        if (curY + 86 > llmY && curY + 68 < llmY + llmH) {
+            boolean fetchingLlm = modelFetching && modelFetchingTarget == ModelPickerTarget.LLM;
+            WbUi.button(gfx, regions, font, mx, my, x + 10 + thirdW - fetchBtnW, curY + 68, fetchBtnW, 18,
+                    P2SI18n.tr(fetchingLlm ? "screen.p2s.wb.settings.fetching_short" : "screen.p2s.wb.settings.fetch_models").getString(),
+                    null, WbUi.ButtonStyle.SECONDARY, !fetchingLlm, modelPickerTarget == ModelPickerTarget.LLM,
+                    P2SI18n.tr("screen.p2s.wb.settings.fetch_models_tip"),
+                    () -> startFetchModels(ModelPickerTarget.LLM));
+        }
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.temperature").getString(), tempBox, x + 18 + thirdW, curY + 56, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
 
         gfx.drawString(font, P2SI18n.tr("screen.p2s.config.llm.thinking").getString(), x + 26 + thirdW * 2, curY + 56, WbUi.c("faint"), false);
@@ -675,12 +716,31 @@ public final class WbSettingsView {
         }
         if (curY + 126 > llmY && curY + 106 < llmY + llmH) {
             WbUi.drawSegmented(gfx, regions, font, mx, my, x + 10, curY + 106, contentW - 20, 20, protoLabels, activeProtoIdx,
-                    idx -> protocol = DISPLAYED_PROTOCOLS.get(idx));
+                    idx -> {
+                        protocol = DISPLAYED_PROTOCOLS.get(idx);
+                        refreshProtocolHints();
+                    });
+        }
+        int exBtnW = 54;
+        String llmExUrl = ModelListClient.exampleUrl(protocol);
+        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.example_url", llmExUrl).getString(), contentW - exBtnW - 26),
+                x + 10, curY + 134, WbUi.c("faint"), false);
+        if (curY + 148 > llmY && curY + 130 < llmY + llmH) {
+            WbUi.button(gfx, regions, font, mx, my, x + contentW - 10 - exBtnW, curY + 130, exBtnW, 16,
+                    P2SI18n.tr("screen.p2s.wb.settings.fill_example").getString(),
+                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
+                        apiUrlBox.setValue(llmExUrl);
+                        P2SWidgetCompat.moveCursorToStart(apiUrlBox, false);
+                    });
+        }
+        if (modelPickerTarget == ModelPickerTarget.LLM) {
+            renderModelPicker(gfx, regions, x + 10, curY + s1BaseH - 2, contentW - 20, 118, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         }
         curY += s1H + 7;
 
         // Section 1B: Image Generation Model (Text-to-Image & Image-to-Image)
-        int sImgH = 166;
+        int sImgBaseH = 180;
+        int sImgH = sImgBaseH + (modelPickerTarget == ModelPickerTarget.IMAGE ? 124 : 0);
         WbUi.card(gfx, x, curY, contentW, sImgH, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.img_section").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
 
@@ -705,7 +765,10 @@ public final class WbSettingsView {
         }
         if (curY + 76 > llmY && curY + 56 < llmY + llmH) {
             WbUi.drawSegmented(gfx, regions, font, mx, my, x + 10, curY + 56, contentW - 20, 19, imgProtoLabels, activeImgProtoIdx,
-                    idx -> imgGenProtocol = DISPLAYED_IMAGE_PROTOCOLS.get(idx));
+                    idx -> {
+                        imgGenProtocol = DISPLAYED_IMAGE_PROTOCOLS.get(idx);
+                        refreshProtocolHints();
+                    });
         }
 
         labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_api_url").getString(), imgApiUrlBox,
@@ -722,14 +785,37 @@ public final class WbSettingsView {
                     });
         }
 
-        labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_model").getString(), imgModelBox,
-                x + 10, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.img_model").getString(), thirdW), x + 10, curY + 116, WbUi.c("faint"), false);
+        positionScrolledWidget(imgModelBox, x + 10, curY + 128, Math.max(40, thirdW - fetchBtnW - 4), llmX, llmY, llmX + llmW, llmY + llmH);
+        imgModelBox.renderBox(gfx, (int) mx, (int) my, 0f);
+        if (curY + 146 > llmY && curY + 128 < llmY + llmH) {
+            boolean fetchingImg = modelFetching && modelFetchingTarget == ModelPickerTarget.IMAGE;
+            WbUi.button(gfx, regions, font, mx, my, x + 10 + thirdW - fetchBtnW, curY + 128, fetchBtnW, 18,
+                    P2SI18n.tr(fetchingImg ? "screen.p2s.wb.settings.fetching_short" : "screen.p2s.wb.settings.fetch_models").getString(),
+                    null, WbUi.ButtonStyle.SECONDARY, !fetchingImg, modelPickerTarget == ModelPickerTarget.IMAGE,
+                    P2SI18n.tr("screen.p2s.wb.settings.fetch_models_tip"),
+                    () -> startFetchModels(ModelPickerTarget.IMAGE));
+        }
         labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_size").getString(), imgSizeBox,
                 x + 18 + thirdW, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_max_edge").getString(), imgMaxEdgeBox,
                 x + 26 + thirdW * 2, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        String imgExUrl = ModelListClient.exampleImageUrl(imgGenProtocol);
+        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.example_url", imgExUrl).getString(), contentW - exBtnW - 26),
+                x + 10, curY + 152, WbUi.c("faint"), false);
+        if (curY + 166 > llmY && curY + 148 < llmY + llmH) {
+            WbUi.button(gfx, regions, font, mx, my, x + contentW - 10 - exBtnW, curY + 148, exBtnW, 16,
+                    P2SI18n.tr("screen.p2s.wb.settings.fill_example").getString(),
+                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
+                        imgApiUrlBox.setValue(imgExUrl);
+                        P2SWidgetCompat.moveCursorToStart(imgApiUrlBox, false);
+                    });
+        }
         gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.img_hint").getString(), contentW - 20),
-                x + 10, curY + 151, WbUi.c("faint"), false);
+                x + 10, curY + 166, WbUi.c("faint"), false);
+        if (modelPickerTarget == ModelPickerTarget.IMAGE) {
+            renderModelPicker(gfx, regions, x + 10, curY + sImgBaseH - 2, contentW - 20, 118, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        }
         curY += sImgH + 7;
 
         // Section 2: Behavior Toggles & Safety Thresholds
@@ -876,9 +962,144 @@ public final class WbSettingsView {
 
     private void resetLlmConfig() {
         P2SClientConfig.resetLlmConfigDefaults(true);
+        modelPickerTarget = ModelPickerTarget.NONE;
         syncFromConfig();
         statusMsg = P2SI18n.tr("screen.p2s.status.reset_to_defaults").getString();
         statusField = "success";
+    }
+
+    private void startFetchModels(ModelPickerTarget target) {
+        if (target == null || target == ModelPickerTarget.NONE) {
+            return;
+        }
+        final int gen = modelFetchGen.incrementAndGet();
+        modelFetching = true;
+        modelFetchingTarget = target;
+        statusMsg = P2SI18n.tr("screen.p2s.wb.settings.fetching_models").getString();
+        statusField = "muted";
+
+        final String rawUrl;
+        final String rawKey;
+        final LlmApi llmApi = protocol;
+        final ImageGenProtocol imgProto = imgGenProtocol;
+        if (target == ModelPickerTarget.IMAGE) {
+            String customUrl = imgApiUrlBox.getValue().trim();
+            String customKey = imgApiKeyBox.getValue().trim();
+            rawUrl = customUrl.isEmpty() ? apiUrlBox.getValue().trim() : customUrl;
+            rawKey = customKey.isEmpty() ? apiKeyBox.getValue().trim() : customKey;
+        } else {
+            rawUrl = apiUrlBox.getValue().trim();
+            rawKey = apiKeyBox.getValue().trim();
+        }
+
+        Thread t = new Thread(() -> {
+            ModelListClient.FetchResult res = target == ModelPickerTarget.IMAGE
+                    ? ModelListClient.fetchImageModels(rawUrl, rawKey, imgProto)
+                    : ModelListClient.fetchModels(rawUrl, rawKey, llmApi);
+            P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+                if (gen != modelFetchGen.get()) {
+                    return;
+                }
+                modelFetching = false;
+                modelFetchingTarget = ModelPickerTarget.NONE;
+                if (res.ok()) {
+                    fetchedModels = res.models();
+                    modelPickerTarget = target;
+                    modelPickerScroll = 0;
+                    modelFilterBox.setValue("");
+                    statusMsg = P2SI18n.tr("screen.p2s.wb.settings.models_loaded", res.models().size()).getString();
+                    statusField = "success";
+                } else {
+                    statusMsg = P2SI18n.tr("screen.p2s.wb.settings.models_failed", res.error()).getString();
+                    statusField = "danger";
+                }
+            });
+        }, "p2s-models-fetch");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void renderModelPicker(
+            P2SGfx gfx, WbUi.Regions regions,
+            int px, int py, int pw, int ph,
+            int clipLeft, int clipTop, int clipRight, int clipBot,
+            double mx, double my
+    ) {
+        WbUi.card(gfx, px, py, pw, ph, "inset", "accent");
+        int closeW = 36;
+        int filterW = Math.max(80, pw - closeW - 14);
+        positionScrolledWidget(modelFilterBox, px + 5, py + 5, filterW, clipLeft, clipTop, clipRight, clipBot);
+        modelFilterBox.renderBox(gfx, (int) mx, (int) my, 0f);
+        if (py + 23 > clipTop && py + 5 < clipBot) {
+            WbUi.button(gfx, regions, font, mx, my, px + pw - closeW - 5, py + 5, closeW, 18,
+                    P2SI18n.tr("screen.p2s.wb.settings.pick_close").getString(),
+                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> modelPickerTarget = ModelPickerTarget.NONE);
+        }
+
+        String q = modelFilterBox.getValue().trim().toLowerCase(Locale.ROOT);
+        List<String> filtered = new ArrayList<>();
+        for (String id : fetchedModels) {
+            if (q.isEmpty() || id.toLowerCase(Locale.ROOT).contains(q)) {
+                filtered.add(id);
+            }
+        }
+        String currentVal = (modelPickerTarget == ModelPickerTarget.IMAGE ? imgModelBox : modelBox).getValue().trim();
+
+        int listX = px + 5;
+        int listY = py + 27;
+        int listW = pw - 10;
+        int listH = Math.max(20, ph - 32);
+        modelPickerX = listX;
+        modelPickerY = listY;
+        modelPickerW = listW;
+        modelPickerH = listH;
+
+        int rowH = 16;
+        int contentH = filtered.size() * rowH;
+        modelPickerMaxScroll = Math.max(0, contentH - listH);
+        if (modelPickerScroll > modelPickerMaxScroll) modelPickerScroll = modelPickerMaxScroll;
+
+        int scLeft = Math.max(clipLeft, listX);
+        int scTop = Math.max(clipTop, listY);
+        int scRight = Math.min(clipRight, listX + listW);
+        int scBot = Math.min(clipBot, listY + listH);
+        if (scRight <= scLeft || scBot <= scTop) {
+            return;
+        }
+        gfx.enableScissor(scLeft, scTop, scRight, scBot);
+        regions.pushClip(scLeft, scTop, scRight - scLeft, scBot - scTop);
+
+        if (filtered.isEmpty()) {
+            gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.models_empty").getString(),
+                    listX + 4, listY + 4, WbUi.c("faint"), false);
+        } else {
+            int ry = listY - modelPickerScroll;
+            for (int i = 0; i < filtered.size(); i++) {
+                String modelId = filtered.get(i);
+                if (ry + rowH >= scTop && ry <= scBot) {
+                    boolean selected = modelId.equals(currentVal);
+                    boolean hov = WbUi.isHovered(mx, my, listX, ry, listW - 6, rowH - 1);
+                    if (selected || hov) {
+                        WbUi.rect(gfx, listX, ry, listW - 6, rowH - 1, WbUi.c(selected ? "selected" : "raised"));
+                    }
+                    gfx.drawString(font, WbUi.clip(font, modelId, listW - 14),
+                            listX + 5, ry + 4, WbUi.c(selected ? "accent" : "text"), false);
+                    final ModelPickerTarget tgt = modelPickerTarget;
+                    regions.addClick(listX, ry, listW - 6, rowH - 1, () -> {
+                        P2SThemedEditBox dst = tgt == ModelPickerTarget.IMAGE ? imgModelBox : modelBox;
+                        dst.setValue(modelId);
+                        P2SWidgetCompat.moveCursorToStart(dst, false);
+                        modelPickerTarget = ModelPickerTarget.NONE;
+                        statusMsg = P2SI18n.tr("screen.p2s.wb.settings.model_selected", modelId).getString();
+                        statusField = "success";
+                    });
+                }
+                ry += rowH;
+            }
+        }
+        regions.popClip();
+        gfx.enableScissor(clipLeft, clipTop, clipRight, clipBot);
+        WbUi.drawScrollbar(gfx, listX + listW - 4, listY, listH, listH, contentH, modelPickerScroll);
     }
 
     // ========================================================================= Skills Directory Tree & Inline Editor
@@ -1293,6 +1514,10 @@ public final class WbSettingsView {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (activeTab == SubTab.LLM && modelPickerTarget != ModelPickerTarget.NONE && keyCode == P2SInputCompat.KEY_ESCAPE) {
+            modelPickerTarget = ModelPickerTarget.NONE;
+            return true;
+        }
         if (activeTab == SubTab.LLM && extraInstructionsEditor.isFocused()) {
             if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 extraInstructionsEditor.setFocused(false);
@@ -1368,6 +1593,12 @@ public final class WbSettingsView {
             return true;
         }
         if (activeTab == SubTab.LLM) {
+            if (modelPickerTarget != ModelPickerTarget.NONE
+                    && mx >= modelPickerX && mx < modelPickerX + modelPickerW
+                    && my >= modelPickerY && my < modelPickerY + modelPickerH) {
+                modelPickerScroll = Math.max(0, Math.min(modelPickerMaxScroll, modelPickerScroll - (int) Math.round(deltaY * 18)));
+                return true;
+            }
             boolean inLlmViewport = mx >= llmX && mx < llmX + llmW && my >= llmY && my < llmY + llmH;
             if (extraInstructionsVisible && inLlmViewport && extraInstructionsEditor.contains(mx, my)
                     && extraInstructionsEditor.mouseScrolled(mx, my, deltaY)) {

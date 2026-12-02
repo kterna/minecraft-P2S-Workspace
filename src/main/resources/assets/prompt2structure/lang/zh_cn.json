@@ -688,5 +688,16 @@
   "screen.p2s.wb.settings.img_model": "生图模型 ID",
   "screen.p2s.wb.settings.img_size": "默认尺寸",
   "screen.p2s.wb.settings.img_max_edge": "上传最大边长",
-  "screen.p2s.wb.settings.img_hint": "支持 OpenAI Images、Gemini Native 与 OpenAI Chat 兼容生图网关；留空 URL/Key 自动继承上方主模型。"
+  "screen.p2s.wb.settings.img_hint": "支持 OpenAI Images、Gemini Native 与 OpenAI Chat 兼容生图网关；留空 URL/Key 自动继承上方主模型。",
+  "screen.p2s.wb.settings.example_url": "示例 URL：%s",
+  "screen.p2s.wb.settings.fill_example": "填入示例",
+  "screen.p2s.wb.settings.fetch_models": "获取",
+  "screen.p2s.wb.settings.fetching_short": "…",
+  "screen.p2s.wb.settings.fetch_models_tip": "请求当前 API 的 /models 接口获取可用模型列表",
+  "screen.p2s.wb.settings.fetching_models": "正在请求 /models 获取可用模型列表…",
+  "screen.p2s.wb.settings.models_loaded": "已获取到 %s 个可用模型，请在下方点选",
+  "screen.p2s.wb.settings.models_failed": "获取模型列表失败：%s",
+  "screen.p2s.wb.settings.models_filter_hint": "输入关键词筛选模型（如 gpt、claude、gemini、image）…",
+  "screen.p2s.wb.settings.models_empty": "没有匹配的模型",
+  "screen.p2s.wb.settings.model_selected": "已选择模型：%s"
 }
