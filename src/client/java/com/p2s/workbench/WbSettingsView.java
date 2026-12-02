@@ -4,6 +4,7 @@ import com.p2s.ClientThemes;
 import com.p2s.P2SBackport;
 import com.p2s.P2SClientConfig;
 import com.p2s.P2SI18n;
+import com.p2s.agent.llm.ImageGenProtocol;
 import com.p2s.agent.llm.LlmApi;
 import com.p2s.agent.llm.ThinkingLevel;
 import com.p2s.compat.P2SGameCompat;
@@ -49,6 +50,12 @@ public final class WbSettingsView {
             LlmApi.OPENAI_RESPONSES,
             LlmApi.ANTHROPIC_MESSAGES,
             LlmApi.GOOGLE_GENERATIVE_AI
+    );
+
+    private static final List<ImageGenProtocol> DISPLAYED_IMAGE_PROTOCOLS = P2SBackport.listOf(
+            ImageGenProtocol.OPENAI_IMAGES,
+            ImageGenProtocol.GEMINI_NATIVE,
+            ImageGenProtocol.OPENAI_CHAT_IMAGE
     );
 
     private static final String[] QUICK_SELECTION_ITEM_IDS = {
@@ -149,6 +156,11 @@ public final class WbSettingsView {
     private final P2SThemedEditBox keepRecentBox;
     private final P2SThemedEditBox memGlobalBox;
     private final P2SThemedEditBox memProjectBox;
+    private final P2SThemedEditBox imgApiUrlBox;
+    private final P2SThemedEditBox imgApiKeyBox;
+    private final P2SThemedEditBox imgModelBox;
+    private final P2SThemedEditBox imgSizeBox;
+    private final P2SThemedEditBox imgMaxEdgeBox;
     private final P2SMultiLineTextEditor extraInstructionsEditor;
     private LlmApi protocol;
     private ThinkingLevel thinking;
@@ -156,6 +168,10 @@ public final class WbSettingsView {
     private boolean useStreaming;
     private boolean persistentMemoryEnabled;
     private boolean apiKeyMasked = true;
+    private boolean imgGenEnabled;
+    private boolean imgGenAgentToolEnabled;
+    private ImageGenProtocol imgGenProtocol = ImageGenProtocol.OPENAI_IMAGES;
+    private boolean imgApiKeyMasked = true;
     private boolean extraInstructionsVisible;
     private int llmScroll;
     private int llmMaxScroll;
@@ -199,6 +215,12 @@ public final class WbSettingsView {
         this.keepRecentBox = box(10, "20000");
         this.memGlobalBox = box(8, "8");
         this.memProjectBox = box(8, "16");
+        this.imgApiUrlBox = box(512, P2SI18n.tr("screen.p2s.wb.settings.img_inherit_hint").getString());
+        this.imgApiKeyBox = box(1024, P2SI18n.tr("screen.p2s.wb.settings.img_inherit_hint").getString());
+        applyImgApiKeyMask();
+        this.imgModelBox = box(256, "gpt-image-1 / gemini-2.5-flash-image");
+        this.imgSizeBox = box(32, "1024x1024");
+        this.imgMaxEdgeBox = box(8, "1024");
         this.extraInstructionsEditor = new P2SMultiLineTextEditor(font);
         this.extraInstructionsEditor.setMaxLength(16384);
         this.extraInstructionsEditor.setShowLineNumbers(false);
@@ -224,6 +246,7 @@ public final class WbSettingsView {
         return P2SBackport.listOf(
                 selectionItemBox, itemFilterBox,
                 apiUrlBox, apiKeyBox, modelBox, tempBox,
+                imgApiUrlBox, imgApiKeyBox, imgModelBox, imgSizeBox, imgMaxEdgeBox,
                 httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, ctxWindowBox, keepRecentBox, memGlobalBox, memProjectBox,
                 skillNameBox, skillDescBox, subdocPathBox
         );
@@ -266,10 +289,25 @@ public final class WbSettingsView {
         useToolCall = P2SClientConfig.isUseToolCall();
         useStreaming = P2SClientConfig.getUseStreaming();
         persistentMemoryEnabled = P2SClientConfig.isPersistentMemoryEnabled();
+        imgGenEnabled = P2SClientConfig.isImageGenEnabled();
+        imgGenAgentToolEnabled = P2SClientConfig.isImageGenAgentToolEnabled();
+        imgGenProtocol = P2SClientConfig.getImageGenProtocol();
+        imgApiUrlBox.setValue(P2SClientConfig.getImageGenApiUrl());
+        P2SWidgetCompat.moveCursorToStart(imgApiUrlBox, false);
+        imgApiKeyBox.setValue(P2SClientConfig.getImageGenApiKey());
+        P2SWidgetCompat.moveCursorToStart(imgApiKeyBox, false);
+        imgModelBox.setValue(P2SClientConfig.getImageGenModel());
+        P2SWidgetCompat.moveCursorToStart(imgModelBox, false);
+        imgSizeBox.setValue(P2SClientConfig.getImageGenSize());
+        imgMaxEdgeBox.setValue(Integer.toString(P2SClientConfig.getImageGenMaxEdge()));
     }
 
     private void applyApiKeyMask() {
         P2SWidgetCompat.setPasswordMask(apiKeyBox, apiKeyMasked);
+    }
+
+    private void applyImgApiKeyMask() {
+        P2SWidgetCompat.setPasswordMask(imgApiKeyBox, imgApiKeyMasked);
     }
 
     private void hideAllWidgets() {
@@ -581,7 +619,7 @@ public final class WbSettingsView {
         llmH = Math.max(60, h - footH - 4);
 
         int contentW = w - 10;
-        int totalH = 480;
+        int totalH = 656;
         llmMaxScroll = Math.max(0, totalH - llmH);
         if (llmScroll > llmMaxScroll) llmScroll = llmMaxScroll;
 
@@ -640,6 +678,59 @@ public final class WbSettingsView {
                     idx -> protocol = DISPLAYED_PROTOCOLS.get(idx));
         }
         curY += s1H + 7;
+
+        // Section 1B: Image Generation Model (Text-to-Image & Image-to-Image)
+        int sImgH = 166;
+        WbUi.card(gfx, x, curY, contentW, sImgH, "panel", "line");
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.img_section").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
+
+        if (curY + 42 > llmY && curY + 21 < llmY + llmH) {
+            WbUi.drawToggle(gfx, regions, font, mx, my, x + 10, curY + 21, halfW, 19,
+                    P2SI18n.tr("screen.p2s.wb.settings.img_enabled").getString(),
+                    imgGenEnabled, null, () -> imgGenEnabled = !imgGenEnabled);
+            WbUi.drawToggle(gfx, regions, font, mx, my, x + 18 + halfW, curY + 21, halfW, 19,
+                    P2SI18n.tr("screen.p2s.wb.settings.img_agent_tool").getString(),
+                    imgGenAgentToolEnabled, null, () -> imgGenAgentToolEnabled = !imgGenAgentToolEnabled);
+        }
+
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.img_protocol").getString(), x + 10, curY + 45, WbUi.c("faint"), false);
+        List<String> imgProtoLabels = new ArrayList<>(DISPLAYED_IMAGE_PROTOCOLS.size());
+        int activeImgProtoIdx = 0;
+        for (int i = 0; i < DISPLAYED_IMAGE_PROTOCOLS.size(); i++) {
+            ImageGenProtocol p = DISPLAYED_IMAGE_PROTOCOLS.get(i);
+            imgProtoLabels.add(p.label());
+            if (p == imgGenProtocol) {
+                activeImgProtoIdx = i;
+            }
+        }
+        if (curY + 76 > llmY && curY + 56 < llmY + llmH) {
+            WbUi.drawSegmented(gfx, regions, font, mx, my, x + 10, curY + 56, contentW - 20, 19, imgProtoLabels, activeImgProtoIdx,
+                    idx -> imgGenProtocol = DISPLAYED_IMAGE_PROTOCOLS.get(idx));
+        }
+
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_api_url").getString(), imgApiUrlBox,
+                x + 10, curY + 81, halfW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.img_api_key").getString(), x + 18 + halfW, curY + 81, WbUi.c("faint"), false);
+        positionScrolledWidget(imgApiKeyBox, x + 18 + halfW, curY + 93, Math.max(40, halfW - keyBtnW - 4), llmX, llmY, llmX + llmW, llmY + llmH);
+        imgApiKeyBox.renderBox(gfx, (int) mx, (int) my, 0f);
+        if (curY + 111 > llmY && curY + 93 < llmY + llmH) {
+            WbUi.button(gfx, regions, font, mx, my, x + 18 + halfW + halfW - keyBtnW, curY + 93, keyBtnW, 18,
+                    imgApiKeyMasked ? P2SI18n.tr("screen.p2s.wb.settings.show").getString() : P2SI18n.tr("screen.p2s.wb.settings.hide").getString(),
+                    null, WbUi.ButtonStyle.SECONDARY, true, !imgApiKeyMasked, null, () -> {
+                        imgApiKeyMasked = !imgApiKeyMasked;
+                        applyImgApiKeyMask();
+                    });
+        }
+
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_model").getString(), imgModelBox,
+                x + 10, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_size").getString(), imgSizeBox,
+                x + 18 + thirdW, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_max_edge").getString(), imgMaxEdgeBox,
+                x + 26 + thirdW * 2, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.img_hint").getString(), contentW - 20),
+                x + 10, curY + 151, WbUi.c("faint"), false);
+        curY += sImgH + 7;
 
         // Section 2: Behavior Toggles & Safety Thresholds
         int s2H = 124;
@@ -763,6 +854,17 @@ public final class WbSettingsView {
         if (ok) {
             P2SClientConfig.setProtocolOptions(protocol, thinking, temperature);
             P2SClientConfig.setUseStreaming(useStreaming, false);
+            P2SClientConfig.setImageGenConfig(
+                    imgGenEnabled,
+                    imgGenAgentToolEnabled,
+                    imgGenProtocol,
+                    imgApiUrlBox.getValue(),
+                    imgApiKeyBox.getValue(),
+                    imgModelBox.getValue(),
+                    imgSizeBox.getValue(),
+                    parsePosInt(imgMaxEdgeBox.getValue()),
+                    false
+            );
             P2SClientConfig.setPersistentMemoryEnabled(persistentMemoryEnabled, true);
             statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString();
             statusField = "success";

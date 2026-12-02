@@ -160,9 +160,16 @@ class EdgeUxAcceptance(Acceptance):
                        pixel=[s['windowWidth'], s['windowHeight']], gui=[s['guiWidth'], s['guiHeight']])
 
             # =====================================================================
+            # 1b) Image Studio Stage (Alt+2) live screenshot check
+            # =====================================================================
+            self.key('Alt_L', '2')
+            time.sleep(0.35)
+            self.shot('03b-image-studio')
+
+            # =====================================================================
             # 2) Settings -> LLM Repeated Edit & Save + Scroll + Validation + Live URL Proof
             # =====================================================================
-            self.key('Alt_L', '5')
+            self.key('Alt_L', '6')
             time.sleep(0.25)
             s = g.state()
             geom_settings = self._studio_geometry(s, shows_preview=False)
@@ -382,8 +389,8 @@ class EdgeUxAcceptance(Acceptance):
                        len(committed_large.encode('utf-8')) > 42000 and tail_marker in committed_large,
                        bytes=len(committed_large.encode('utf-8')), hasTail=tail_marker in committed_large)
 
-            # Switch to Files (Alt+2), wait for full untruncated workspace_text load, click Edit, insert a part, click Save & Apply!
-            self.key('Alt_L', '2')
+            # Switch to Files (Alt+3), wait for full untruncated workspace_text load, click Edit, insert a part, click Save & Apply!
+            self.key('Alt_L', '3')
             g.action('workspace.select', path=large_path)
             time.sleep(1.0)
             self.shot('11-files-large-view')

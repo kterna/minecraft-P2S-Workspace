@@ -64,7 +64,7 @@ public final class SessionTranscript {
                 long timestamp = entry.has("p2sTimestamp") ? entry.get("p2sTimestamp").getAsLong() : message.timestamp();
                 if (message instanceof AgentMessage.User) {
                     AgentMessage.User user = (AgentMessage.User) message;
-                    message = new AgentMessage.User(user.content(), timestamp);
+                    message = new AgentMessage.User(user.content(), user.images(), timestamp);
                 } else if (message instanceof AgentMessage.Assistant) {
                     AgentMessage.Assistant a = (AgentMessage.Assistant) message;
                     if (entry.has("p2sRawAssistant")) {
@@ -80,7 +80,7 @@ public final class SessionTranscript {
                 } else if (message instanceof AgentMessage.ToolResult && entry.has("p2sToolName")) {
                     AgentMessage.ToolResult t = (AgentMessage.ToolResult) message;
                     message = new AgentMessage.ToolResult(t.toolCallId(), entry.get("p2sToolName").getAsString(),
-                            t.content(), entry.get("p2sToolError").getAsBoolean(), timestamp);
+                            t.content(), entry.get("p2sToolError").getAsBoolean(), timestamp, t.images());
                 }
             } catch (RuntimeException malformed) {
                 // Damaged optional metadata must not prevent the rest of an older save loading.

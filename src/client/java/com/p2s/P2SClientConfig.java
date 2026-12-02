@@ -1,6 +1,8 @@
 package com.p2s;
 
 import com.google.gson.Gson;
+import com.p2s.agent.llm.ImageGenClient;
+import com.p2s.agent.llm.ImageGenProtocol;
 import com.p2s.agent.llm.LlmApi;
 import com.p2s.agent.llm.LlmRequestConfig;
 import com.p2s.agent.llm.ThinkingLevel;
@@ -45,6 +47,12 @@ public final class P2SClientConfig {
     private static final int DEFAULT_MAX_BLOCKS_PER_COMMIT = P2SDefaults.DEFAULT_MAX_BLOCKS_PER_COMMIT;
     private static final boolean DEFAULT_CONFIRM_REQUIRED = P2SDefaults.DEFAULT_CONFIRM_REQUIRED;
     private static final int DEFAULT_RISK_AUTO_APPLY_THRESHOLD = P2SDefaults.DEFAULT_RISK_AUTO_APPLY_THRESHOLD;
+    private static final boolean DEFAULT_IMAGE_GEN_ENABLED = false;
+    private static final boolean DEFAULT_IMAGE_GEN_AGENT_TOOL_ENABLED = true;
+    private static final String DEFAULT_IMAGE_GEN_PROTOCOL = ImageGenProtocol.OPENAI_IMAGES.id();
+    private static final String DEFAULT_IMAGE_GEN_SIZE = "1024x1024";
+    private static final int DEFAULT_IMAGE_GEN_MAX_EDGE = 1024;
+    private static final int DEFAULT_IMAGE_GEN_TIMEOUT_SECONDS = 120;
     private static final String DEFAULT_COMPACT_PROMPT = "You are performing a CONTEXT CHECKPOINT COMPACTION for a Prompt2Structure client session.\n"
             + "Create a concise handoff summary for another model that will continue the same task.\n"
             + "\n"
@@ -85,6 +93,15 @@ public final class P2SClientConfig {
     private static int maxBlocksPerCommit = DEFAULT_MAX_BLOCKS_PER_COMMIT;
     private static boolean confirmRequired = DEFAULT_CONFIRM_REQUIRED;
     private static int riskAutoApplyThreshold = DEFAULT_RISK_AUTO_APPLY_THRESHOLD;
+    private static boolean imageGenEnabled = DEFAULT_IMAGE_GEN_ENABLED;
+    private static boolean imageGenAgentToolEnabled = DEFAULT_IMAGE_GEN_AGENT_TOOL_ENABLED;
+    private static String imageGenProtocol = DEFAULT_IMAGE_GEN_PROTOCOL;
+    private static String imageGenApiUrl = "";
+    private static String imageGenApiKey = "";
+    private static String imageGenModel = "";
+    private static String imageGenSize = DEFAULT_IMAGE_GEN_SIZE;
+    private static int imageGenMaxEdge = DEFAULT_IMAGE_GEN_MAX_EDGE;
+    private static int imageGenTimeoutSeconds = DEFAULT_IMAGE_GEN_TIMEOUT_SECONDS;
     private static final Map<String, List<String>> workspaceFoldersByProject = new LinkedHashMap<>();
 
     private P2SClientConfig() {
@@ -244,6 +261,96 @@ public final class P2SClientConfig {
 
     public static synchronized int getRiskAutoApplyThreshold() {
         return riskAutoApplyThreshold;
+    }
+
+    public static synchronized boolean isImageGenEnabled() {
+        return imageGenEnabled;
+    }
+
+    public static synchronized boolean isImageGenAgentToolEnabled() {
+        return imageGenAgentToolEnabled;
+    }
+
+    public static synchronized ImageGenProtocol getImageGenProtocol() {
+        return ImageGenProtocol.parse(imageGenProtocol);
+    }
+
+    public static synchronized String getImageGenApiUrl() {
+        return imageGenApiUrl;
+    }
+
+    public static synchronized String getImageGenApiKey() {
+        return imageGenApiKey;
+    }
+
+    public static synchronized String getImageGenModel() {
+        return imageGenModel;
+    }
+
+    public static synchronized String getImageGenSize() {
+        return imageGenSize;
+    }
+
+    public static synchronized int getImageGenMaxEdge() {
+        return imageGenMaxEdge;
+    }
+
+    public static synchronized int getImageGenTimeoutSeconds() {
+        return imageGenTimeoutSeconds;
+    }
+
+    public static synchronized String resolveEffectiveImageGenApiUrl() {
+        return P2SBackport.isBlank(imageGenApiUrl) ? apiUrl : imageGenApiUrl;
+    }
+
+    public static synchronized String resolveEffectiveImageGenApiKey() {
+        return P2SBackport.isBlank(imageGenApiKey) ? apiKey : imageGenApiKey;
+    }
+
+    public static synchronized boolean isImageGenReady() {
+        return imageGenEnabled && !P2SBackport.isBlank(imageGenModel);
+    }
+
+    public static synchronized boolean isAgentImageGenAvailable() {
+        return isImageGenReady() && imageGenAgentToolEnabled;
+    }
+
+    public static synchronized ImageGenClient.Config imageGenClientConfig() {
+        return new ImageGenClient.Config(
+                getImageGenProtocol(),
+                resolveEffectiveImageGenApiUrl(),
+                resolveEffectiveImageGenApiKey(),
+                imageGenModel,
+                imageGenSize,
+                imageGenTimeoutSeconds
+        );
+    }
+
+    public static synchronized boolean setImageGenConfig(
+            boolean enabled,
+            boolean agentToolEnabled,
+            ImageGenProtocol protocol,
+            String rawApiUrl,
+            String rawApiKey,
+            String rawModel,
+            String rawSize,
+            Integer rawMaxEdge,
+            boolean persist
+    ) {
+        int nextMaxEdge = rawMaxEdge == null ? imageGenMaxEdge : Math.max(256, Math.min(2048, rawMaxEdge));
+        String nextSize = rawSize == null || P2SBackport.isBlank(rawSize) ? DEFAULT_IMAGE_GEN_SIZE : rawSize.trim();
+        imageGenEnabled = enabled;
+        imageGenAgentToolEnabled = agentToolEnabled;
+        imageGenProtocol = (protocol == null ? ImageGenProtocol.OPENAI_IMAGES : protocol).id();
+        imageGenApiUrl = rawApiUrl == null ? "" : rawApiUrl.trim();
+        imageGenApiKey = rawApiKey == null ? "" : rawApiKey.trim();
+        imageGenModel = rawModel == null ? "" : rawModel.trim();
+        imageGenSize = nextSize;
+        imageGenMaxEdge = nextMaxEdge;
+        if (persist) {
+            save();
+        }
+        return true;
     }
 
     public static synchronized JsonObject patchRuntimeSettingsPayload() {
@@ -434,6 +541,15 @@ public final class P2SClientConfig {
         maxBlocksPerCommit = DEFAULT_MAX_BLOCKS_PER_COMMIT;
         confirmRequired = DEFAULT_CONFIRM_REQUIRED;
         riskAutoApplyThreshold = DEFAULT_RISK_AUTO_APPLY_THRESHOLD;
+        imageGenEnabled = DEFAULT_IMAGE_GEN_ENABLED;
+        imageGenAgentToolEnabled = DEFAULT_IMAGE_GEN_AGENT_TOOL_ENABLED;
+        imageGenProtocol = DEFAULT_IMAGE_GEN_PROTOCOL;
+        imageGenApiUrl = "";
+        imageGenApiKey = "";
+        imageGenModel = "";
+        imageGenSize = DEFAULT_IMAGE_GEN_SIZE;
+        imageGenMaxEdge = DEFAULT_IMAGE_GEN_MAX_EDGE;
+        imageGenTimeoutSeconds = DEFAULT_IMAGE_GEN_TIMEOUT_SECONDS;
         if (persist) {
             save();
         }
@@ -485,6 +601,15 @@ public final class P2SClientConfig {
         Integer loadedMaxBlocksPerCommit = null;
         Boolean loadedConfirmRequired = null;
         Integer loadedRiskAutoApplyThreshold = null;
+        Boolean loadedImageGenEnabled = null;
+        Boolean loadedImageGenAgentToolEnabled = null;
+        String loadedImageGenProtocol = null;
+        String loadedImageGenApiUrl = null;
+        String loadedImageGenApiKey = null;
+        String loadedImageGenModel = null;
+        String loadedImageGenSize = null;
+        Integer loadedImageGenMaxEdge = null;
+        Integer loadedImageGenTimeoutSeconds = null;
         String loadedSystemPrompt = null;
         boolean hasExtraInstructions = false;
         String loadedCompactPrompt = null;
@@ -533,6 +658,15 @@ public final class P2SClientConfig {
                 loadedMaxBlocksPerCommit = root.has("maxBlocksPerCommit") ? root.get("maxBlocksPerCommit").getAsInt() : null;
                 loadedConfirmRequired = root.has("confirmRequired") ? root.get("confirmRequired").getAsBoolean() : null;
                 loadedRiskAutoApplyThreshold = root.has("riskAutoApplyThreshold") ? root.get("riskAutoApplyThreshold").getAsInt() : null;
+                loadedImageGenEnabled = root.has("imageGenEnabled") ? root.get("imageGenEnabled").getAsBoolean() : null;
+                loadedImageGenAgentToolEnabled = root.has("imageGenAgentToolEnabled") ? root.get("imageGenAgentToolEnabled").getAsBoolean() : null;
+                loadedImageGenProtocol = root.has("imageGenProtocol") ? root.get("imageGenProtocol").getAsString() : null;
+                loadedImageGenApiUrl = root.has("imageGenApiUrl") ? root.get("imageGenApiUrl").getAsString() : null;
+                loadedImageGenApiKey = root.has("imageGenApiKey") ? root.get("imageGenApiKey").getAsString() : null;
+                loadedImageGenModel = root.has("imageGenModel") ? root.get("imageGenModel").getAsString() : null;
+                loadedImageGenSize = root.has("imageGenSize") ? root.get("imageGenSize").getAsString() : null;
+                loadedImageGenMaxEdge = optionalInt(root, "imageGenMaxEdge");
+                loadedImageGenTimeoutSeconds = optionalInt(root, "imageGenTimeoutSeconds");
                 loadedCompactPrompt = root.has("compactPrompt") ? root.get("compactPrompt").getAsString() : null;
                 if (root.has("workspaceFoldersByProject") && root.get("workspaceFoldersByProject").isJsonObject()) {
                     JsonObject foldersRoot = root.getAsJsonObject("workspaceFoldersByProject");
@@ -613,6 +747,18 @@ public final class P2SClientConfig {
         confirmRequired = loadedConfirmRequired == null ? DEFAULT_CONFIRM_REQUIRED : loadedConfirmRequired;
         Integer riskThreshold = normalizeThreshold(loadedRiskAutoApplyThreshold);
         riskAutoApplyThreshold = riskThreshold == null ? DEFAULT_RISK_AUTO_APPLY_THRESHOLD : riskThreshold;
+        imageGenEnabled = loadedImageGenEnabled == null ? DEFAULT_IMAGE_GEN_ENABLED : loadedImageGenEnabled;
+        imageGenAgentToolEnabled = loadedImageGenAgentToolEnabled == null ? DEFAULT_IMAGE_GEN_AGENT_TOOL_ENABLED : loadedImageGenAgentToolEnabled;
+        imageGenProtocol = ImageGenProtocol.parse(loadedImageGenProtocol).id();
+        imageGenApiUrl = loadedImageGenApiUrl == null ? "" : loadedImageGenApiUrl.trim();
+        imageGenApiKey = loadedImageGenApiKey == null ? "" : loadedImageGenApiKey.trim();
+        imageGenModel = loadedImageGenModel == null ? "" : loadedImageGenModel.trim();
+        imageGenSize = loadedImageGenSize == null || P2SBackport.isBlank(loadedImageGenSize)
+                ? DEFAULT_IMAGE_GEN_SIZE : loadedImageGenSize.trim();
+        imageGenMaxEdge = loadedImageGenMaxEdge == null
+                ? DEFAULT_IMAGE_GEN_MAX_EDGE : Math.max(256, Math.min(2048, loadedImageGenMaxEdge));
+        imageGenTimeoutSeconds = loadedImageGenTimeoutSeconds == null
+                ? DEFAULT_IMAGE_GEN_TIMEOUT_SECONDS : Math.max(10, Math.min(600, loadedImageGenTimeoutSeconds));
         String loadedCompact = loadedCompactPrompt == null ? "" : loadedCompactPrompt.trim();
         compactPrompt = P2SBackport.isBlank(loadedCompact) ? DEFAULT_COMPACT_PROMPT : loadedCompact;
         workspaceFoldersByProject.clear();
@@ -657,6 +803,15 @@ public final class P2SClientConfig {
             root.addProperty("maxBlocksPerCommit", maxBlocksPerCommit);
             root.addProperty("confirmRequired", confirmRequired);
             root.addProperty("riskAutoApplyThreshold", riskAutoApplyThreshold);
+            root.addProperty("imageGenEnabled", imageGenEnabled);
+            root.addProperty("imageGenAgentToolEnabled", imageGenAgentToolEnabled);
+            root.addProperty("imageGenProtocol", imageGenProtocol);
+            root.addProperty("imageGenApiUrl", imageGenApiUrl);
+            root.addProperty("imageGenApiKey", imageGenApiKey);
+            root.addProperty("imageGenModel", imageGenModel);
+            root.addProperty("imageGenSize", imageGenSize);
+            root.addProperty("imageGenMaxEdge", imageGenMaxEdge);
+            root.addProperty("imageGenTimeoutSeconds", imageGenTimeoutSeconds);
 
             JsonObject foldersRoot = new JsonObject();
             for (Map.Entry<String, List<String>> entry : workspaceFoldersByProject.entrySet()) {

@@ -17,7 +17,7 @@ import java.util.Set;
  */
 public final class ToolCatalogV2 {
     /** Tools a script may not call: nested scripts, shells and anything that waits for the player. */
-    public static final Set<String> NOT_CALLABLE_FROM_SCRIPTS = com.p2s.P2SBackport.setOf("script", "sh", "ask_user");
+    public static final Set<String> NOT_CALLABLE_FROM_SCRIPTS = com.p2s.P2SBackport.setOf("script", "sh", "ask_user", "generate_reference_image");
 
     private static final List<ToolDefinition> BUILTIN = build();
 
@@ -234,6 +234,18 @@ public final class ToolCatalogV2 {
                         + "No variables, loops or $(...): use script for logic. diff FILE shows staged vs committed. Writes "
                         + "to workspace/ are staged together only when no command failed. 10 s timeout.",
                 "{\"type\":\"object\",\"properties\":{\"command\":{\"type\":\"string\"}},\"required\":[\"command\"],\"additionalProperties\":false}");
+        add(tools, "generate_reference_image", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
+                "Generate an architectural reference image (text-to-image or image-to-image) using the configured image generation model. "
+                        + "Use when visual composition, silhouette, facade proportions, or style transformation would help plan a complex Minecraft build. "
+                        + "The generated image is archived in the player's Image Studio gallery and returned directly to you as a visual observation. Maximum 2 calls per run.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"mode\":{\"type\":\"string\",\"enum\":[\"t2i\",\"i2i\"],\"description\":\"t2i (text-to-image, default) or i2i (image-to-image edit/restyle using reference_image_ids).\"},\n"
+                        + "  \"prompt\":{\"type\":\"string\",\"description\":\"Detailed visual description of the building, materials, lighting, and viewpoint.\"},\n"
+                        + "  \"aspect_ratio\":{\"type\":\"string\",\"enum\":[\"1:1\",\"16:9\",\"4:3\",\"3:4\"],\"description\":\"Output aspect ratio. Default 1:1.\"},\n"
+                        + "  \"style_preset\":{\"type\":\"string\",\"enum\":[\"voxel\",\"orthographic\",\"concept\",\"none\"],\"description\":\"Optional architectural style helper. Default voxel.\"},\n"
+                        + "  \"reference_image_ids\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Required for mode=i2i: 1-4 image IDs from user attachments or earlier generated images.\"},\n"
+                        + "  \"strength\":{\"type\":\"number\",\"minimum\":0.05,\"maximum\":1.0,\"description\":\"Optional i2i redraw strength (0.05-1.0, default 0.55).\"}},\n"
+                        + " \"required\":[\"prompt\"],\"additionalProperties\":false}");
         return com.p2s.P2SBackport.listCopyOf(tools.values());
     }
 

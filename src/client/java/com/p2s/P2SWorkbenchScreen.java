@@ -7,6 +7,7 @@ import com.p2s.compat.P2SInputCompat;
 import com.p2s.compat.P2SScreenBase;
 import com.p2s.compat.P2STextLine;
 import com.p2s.compat.P2SWidgetCompat;
+import com.p2s.image.ClientImageStore;
 import com.p2s.preview.OrbitCamera;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.SkillStore;
@@ -14,6 +15,7 @@ import com.p2s.theme.P2STheme;
 import com.p2s.workbench.WbChatView;
 import com.p2s.workbench.WbFilesView;
 import com.p2s.workbench.WbIcons;
+import com.p2s.workbench.WbImageStudioView;
 import com.p2s.workbench.WbPreviewWindow;
 import com.p2s.workbench.WbProjectsView;
 import com.p2s.workbench.WbSessionsView;
@@ -35,6 +37,7 @@ import java.util.List;
 public class P2SWorkbenchScreen extends P2SScreenBase {
     public enum Stage {
         CHAT("screen.p2s.wb.nav.chat", WbIcons.Icon.CHAT, true),
+        IMAGES("screen.p2s.wb.nav.images", WbIcons.Icon.IMAGE, false),
         FILES("screen.p2s.wb.nav.files", WbIcons.Icon.FILES, true),
         PROJECTS("screen.p2s.wb.nav.projects", WbIcons.Icon.PROJECTS, false),
         SESSIONS("screen.p2s.wb.nav.sessions", WbIcons.Icon.SESSIONS, false),
@@ -61,6 +64,8 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private Stage stage;
     private boolean themePopoverOpen;
     private int themePopoverX, themePopoverY, themePopoverW, themePopoverH;
+    private String lightboxImageId = "";
+    private int lightboxX, lightboxY, lightboxW, lightboxH;
     private String quickToast = "";
     private long quickToastUntil;
     private boolean previewFullscreen;
@@ -73,6 +78,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private Boolean previousHideGui;
 
     private WbChatView chatView;
+    private WbImageStudioView imageStudioView;
     private WbFilesView filesView;
     private WbProjectsView projectsView;
     private WbSessionsView sessionsView;
@@ -97,12 +103,14 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         if (chatView == null) {
             chatView = new WbChatView(this.font);
+            imageStudioView = new WbImageStudioView(this.font);
             filesView = new WbFilesView(this.font);
             projectsView = new WbProjectsView(this.font);
             sessionsView = new WbSessionsView(this.font);
             settingsView = new WbSettingsView(this.font);
             allEditBoxes.clear();
             allEditBoxes.addAll(chatView.widgets());
+            allEditBoxes.addAll(imageStudioView.widgets());
             allEditBoxes.addAll(filesView.widgets());
             allEditBoxes.addAll(projectsView.widgets());
             allEditBoxes.addAll(sessionsView.widgets());
@@ -171,6 +179,8 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         }
         if (next == Stage.PROJECTS && projectsView != null) {
             projectsView.onActivated();
+        } else if (next == Stage.IMAGES && imageStudioView != null) {
+            imageStudioView.onActivated();
         } else if (next == Stage.SESSIONS && sessionsView != null) {
             sessionsView.onActivated();
         } else if (next == Stage.SETTINGS && settingsView != null) {
@@ -226,8 +236,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (!previewFullscreen) {
             switch (stage) {
                 case CHAT:
-                    chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                            () -> switchStage(Stage.PROJECTS));
+                    chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, chatCallbacks());
+                    break;
+                case IMAGES:
+                    imageStudioView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, imageStudioCallbacks());
                     break;
                 case FILES:
                     filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
@@ -279,6 +291,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
         if (themePopoverOpen) {
             renderThemePopover(gfx, mouseX, mouseY);
+        }
+        if (!P2SBackport.isBlank(lightboxImageId)) {
+            renderLightboxOverlay(gfx, mouseX, mouseY);
         }
 
         Component tip = regions.hoveredTooltip(mouseX, mouseY);
@@ -459,16 +474,20 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         int pad = 6;
         int itemW = railW - pad * 2 - 1;
         int filesCount = ClientSessionState.getWorkspaceFiles().size();
+        int galleryCount = ClientImageStore.galleryCount();
 
         gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.rail.group_work").getString(), pad + 2, y, WbUi.c("faint"), false);
         y += 13;
 
-        for (Stage s : new Stage[]{Stage.CHAT, Stage.FILES}) {
+        for (Stage s : new Stage[]{Stage.CHAT, Stage.IMAGES, Stage.FILES}) {
             String badge = null;
             int badgeCol = WbUi.c("accent");
             if (s == Stage.CHAT && ClientAgentManager.isAgentRunning()) {
                 badge = "●";
                 badgeCol = WbUi.c("tool-running");
+            } else if (s == Stage.IMAGES && galleryCount > 0) {
+                badge = Integer.toString(galleryCount);
+                badgeCol = WbUi.c("accent");
             } else if (s == Stage.FILES && filesCount > 0) {
                 badge = Integer.toString(filesCount);
                 badgeCol = WbUi.c("muted");
@@ -639,9 +658,144 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         this.quickToastUntil = System.currentTimeMillis() + 3500L;
     }
 
+    private void openLightbox(String imageId) {
+        if (imageId == null || P2SBackport.isBlank(imageId)) {
+            return;
+        }
+        if (ClientImageStore.get(imageId) == null) {
+            return;
+        }
+        themePopoverOpen = false;
+        blurAllEditBoxes();
+        lightboxImageId = imageId;
+    }
+
+    private void sendImageToChat(String imageId) {
+        if (imageId == null || P2SBackport.isBlank(imageId) || chatView == null) {
+            return;
+        }
+        lightboxImageId = "";
+        boolean added = chatView.attachImage(imageId);
+        switchStage(Stage.CHAT);
+        chatView.focusInput();
+        setToast(P2SI18n.tr(added ? "screen.p2s.wb.img.toast.sent_to_chat" : "screen.p2s.wb.img.toast.chat_max_images").getString());
+    }
+
+    private void openImageInStudioI2i(String imageId) {
+        if (imageId == null || P2SBackport.isBlank(imageId) || imageStudioView == null) {
+            return;
+        }
+        lightboxImageId = "";
+        imageStudioView.loadForImageToImage(imageId);
+        switchStage(Stage.IMAGES);
+    }
+
+    private WbImageStudioView.Callbacks imageStudioCallbacks() {
+        return new WbImageStudioView.Callbacks() {
+            @Override
+            public void openInChat(String imageId) {
+                sendImageToChat(imageId);
+            }
+
+            @Override
+            public void openSettings() {
+                settingsView.setActiveTab(WbSettingsView.SubTab.LLM);
+                switchStage(Stage.SETTINGS);
+            }
+
+            @Override
+            public void openLightbox(String imageId) {
+                P2SWorkbenchScreen.this.openLightbox(imageId);
+            }
+
+            @Override
+            public void toast(String message) {
+                setToast(message);
+            }
+        };
+    }
+
+    private WbChatView.Callbacks chatCallbacks() {
+        return new WbChatView.Callbacks() {
+            @Override
+            public void openProjects() {
+                switchStage(Stage.PROJECTS);
+            }
+
+            @Override
+            public void openLightbox(String imageId) {
+                P2SWorkbenchScreen.this.openLightbox(imageId);
+            }
+
+            @Override
+            public void openInImageStudio(String imageId) {
+                openImageInStudioI2i(imageId);
+            }
+
+            @Override
+            public void toast(String message) {
+                setToast(message);
+            }
+        };
+    }
+
+    private void renderLightboxOverlay(P2SGfx gfx, double mx, double my) {
+        ClientImageStore.Entry entry = ClientImageStore.get(lightboxImageId);
+        if (entry == null) {
+            lightboxImageId = "";
+            return;
+        }
+        gfx.pushPopupLayer();
+        WbUi.rect(gfx, 0, 0, this.width, this.height, 0xCC090C10);
+
+        lightboxW = Math.min(this.width - 36, Math.max(240, (int) (this.width * 0.84)));
+        lightboxH = Math.min(this.height - 32, Math.max(180, (int) (this.height * 0.84)));
+        lightboxX = (this.width - lightboxW) / 2;
+        lightboxY = (this.height - lightboxH) / 2;
+
+        WbUi.card(gfx, lightboxX, lightboxY, lightboxW, lightboxH, "panel", "accent");
+        int hdrH = 24;
+        WbUi.hline(gfx, lightboxX + 1, lightboxY + hdrH, lightboxW - 2, WbUi.c("line"));
+
+        String meta = entry.width() + "×" + entry.height()
+                + " · " + Math.max(1L, entry.sizeBytes() / 1024L) + " KB"
+                + (P2SBackport.isBlank(entry.prompt()) ? "" : " · " + entry.prompt());
+        gfx.drawString(this.font, WbUi.clip(this.font, meta, lightboxW - 34),
+                lightboxX + 8, lightboxY + 8, WbUi.c("text"), false);
+        WbUi.button(gfx, regions, this.font, mx, my, lightboxX + lightboxW - 20, lightboxY + 4, 16, 16,
+                "×", null, WbUi.ButtonStyle.GHOST, true, false, null, () -> lightboxImageId = "");
+
+        int footH = 28;
+        int imgX = lightboxX + 8;
+        int imgY = lightboxY + hdrH + 6;
+        int imgW = Math.max(40, lightboxW - 16);
+        int imgH = Math.max(40, lightboxH - hdrH - footH - 12);
+        WbUi.drawStoredImageFit(gfx, entry.id(), imgX, imgY, imgW, imgH, WbUi.c("inset"));
+
+        int fy = lightboxY + lightboxH - footH + 4;
+        WbUi.hline(gfx, lightboxX + 1, lightboxY + lightboxH - footH, lightboxW - 2, WbUi.c("line"));
+        int bx = lightboxX + 8;
+        WbUi.button(gfx, regions, this.font, mx, my, bx, fy, 108, 20,
+                P2SI18n.tr("screen.p2s.wb.img.act.use_in_chat").getString(),
+                WbIcons.Icon.CHAT, WbUi.ButtonStyle.PRIMARY, true, false, null,
+                () -> sendImageToChat(entry.id()));
+        bx += 114;
+        WbUi.button(gfx, regions, this.font, mx, my, bx, fy, 98, 20,
+                P2SI18n.tr("screen.p2s.wb.img.act.as_base").getString(),
+                WbIcons.Icon.IMAGE, WbUi.ButtonStyle.SECONDARY, true, false, null,
+                () -> openImageInStudioI2i(entry.id()));
+        WbUi.button(gfx, regions, this.font, mx, my, lightboxX + lightboxW - 58, fy, 50, 20,
+                P2SI18n.tr("screen.p2s.wb.img.btn.close").getString(),
+                null, WbUi.ButtonStyle.GHOST, true, false, null, () -> lightboxImageId = "");
+        gfx.popPopupLayer();
+    }
+
     private void blurAllEditBoxes() {
         for (P2SThemedEditBox box : allEditBoxes) {
             P2SWidgetCompat.setFocused(box, false);
+        }
+        if (imageStudioView != null) {
+            imageStudioView.blurEditor();
         }
         setFocused(null);
     }
@@ -650,6 +804,8 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         switch (stage) {
             case CHAT:
                 return chatView != null && chatView.hasFocusedInput();
+            case IMAGES:
+                return imageStudioView != null && imageStudioView.isPromptFocused();
             case FILES:
                 return filesView != null && filesView.hasFocusedInput();
             case PROJECTS:
@@ -665,6 +821,15 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sMouseClicked(double mx, double my, int button) {
+        if (!P2SBackport.isBlank(lightboxImageId)) {
+            if (mx < lightboxX || mx >= lightboxX + lightboxW
+                    || my < lightboxY || my >= lightboxY + lightboxH) {
+                lightboxImageId = "";
+                return true;
+            }
+            regions.handleClick(mx, my, button);
+            return true;
+        }
         if (themePopoverOpen) {
             if (mx < themePopoverX || mx >= themePopoverX + themePopoverW
                     || my < themePopoverY || my >= themePopoverY + themePopoverH) {
@@ -686,6 +851,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 resizingPreview = true;
                 lastSplitterClickMs = now;
             }
+            return true;
+        }
+        if (stage == Stage.IMAGES && !previewFullscreen && imageStudioView.mouseClicked(mx, my, button)) {
+            setFocused(null);
             return true;
         }
         if (stage == Stage.FILES && !previewFullscreen && filesView.mouseClicked(mx, my, button)) {
@@ -734,6 +903,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             ensureRegionPreviewActive();
             return true;
         }
+        if (stage == Stage.IMAGES && !previewFullscreen && imageStudioView.mouseDragged(mx, my, button)) {
+            return true;
+        }
         if (stage == Stage.FILES && !previewFullscreen && filesView.mouseDragged(mx, my, button, dx, dy)) {
             return true;
         }
@@ -752,6 +924,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             resizingPreview = false;
             return true;
         }
+        if (stage == Stage.IMAGES && imageStudioView.mouseReleased(mx, my, button)) {
+            return true;
+        }
         if (stage == Stage.FILES && filesView.mouseReleased(mx, my, button)) {
             return true;
         }
@@ -766,6 +941,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sMouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (!P2SBackport.isBlank(lightboxImageId)) {
+            return true;
+        }
         if (stage.showsPreview && !previewWindow.isCollapsed() && previewWindow.mouseScrolled(mx, my, scrollY)) {
             return true;
         }
@@ -776,6 +954,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         switch (stage) {
             case CHAT:
                 handled = chatView.mouseScrolled(mx, my, scrollY);
+                break;
+            case IMAGES:
+                handled = imageStudioView.mouseScrolled(mx, my, scrollY);
                 break;
             case FILES:
                 handled = filesView.mouseScrolled(mx, my, scrollY);
@@ -798,7 +979,13 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sKeyPressed(int keyCode, int scanCode, int modifiers) {
-        // Alt + 1..5 quick stage switching
+        if (!P2SBackport.isBlank(lightboxImageId)) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
+                lightboxImageId = "";
+            }
+            return true;
+        }
+        // Alt + 1..6 quick stage switching
         if ((modifiers & P2SInputCompat.MOD_ALT) != 0) {
             Stage[] values = Stage.values();
             int idx = keyCode - P2SInputCompat.KEY_1;
@@ -825,7 +1012,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (!previewFullscreen) {
             switch (stage) {
                 case CHAT:
-                    viewHandled = chatView.keyPressed(keyCode, scanCode, modifiers);
+                    viewHandled = chatView.keyPressed(keyCode, scanCode, modifiers, chatCallbacks());
+                    break;
+                case IMAGES:
+                    viewHandled = imageStudioView.keyPressed(keyCode, scanCode, modifiers, imageStudioCallbacks());
                     break;
                 case FILES:
                     viewHandled = filesView.keyPressed(keyCode, scanCode, modifiers);
@@ -873,13 +1063,16 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public boolean p2sCharTyped(char codePoint, int modifiers) {
-        if (previewFullscreen) {
+        if (!P2SBackport.isBlank(lightboxImageId) || previewFullscreen) {
             return false;
         }
         boolean viewHandled;
         switch (stage) {
             case CHAT:
                 viewHandled = chatView.charTyped(codePoint, modifiers);
+                break;
+            case IMAGES:
+                viewHandled = imageStudioView.charTyped(codePoint, modifiers);
                 break;
             case FILES:
                 viewHandled = filesView.charTyped(codePoint, modifiers);

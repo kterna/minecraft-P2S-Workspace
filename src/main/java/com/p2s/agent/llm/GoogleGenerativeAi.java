@@ -56,10 +56,27 @@ public final class GoogleGenerativeAi extends HttpTransport {
         Map<String, String> ids = new HashMap<>();
         boolean needsId = cfg.model().toLowerCase(Locale.ROOT)
                 .matches("^(claude-|gpt-oss-|gemini(?:-live)?-(?:[3-9]|[1-9][0-9]+)(?:[.-]|$)).*");
-        for (AgentMessage message : context.messages()) {
+        java.util.Set<Integer> activeImages = TransportSupport.activeImageMessageIndices(context.messages());
+        for (int i = 0; i < context.messages().size(); i++) {
+            AgentMessage message = context.messages().get(i);
             if (message instanceof AgentMessage.User) {
                 AgentMessage.User user = (AgentMessage.User) message;
-                add(contents, "user", com.p2s.P2SBackport.listOf(textPart(user.content())));
+                java.util.List<JsonObject> userParts = new java.util.ArrayList<>();
+                List<AgentMessage.ImageRef> imgs = activeImages.contains(i)
+                        ? TransportSupport.hydrateImages(user.images())
+                        : com.p2s.P2SBackport.listOf();
+                if (!com.p2s.P2SBackport.isBlank(user.content()) || imgs.isEmpty()) {
+                    String text = user.content();
+                    if (imgs.isEmpty() && user.hasImages()) {
+                        String ph = TransportSupport.imagePlaceholderText(user.images());
+                        text = com.p2s.P2SBackport.isBlank(text) ? ph : (text + "\n" + ph);
+                    }
+                    userParts.add(textPart(text));
+                }
+                for (AgentMessage.ImageRef img : imgs) {
+                    userParts.add(geminiImagePart(img));
+                }
+                add(contents, "user", userParts);
             } else if (message instanceof AgentMessage.Assistant) {
                 AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 JsonObject replay = TransportSupport.replay(assistant, cfg);
@@ -92,7 +109,14 @@ public final class GoogleGenerativeAi extends HttpTransport {
                 response.addProperty("name", result.toolName());
                 if (ids.containsKey(result.toolCallId())) response.addProperty("id", ids.get(result.toolCallId()));
                 response.add("response", wrap(result.isError() ? "error" : "output", result.content()));
-                add(contents, "user", com.p2s.P2SBackport.listOf(wrap("functionResponse", response)));
+                java.util.List<JsonObject> respParts = new java.util.ArrayList<>();
+                respParts.add(wrap("functionResponse", response));
+                if (activeImages.contains(i) && result.hasImages()) {
+                    for (AgentMessage.ImageRef img : TransportSupport.hydrateImages(result.images())) {
+                        respParts.add(geminiImagePart(img));
+                    }
+                }
+                add(contents, "user", respParts);
             }
         }
         body.add("contents", contents);
@@ -158,6 +182,13 @@ public final class GoogleGenerativeAi extends HttpTransport {
         JsonObject part = new JsonObject();
         part.addProperty("text", text);
         return part;
+    }
+
+    private static JsonObject geminiImagePart(AgentMessage.ImageRef img) {
+        JsonObject inlineData = new JsonObject();
+        inlineData.addProperty("mimeType", img.mimeType());
+        inlineData.addProperty("data", img.base64());
+        return wrap("inlineData", inlineData);
     }
 
     private static JsonObject content(String role, Iterable<? extends JsonElement> parts) {

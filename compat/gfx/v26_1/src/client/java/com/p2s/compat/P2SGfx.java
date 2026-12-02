@@ -1,12 +1,26 @@
 package com.p2s.compat;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
-/** 2D UI graphics facade for MC 26.1+ (GuiGraphicsExtractor). */
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/** 2D UI graphics facade for MC 26.1+ (GuiGraphicsExtractor + RenderPipelines.GUI_TEXTURED). */
 public final class P2SGfx {
+    private static final int MAX_IMAGE_TEXTURES = 48;
+    private static final Map<String, Identifier> IMAGE_TEXTURES = new LinkedHashMap<>(32, 0.75f, true);
+    private static long nextId = 1L;
+
     private final GuiGraphicsExtractor raw;
 
     public P2SGfx(GuiGraphicsExtractor raw) {
@@ -52,6 +66,79 @@ public final class P2SGfx {
         raw.item(stack, x, y);
     }
 
+    public boolean drawImage(String imageKey, int[] argbPixels, int texW, int texH, int x, int y, int w, int h) {
+        if (imageKey == null || imageKey.isEmpty() || argbPixels == null || texW <= 0 || texH <= 0 || w <= 0 || h <= 0) {
+            return false;
+        }
+        Identifier id = ensureTexture(imageKey, argbPixels, texW, texH);
+        if (id == null) {
+            return false;
+        }
+        raw.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0f, 0f, w, h, texW, texH, texW, texH);
+        return true;
+    }
+
+    public static void releaseImage(String imageKey) {
+        if (imageKey == null || imageKey.isEmpty()) {
+            return;
+        }
+        Identifier id = IMAGE_TEXTURES.remove(imageKey);
+        if (id != null) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.getTextureManager() != null) {
+                mc.getTextureManager().release(id);
+            }
+        }
+    }
+
+    public static void clearImageCache() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getTextureManager() != null) {
+            for (Identifier id : IMAGE_TEXTURES.values()) {
+                mc.getTextureManager().release(id);
+            }
+        }
+        IMAGE_TEXTURES.clear();
+    }
+
+    private static Identifier ensureTexture(String imageKey, int[] argbPixels, int texW, int texH) {
+        Identifier existing = IMAGE_TEXTURES.get(imageKey);
+        if (existing != null) {
+            return existing;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getTextureManager() == null || argbPixels.length < texW * texH) {
+            return null;
+        }
+        NativeImage img = new NativeImage(texW, texH, false);
+        for (int py = 0; py < texH; py++) {
+            int row = py * texW;
+            for (int px = 0; px < texW; px++) {
+                img.setPixel(px, py, argbPixels[row + px]);
+            }
+        }
+        String safe = imageKey.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
+        long seq = nextId++;
+        DynamicTexture tex = new DynamicTexture(() -> "p2s_img_" + seq, img);
+        Identifier id = Identifier.fromNamespaceAndPath("prompt2structure", "p2s_img/" + seq + "_" + safe);
+        mc.getTextureManager().register(id, tex);
+        IMAGE_TEXTURES.put(imageKey, id);
+        evictIfNeeded(mc);
+        return id;
+    }
+
+    private static void evictIfNeeded(Minecraft mc) {
+        while (IMAGE_TEXTURES.size() > MAX_IMAGE_TEXTURES) {
+            Iterator<Map.Entry<String, Identifier>> it = IMAGE_TEXTURES.entrySet().iterator();
+            if (!it.hasNext()) break;
+            Identifier oldest = it.next().getValue();
+            it.remove();
+            if (oldest != null && mc.getTextureManager() != null) {
+                mc.getTextureManager().release(oldest);
+            }
+        }
+    }
+
     public void pushPopupLayer() {
         raw.nextStratum();
     }
@@ -59,11 +146,11 @@ public final class P2SGfx {
     public void popPopupLayer() {
     }
 
-    public static int guiScaledWidth(net.minecraft.client.Minecraft client) {
+    public static int guiScaledWidth(Minecraft client) {
         return client == null || client.getWindow() == null ? 0 : client.getWindow().getGuiScaledWidth();
     }
 
-    public static int guiScaledHeight(net.minecraft.client.Minecraft client) {
+    public static int guiScaledHeight(Minecraft client) {
         return client == null || client.getWindow() == null ? 0 : client.getWindow().getGuiScaledHeight();
     }
 }

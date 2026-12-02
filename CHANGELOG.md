@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## Unreleased 图像输入、图像工坊（文生图/图生图）与 Agent 参考图工具
+
+- **聊天图片粘贴与四协议多模态发送**：对话构建页支持 `Ctrl+V` / 按钮直接粘贴剪贴板图片（单条最多 4 张，支持纯图或图文混发、缩略图预览、大图 Lightbox 放大与单张移除）；`OpenAI Chat Completions`、`OpenAI Responses`、`Anthropic Messages`、`Google Gemini` 四套传输协议统一支持多模态图片编码，按需从本地 `config/p2s_images_v1/` 读取 base64（仅最近 3 条含图消息携带完整图像数据，会话 JSON 只存图片元数据不存 base64）。
+- **独立 Studio 页面「图像工坊」（`Alt+2`）**：在 Studio 新增独立「图像工坊」阶段（`WbImageStudioView`），支持「文生图」与「图生图」（支持粘贴或图库选入最多 4 张参考底图、重绘幅度滑块、原图/成图并排对比切换、大图 Lightbox、同参数重生成、一键「引用到对话建造」与可筛选历史图库 `全部 / 文生图 / 图生图 / Agent`）；异步独立生图不阻塞主对话 Agent。
+- **三协议生图客户端与设置页配置**：新增 `ImageGenClient`（支持 `OpenAI Images` `/images/generations` & `/images/edits`、`Gemini Native` `generateContent`、`OpenAI Chat` 兼容生图网关），在「系统设置 → LLM」新增「图像生成模型」配置卡片（URL/Key 留空自动继承主模型）。
+- **Agent `generate_reference_image` 工具**：启用生图并开启「允许 Agent 自主生图」时动态暴露（关闭零 schema 开销，单轮上限 2 次），支持文生图与图生图，产物自动归档到图库并在聊天时间线渲染内嵌参考图卡片（支持一键引用到输入框或进入图像工坊继续图生图），同时以多模态工具结果直接回传主模型辅助建造。
+- **全 16 版本动态 GPU 纹理渲染**：为 `1.13.2`–`26.3` 全部 10 套 `compat/gfx` 渲染层补齐 `P2SGfx.drawImage` / `releaseImage` / `clearImageCache`（按版本正确区分 `NativeImage.setPixelRGBA` ABGR 与 `setPixel` ARGB 字节序及 `RenderType` / `RenderPipelines` / `Identifier` 差异）。
+
 ## Unreleased 直接执行工作流与 Studio 精简
 
 - **直接执行 + Undo/Checkpoint 安全网**：移除原先外挂在 Agent 循环之外的“暂存（staging）→ 待审队列 → Apply/Discard → 伪造用户审批续聊”状态机，回归纯粹的 `pi-agent-core` 工具执行循环；所有通过校验的工作区写入（`write`、`edit`、`set_part`、`script`、`sh`、`propose_patch` 以及 Studio 文件内联编辑）直接提交并即时应用到 Minecraft 世界，自动记录组合感知的 `Undo`/`Redo` 与 `Checkpoint`，并在 `commit_capture_refactor` 注入 `_state_overrides` 时同步更新世界方块状态。

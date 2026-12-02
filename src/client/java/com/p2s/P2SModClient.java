@@ -8,6 +8,7 @@ public class P2SModClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         P2SClientConfig.reload();
+        com.p2s.image.ClientImageStore.ensureInitialized();
         ClientThemes.initialize();
         com.p2s.agent.tool.ToolExtensions.load();
         P2SNetworkPayloads.register();

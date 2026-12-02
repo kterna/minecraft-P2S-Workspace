@@ -12,22 +12,113 @@ public interface AgentMessage {
 
     long timestamp();
 
+    public final class ImageRef {
+        private final String id;
+        private final String mimeType;
+        private final int width;
+        private final int height;
+        private final long sizeBytes;
+        private final String source;
+        private final String label;
+        private final String base64;
+
+        public ImageRef(String id, String mimeType, int width, int height, long sizeBytes, String source, String label, String base64) {
+            this.id = id == null ? "" : id;
+            this.mimeType = (mimeType == null || com.p2s.P2SBackport.isBlank(mimeType)) ? "image/png" : mimeType;
+            this.width = Math.max(0, width);
+            this.height = Math.max(0, height);
+            this.sizeBytes = Math.max(0L, sizeBytes);
+            this.source = source == null ? "paste" : source;
+            this.label = label == null ? "" : label;
+            this.base64 = base64 == null ? "" : base64;
+        }
+
+        public static ImageRef of(String id, String mimeType, int width, int height, long sizeBytes, String source, String label) {
+            return new ImageRef(id, mimeType, width, height, sizeBytes, source, label, "");
+        }
+
+        public ImageRef withBase64(String nextBase64) {
+            return new ImageRef(id, mimeType, width, height, sizeBytes, source, label, nextBase64);
+        }
+
+        public ImageRef withoutBase64() {
+            return base64.isEmpty() ? this : new ImageRef(id, mimeType, width, height, sizeBytes, source, label, "");
+        }
+
+        public boolean hasBase64() {
+            return !com.p2s.P2SBackport.isBlank(base64);
+        }
+
+        public String dataUrl() {
+            return "data:" + mimeType + ";base64," + base64;
+        }
+
+        public String id() { return id; }
+        public String mimeType() { return mimeType; }
+        public int width() { return width; }
+        public int height() { return height; }
+        public long sizeBytes() { return sizeBytes; }
+        public String source() { return source; }
+        public String label() { return label; }
+        public String base64() { return base64; }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof ImageRef)) return false;
+            ImageRef other = (ImageRef) o;
+            return this.width == other.width && this.height == other.height && this.sizeBytes == other.sizeBytes
+                    && java.util.Objects.equals(this.id, other.id)
+                    && java.util.Objects.equals(this.mimeType, other.mimeType)
+                    && java.util.Objects.equals(this.source, other.source)
+                    && java.util.Objects.equals(this.label, other.label)
+                    && java.util.Objects.equals(this.base64, other.base64);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(id, mimeType, width, height, sizeBytes, source, label, base64);
+        }
+
+        @Override
+        public String toString() {
+            return "ImageRef[id=" + id + ", mimeType=" + mimeType + ", " + width + "x" + height + ", source=" + source + "]";
+        }
+    }
+
     public final class User implements AgentMessage {
         private final String content;
+        private final List<ImageRef> images;
         private final long timestamp;
 
         public User(String content, long timestamp) {
-            content = content == null ? "" : content;
-            this.content = content;
+            this(content, com.p2s.P2SBackport.listOf(), timestamp);
+        }
+
+        public User(String content, List<ImageRef> images, long timestamp) {
+            this.content = content == null ? "" : content;
+            this.images = images == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(images);
             this.timestamp = timestamp;
         }
 
         public static User of(String content) {
-            return new User(content, System.currentTimeMillis());
+            return new User(content, com.p2s.P2SBackport.listOf(), System.currentTimeMillis());
+        }
+
+        public static User of(String content, List<ImageRef> images) {
+            return new User(content, images, System.currentTimeMillis());
         }
 
         public String content() {
             return content;
+        }
+
+        public List<ImageRef> images() {
+            return images;
+        }
+
+        public boolean hasImages() {
+            return !images.isEmpty();
         }
 
         public long timestamp() {
@@ -39,17 +130,19 @@ public interface AgentMessage {
             if (this == o) return true;
             if (!(o instanceof User)) return false;
             User other = (User) o;
-            return java.util.Objects.equals(this.content, other.content) && this.timestamp == other.timestamp;
+            return java.util.Objects.equals(this.content, other.content)
+                    && java.util.Objects.equals(this.images, other.images)
+                    && this.timestamp == other.timestamp;
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(content, timestamp);
+            return java.util.Objects.hash(content, images, timestamp);
         }
 
         @Override
         public String toString() {
-            return "User[content=" + this.content + ", timestamp=" + this.timestamp + "]";
+            return "User[content=" + this.content + ", images=" + this.images.size() + ", timestamp=" + this.timestamp + "]";
         }
     }
 
@@ -291,8 +384,13 @@ public interface AgentMessage {
         private final JsonObject content;
         private final boolean isError;
         private final long timestamp;
+        private final List<ImageRef> images;
 
         public ToolResult(String toolCallId, String toolName, JsonObject content, boolean isError, long timestamp) {
+            this(toolCallId, toolName, content, isError, timestamp, com.p2s.P2SBackport.listOf());
+        }
+
+        public ToolResult(String toolCallId, String toolName, JsonObject content, boolean isError, long timestamp, List<ImageRef> images) {
             toolCallId = toolCallId == null ? "" : toolCallId;
             toolName = toolName == null ? "" : toolName;
             content = content == null ? new JsonObject() : content.deepCopy();
@@ -301,10 +399,19 @@ public interface AgentMessage {
             this.content = content;
             this.isError = isError;
             this.timestamp = timestamp;
+            this.images = images == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(images);
         }
 
         public JsonObject content() {
             return content.deepCopy();
+        }
+
+        public List<ImageRef> images() {
+            return images;
+        }
+
+        public boolean hasImages() {
+            return !images.isEmpty();
         }
 
         public String toolCallId() {
@@ -328,17 +435,22 @@ public interface AgentMessage {
             if (this == o) return true;
             if (!(o instanceof ToolResult)) return false;
             ToolResult other = (ToolResult) o;
-            return java.util.Objects.equals(this.toolCallId, other.toolCallId) && java.util.Objects.equals(this.toolName, other.toolName) && java.util.Objects.equals(this.content, other.content) && this.isError == other.isError && this.timestamp == other.timestamp;
+            return java.util.Objects.equals(this.toolCallId, other.toolCallId)
+                    && java.util.Objects.equals(this.toolName, other.toolName)
+                    && java.util.Objects.equals(this.content, other.content)
+                    && this.isError == other.isError
+                    && this.timestamp == other.timestamp
+                    && java.util.Objects.equals(this.images, other.images);
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(toolCallId, toolName, content, isError, timestamp);
+            return java.util.Objects.hash(toolCallId, toolName, content, isError, timestamp, images);
         }
 
         @Override
         public String toString() {
-            return "ToolResult[toolCallId=" + this.toolCallId + ", toolName=" + this.toolName + ", content=" + this.content + ", isError=" + this.isError + ", timestamp=" + this.timestamp + "]";
+            return "ToolResult[toolCallId=" + this.toolCallId + ", toolName=" + this.toolName + ", content=" + this.content + ", isError=" + this.isError + ", images=" + this.images.size() + ", timestamp=" + this.timestamp + "]";
         }
     }
 

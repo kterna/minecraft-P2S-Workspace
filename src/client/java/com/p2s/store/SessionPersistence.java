@@ -259,13 +259,19 @@ public final class SessionPersistence {
         private final String text;
         private final String kind;
         private final String detail;
+        private final List<String> imageIds;
 
         public ChatMessageEntry(String id, String role, String text, String kind, String detail) {
+            this(id, role, text, kind, detail, com.p2s.P2SBackport.listOf());
+        }
+
+        public ChatMessageEntry(String id, String role, String text, String kind, String detail, List<String> imageIds) {
             this.id = id;
             this.role = role;
             this.text = text;
             this.kind = kind;
             this.detail = detail;
+            this.imageIds = imageIds == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(imageIds);
         }
 
         public String id() {
@@ -288,22 +294,26 @@ public final class SessionPersistence {
             return detail;
         }
 
+        public List<String> imageIds() {
+            return imageIds;
+        }
+
         @Override
         public boolean equals(Object o) {
             if (this == o) return true;
             if (!(o instanceof ChatMessageEntry)) return false;
             ChatMessageEntry other = (ChatMessageEntry) o;
-            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.role, other.role) && java.util.Objects.equals(this.text, other.text) && java.util.Objects.equals(this.kind, other.kind) && java.util.Objects.equals(this.detail, other.detail);
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.role, other.role) && java.util.Objects.equals(this.text, other.text) && java.util.Objects.equals(this.kind, other.kind) && java.util.Objects.equals(this.detail, other.detail) && java.util.Objects.equals(this.imageIds, other.imageIds);
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(id, role, text, kind, detail);
+            return java.util.Objects.hash(id, role, text, kind, detail, imageIds);
         }
 
         @Override
         public String toString() {
-            return "ChatMessageEntry[id=" + this.id + ", role=" + this.role + ", text=" + this.text + ", kind=" + this.kind + ", detail=" + this.detail + "]";
+            return "ChatMessageEntry[id=" + this.id + ", role=" + this.role + ", text=" + this.text + ", kind=" + this.kind + ", detail=" + this.detail + ", imageIds=" + this.imageIds + "]";
         }
     }
 
@@ -466,6 +476,17 @@ public final class SessionPersistence {
                     obj.addProperty("text", entry.text() == null ? "" : entry.text());
                     obj.addProperty("kind", entry.kind() == null ? "" : entry.kind());
                     obj.addProperty("detail", entry.detail() == null ? "" : entry.detail());
+                    if (entry.imageIds() != null && !entry.imageIds().isEmpty()) {
+                        JsonArray imgs = new JsonArray();
+                        for (String imgId : entry.imageIds()) {
+                            if (imgId != null && !com.p2s.P2SBackport.isBlank(imgId)) {
+                                imgs.add(imgId);
+                            }
+                        }
+                        if (imgs.size() > 0) {
+                            obj.add("imageIds", imgs);
+                        }
+                    }
                     chatArray.add(obj);
                 }
             }
@@ -598,12 +619,24 @@ public final class SessionPersistence {
                         continue;
                     }
                     JsonObject obj = elem.getAsJsonObject();
+                    List<String> imageIds = new ArrayList<>();
+                    if (obj.has("imageIds") && obj.get("imageIds").isJsonArray()) {
+                        for (JsonElement imgEl : obj.getAsJsonArray("imageIds")) {
+                            if (imgEl != null && imgEl.isJsonPrimitive()) {
+                                String imgId = imgEl.getAsString();
+                                if (!com.p2s.P2SBackport.isBlank(imgId)) {
+                                    imageIds.add(imgId.trim());
+                                }
+                            }
+                        }
+                    }
                     chatLog.add(new ChatMessageEntry(
                             getStr(obj, "id"),
                             getStr(obj, "role"),
                             getStr(obj, "text"),
                             getStr(obj, "kind"),
-                            getStr(obj, "detail")
+                            getStr(obj, "detail"),
+                            imageIds
                     ));
                 }
             }

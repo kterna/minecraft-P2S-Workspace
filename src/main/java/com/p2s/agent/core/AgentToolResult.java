@@ -2,6 +2,8 @@ package com.p2s.agent.core;
 
 import com.google.gson.JsonObject;
 
+import java.util.List;
+
 /**
  * Result of one tool execution.
  *
@@ -16,17 +18,27 @@ public final class AgentToolResult {
     private final JsonObject content;
     private final boolean isError;
     private final Control control;
+    private final List<AgentMessage.ImageRef> images;
 
     public AgentToolResult(JsonObject content, boolean isError, Control control) {
+        this(content, isError, control, com.p2s.P2SBackport.listOf());
+    }
+
+    public AgentToolResult(JsonObject content, boolean isError, Control control, List<AgentMessage.ImageRef> images) {
         content = content == null ? new JsonObject() : content.deepCopy();
         control = control == null ? Control.NONE : control;
         this.content = content;
         this.isError = isError;
         this.control = control;
+        this.images = images == null ? com.p2s.P2SBackport.listOf() : com.p2s.P2SBackport.listCopyOf(images);
     }
 
     public JsonObject content() {
         return content.deepCopy();
+    }
+
+    public List<AgentMessage.ImageRef> images() {
+        return images;
     }
 
     public static AgentToolResult of(JsonObject content) {
@@ -45,7 +57,11 @@ public final class AgentToolResult {
     }
 
     public AgentToolResult withControl(Control next) {
-        return new AgentToolResult(content, isError, next);
+        return new AgentToolResult(content, isError, next, images);
+    }
+
+    public AgentToolResult withImages(List<AgentMessage.ImageRef> nextImages) {
+        return new AgentToolResult(content, isError, control, nextImages);
     }
 
     public static boolean isErrorPayload(JsonObject payload) {

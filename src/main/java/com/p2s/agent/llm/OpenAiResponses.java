@@ -113,12 +113,43 @@ public final class OpenAiResponses extends HttpTransport {
 
     static JsonArray convertInput(List<AgentMessage> messages, LlmRequestConfig cfg) {
         JsonArray input = new JsonArray();
-        for (AgentMessage message : messages) {
+        Set<Integer> activeImages = TransportSupport.activeImageMessageIndices(messages);
+        List<AgentMessage.ImageRef> pendingToolImages = new ArrayList<>();
+        for (int i = 0; i < messages.size(); i++) {
+            AgentMessage message = messages.get(i);
+            if (!(message instanceof AgentMessage.ToolResult) && !pendingToolImages.isEmpty()) {
+                input.add(responsesToolImageBridge(pendingToolImages));
+                pendingToolImages.clear();
+            }
             if (message instanceof AgentMessage.User) {
                 AgentMessage.User user = (AgentMessage.User) message;
                 JsonObject item = new JsonObject();
                 item.addProperty("role", "user");
-                item.addProperty("content", user.content());
+                List<AgentMessage.ImageRef> imgs = activeImages.contains(i)
+                        ? TransportSupport.hydrateImages(user.images())
+                        : com.p2s.P2SBackport.listOf();
+                if (!imgs.isEmpty()) {
+                    JsonArray content = new JsonArray();
+                    if (!com.p2s.P2SBackport.isBlank(user.content())) {
+                        JsonObject text = new JsonObject();
+                        text.addProperty("type", "input_text");
+                        text.addProperty("text", user.content());
+                        content.add(text);
+                    }
+                    for (AgentMessage.ImageRef img : imgs) {
+                        JsonObject part = new JsonObject();
+                        part.addProperty("type", "input_image");
+                        part.addProperty("image_url", img.dataUrl());
+                        content.add(part);
+                    }
+                    item.add("content", content);
+                } else if (user.hasImages()) {
+                    String ph = TransportSupport.imagePlaceholderText(user.images());
+                    String base = user.content();
+                    item.addProperty("content", com.p2s.P2SBackport.isBlank(base) ? ph : (base + "\n" + ph));
+                } else {
+                    item.addProperty("content", user.content());
+                }
                 input.add(item);
             } else if (message instanceof AgentMessage.ToolResult) {
                 AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
@@ -127,12 +158,36 @@ public final class OpenAiResponses extends HttpTransport {
                 item.addProperty("call_id", TransportSupport.safeToolId(result.toolCallId()));
                 item.addProperty("output", GSON.toJson(result.content()));
                 input.add(item);
+                if (activeImages.contains(i) && result.hasImages()) {
+                    pendingToolImages.addAll(TransportSupport.hydrateImages(result.images()));
+                }
             } else if (message instanceof AgentMessage.Assistant) {
                 AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 assistantItems(assistant, cfg).forEach(input::add);
             }
         }
+        if (!pendingToolImages.isEmpty()) {
+            input.add(responsesToolImageBridge(pendingToolImages));
+        }
         return input;
+    }
+
+    private static JsonObject responsesToolImageBridge(List<AgentMessage.ImageRef> images) {
+        JsonObject item = new JsonObject();
+        item.addProperty("role", "user");
+        JsonArray content = new JsonArray();
+        JsonObject text = new JsonObject();
+        text.addProperty("type", "input_text");
+        text.addProperty("text", "Reference image(s) returned by the preceding tool call for your visual inspection:");
+        content.add(text);
+        for (AgentMessage.ImageRef img : images) {
+            JsonObject part = new JsonObject();
+            part.addProperty("type", "input_image");
+            part.addProperty("image_url", img.dataUrl());
+            content.add(part);
+        }
+        item.add("content", content);
+        return item;
     }
 
     private static JsonArray assistantItems(AgentMessage.Assistant assistant, LlmRequestConfig cfg) {

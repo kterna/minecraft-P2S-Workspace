@@ -3,19 +3,24 @@ package com.p2s.workbench;
 import com.p2s.ClientAgentManager;
 import com.p2s.ClientSessionState;
 import com.p2s.P2SBackport;
+import com.p2s.P2SClientConfig;
 import com.p2s.P2SI18n;
 import com.p2s.SubagentManager;
+import com.p2s.compat.P2SClientLifecycleCompat;
 import com.p2s.compat.P2SGameCompat;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SInputCompat;
 import com.p2s.compat.P2SWidgetCompat;
+import com.p2s.image.ClientImageStore;
+import com.p2s.image.ClipboardImageReader;
 import com.p2s.screen.widget.P2SThemedEditBox;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -25,11 +30,22 @@ import java.util.Set;
  * steering queue with Withdraw, @-file context attachment picker, and message composer.
  */
 public final class WbChatView {
+    private static final int MAX_ATTACHED_IMAGES = 4;
+
+    public interface Callbacks {
+        void openProjects();
+        void openLightbox(String imageId);
+        void openInImageStudio(String imageId);
+        void toast(String message);
+    }
+
     private final Font font;
     private final P2SThemedEditBox inputBox;
     private final P2SThemedEditBox customChoiceBox;
     private final Set<String> expandedToolGroups = new HashSet<>();
     private final List<String> attachedPaths = new ArrayList<>();
+    private final List<String> attachedImageIds = new ArrayList<>();
+    private boolean pastingImage;
 
     private boolean thinkingExpanded;
     private boolean atPickerOpen;
@@ -65,6 +81,25 @@ public final class WbChatView {
                 || (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox));
     }
 
+    /** Attach a stored image to the composer tray (max 4, deduped, preserves draft text). */
+    public boolean attachImage(String imageId) {
+        if (imageId == null || P2SBackport.isBlank(imageId)) {
+            return false;
+        }
+        String id = imageId.trim();
+        if (attachedImageIds.contains(id)) {
+            return true;
+        }
+        if (attachedImageIds.size() >= MAX_ATTACHED_IMAGES) {
+            return false;
+        }
+        if (ClientImageStore.get(id) == null) {
+            return false;
+        }
+        attachedImageIds.add(id);
+        return true;
+    }
+
     public void render(
             P2SGfx gfx,
             WbUi.Regions regions,
@@ -74,7 +109,7 @@ public final class WbChatView {
             int h,
             double mx,
             double my,
-            Runnable onGoProjects
+            Callbacks callbacks
     ) {
         P2SWidgetCompat.setVisible(inputBox, true);
         P2SWidgetCompat.setVisible(customChoiceBox, false);
@@ -114,7 +149,7 @@ public final class WbChatView {
         boolean running = ClientAgentManager.isAgentRunning();
         boolean hasChoice = ClientSessionState.hasPendingChoice();
 
-        int composerH = 50 + (attachedPaths.isEmpty() ? 0 : 18);
+        int composerH = 50 + (attachedPaths.isEmpty() ? 0 : 18) + (attachedImageIds.isEmpty() ? 0 : 44);
         int queueH = queued.isEmpty() ? 0 : (16 + queued.size() * 18 + 6);
         int choiceH = hasChoice ? estimateChoiceBannerH(w - 16) : 0;
 
@@ -137,7 +172,7 @@ public final class WbChatView {
             }
         }
 
-        renderTimeline(gfx, regions, messages, mx, my, onGoProjects);
+        renderTimeline(gfx, regions, messages, mx, my, callbacks);
 
         int cursorY = listY + listH + 4;
         if (hasChoice) {
@@ -148,7 +183,7 @@ public final class WbChatView {
             renderQueueBar(gfx, regions, x + 8, cursorY, w - 16, queueH - 4, queued, mx, my);
             cursorY += queueH;
         }
-        renderComposer(gfx, regions, x + 8, cursorY, w - 16, composerH - 6, running, mx, my);
+        renderComposer(gfx, regions, x + 8, cursorY, w - 16, composerH - 6, running, mx, my, callbacks);
 
         if (atPickerOpen) {
             // Clicking anywhere outside the picker dismisses it before underlying controls fire.
@@ -163,7 +198,7 @@ public final class WbChatView {
             List<ClientSessionState.ChatMessage> messages,
             double mx,
             double my,
-            Runnable onGoProjects
+            Callbacks callbacks
     ) {
         List<TimelineEntry> entries = buildTimelineEntries(messages);
         boolean showLiveProgress = ClientAgentManager.isAgentRunning()
@@ -183,7 +218,7 @@ public final class WbChatView {
                 totalH += estimateProgressCardHeight(innerW) + 6;
             }
             if (ClientSessionState.isStreaming() && !ClientSessionState.getStreamingText().isEmpty()) {
-                totalH += estimateBubbleHeight(ClientSessionState.getStreamingText(), innerW) + 6;
+                totalH += estimateBubbleHeight(ClientSessionState.getStreamingText(), P2SBackport.listOf(), innerW) + 6;
             }
         }
         totalH += 4;
@@ -206,12 +241,12 @@ public final class WbChatView {
         int drawY = listY + 4 - scrollOffset;
 
         if (entries.isEmpty() && !showLiveProgress && !ClientSessionState.isStreaming()) {
-            renderWelcomeCard(gfx, regions, listX + 4, drawY, innerW, mx, my, onGoProjects);
+            renderWelcomeCard(gfx, regions, listX + 4, drawY, innerW, mx, my, callbacks::openProjects);
         } else {
             for (TimelineEntry entry : entries) {
                 int eh = estimateEntryHeight(entry, innerW);
                 if (drawY + eh >= listY && drawY <= listY + listH) {
-                    renderEntry(gfx, regions, entry, listX + 2, drawY, innerW, mx, my);
+                    renderEntry(gfx, regions, entry, listX + 2, drawY, innerW, mx, my, callbacks);
                 }
                 drawY += eh + 6;
             }
@@ -223,9 +258,10 @@ public final class WbChatView {
                 drawY += ph + 6;
             }
             if (ClientSessionState.isStreaming() && !ClientSessionState.getStreamingText().isEmpty()) {
-                int sh = estimateBubbleHeight(ClientSessionState.getStreamingText(), innerW);
+                int sh = estimateBubbleHeight(ClientSessionState.getStreamingText(), P2SBackport.listOf(), innerW);
                 if (drawY + sh >= listY && drawY <= listY + listH) {
-                    renderMessageBubble(gfx, "assistant", ClientSessionState.getStreamingText() + "▍", listX + 2, drawY, innerW, false);
+                    renderMessageBubble(gfx, regions, "assistant", ClientSessionState.getStreamingText() + "▍",
+                            P2SBackport.listOf(), listX + 2, drawY, innerW, false, callbacks);
                 }
             }
         }
@@ -307,33 +343,110 @@ public final class WbChatView {
             int y,
             int w,
             double mx,
-            double my
+            double my,
+            Callbacks callbacks
     ) {
         if (entry.toolGroup() != null) {
             renderToolGroupCard(gfx, regions, entry.toolGroup(), x, y, w, mx, my);
             return;
         }
         ClientSessionState.ChatMessage msg = entry.message();
+        if (ClientSessionState.MESSAGE_KIND_AGENT_IMAGE.equals(msg.kind()) && !msg.imageIds().isEmpty()) {
+            renderAgentImageCard(gfx, regions, msg, x, y, w, mx, my, callbacks);
+            return;
+        }
         boolean isUser = P2SI18n.isUserRole(msg.role());
         boolean isSystem = !isUser && !P2SI18n.ROLE_ASSISTANT.equals(msg.role()) && !"assistant".equalsIgnoreCase(msg.role());
         String roleKey = isUser ? "user" : (isSystem ? "system" : "assistant");
-        renderMessageBubble(gfx, roleKey, msg.text(), x, y, w, false);
+        renderMessageBubble(gfx, regions, roleKey, msg.text(), msg.imageIds(), x, y, w, false, callbacks);
+    }
+
+    private void renderAgentImageCard(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            ClientSessionState.ChatMessage msg,
+            int x,
+            int y,
+            int w,
+            double mx,
+            double my,
+            Callbacks callbacks
+    ) {
+        String imageId = msg.imageIds().get(0);
+        ClientImageStore.Entry img = ClientImageStore.get(imageId);
+        int cardH = 88;
+        WbUi.accentCard(gfx, x, y, w, cardH, "panel", "accent");
+
+        // Header line
+        WbIcons.draw(gfx, WbIcons.Icon.IMAGE, x + 8, y + 6, WbUi.c("accent"));
+        String badge = P2SI18n.tr("screen.p2s.wb.chat.agent_img_badge").getString();
+        int bw = font.width(badge) + 8;
+        WbUi.pill(gfx, font, x + w - bw - 8, y + 4, badge,
+                WbUi.c("success"), WbPalette.mix(WbUi.c("panel"), WbUi.c("success"), 0.2f), WbUi.c("success"));
+        String hdr = P2SI18n.tr("screen.p2s.wb.chat.agent_img_title").getString();
+        gfx.drawString(font, WbUi.clip(font, hdr, Math.max(40, w - bw - 34)), x + 21, y + 7, WbUi.c("text"), false);
+
+        // Thumbnail preview on left
+        int thumbW = 84;
+        int thumbH = 60;
+        int tx = x + 8;
+        int ty = y + 21;
+        WbUi.box(gfx, tx, ty, thumbW, thumbH, WbUi.c("inset"), WbUi.c("line"));
+        WbUi.drawStoredImageFit(gfx, imageId, tx + 1, ty + 1, thumbW - 2, thumbH - 2, 0);
+        regions.addClick(tx, ty, thumbW, thumbH, () -> callbacks.openLightbox(imageId));
+
+        // Metadata + prompt + actions on right
+        int rx = tx + thumbW + 8;
+        int rw = Math.max(60, x + w - rx - 8);
+        String meta = img != null
+                ? (img.width() + "×" + img.height() + " · " + Math.max(1L, img.sizeBytes() / 1024L) + " KB")
+                : imageId;
+        gfx.drawString(font, WbUi.clip(font, meta, rw), rx, ty + 2, WbUi.c("muted"), false);
+        String cap = img != null && !P2SBackport.isBlank(img.prompt()) ? img.prompt() : msg.text();
+        List<String> lines = WbUi.wrapLines(font, cap, rw);
+        for (int i = 0; i < Math.min(2, lines.size()); i++) {
+            gfx.drawString(font, lines.get(i), rx, ty + 15 + i * (font.lineHeight + 1), WbUi.c("text"), false);
+        }
+
+        int btnY = ty + thumbH - 18;
+        int b1W = Math.min(82, (rw - 4) / 2);
+        int b2W = Math.min(96, rw - b1W - 4);
+        WbUi.button(gfx, regions, font, mx, my, rx, btnY, b1W, 17,
+                P2SI18n.tr("screen.p2s.wb.chat.agent_img_quote").getString(),
+                null, WbUi.ButtonStyle.SECONDARY, true, false, null, () -> {
+                    boolean added = attachImage(imageId);
+                    callbacks.toast(P2SI18n.tr(added ? "screen.p2s.wb.img.toast.sent_to_chat" : "screen.p2s.wb.img.toast.chat_max_images").getString());
+                });
+        if (b2W >= 48) {
+            WbUi.button(gfx, regions, font, mx, my, rx + b1W + 4, btnY, b2W, 17,
+                    P2SI18n.tr("screen.p2s.wb.chat.agent_img_i2i").getString(),
+                    null, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false, null,
+                    () -> callbacks.openInImageStudio(imageId));
+        }
     }
 
     private void renderMessageBubble(
             P2SGfx gfx,
+            WbUi.Regions regions,
             String role,
             String text,
+            List<String> imageIds,
             int x,
             int y,
             int w,
-            boolean error
+            boolean error,
+            Callbacks callbacks
     ) {
         int avatarSize = 18;
         int boxX = x + avatarSize + 6;
         int boxW = Math.max(40, w - avatarSize - 6);
-        List<String> lines = WbUi.wrapLines(font, text, boxW - 14);
-        int boxH = Math.max(22, lines.size() * (font.lineHeight + 2) + 10);
+        boolean hasText = text != null && !P2SBackport.isBlank(text);
+        List<String> lines = hasText ? WbUi.wrapLines(font, text, boxW - 14) : P2SBackport.listOf();
+        boolean hasImages = imageIds != null && !imageIds.isEmpty();
+        int imgRowH = hasImages ? 48 : 0;
+        int textH = hasText ? lines.size() * (font.lineHeight + 2) : 0;
+        int gap = (hasText && hasImages) ? 4 : 0;
+        int boxH = Math.max(22, textH + imgRowH + gap + 10);
 
         boolean isUser = "user".equals(role);
         boolean isSystem = "system".equals(role);
@@ -358,6 +471,19 @@ public final class WbChatView {
         WbUi.accentCard(gfx, boxX, y, boxW, boxH, bgField, accentField);
 
         int ty = y + 5;
+        if (hasImages) {
+            int ix = boxX + 8;
+            int thumbSize = 44;
+            for (String imgId : imageIds) {
+                if (ix + thumbSize > boxX + boxW - 6) break;
+                WbUi.box(gfx, ix, ty, thumbSize, thumbSize, WbUi.c("inset"), WbUi.c("line"));
+                WbUi.drawStoredImageFit(gfx, imgId, ix + 1, ty + 1, thumbSize - 2, thumbSize - 2, 0);
+                final String zoomId = imgId;
+                regions.addClick(ix, ty, thumbSize, thumbSize, () -> callbacks.openLightbox(zoomId));
+                ix += thumbSize + 5;
+            }
+            ty += imgRowH + gap;
+        }
         int ink = isSystem ? WbUi.c("muted") : WbUi.c("text");
         for (String line : lines) {
             gfx.drawString(font, line, boxX + 8, ty, ink, false);
@@ -365,10 +491,14 @@ public final class WbChatView {
         }
     }
 
-    private int estimateBubbleHeight(String text, int w) {
+    private int estimateBubbleHeight(String text, List<String> imageIds, int w) {
         int boxW = Math.max(40, w - 24);
-        List<String> lines = WbUi.wrapLines(font, text, boxW - 14);
-        return Math.max(22, lines.size() * (font.lineHeight + 2) + 10);
+        boolean hasText = text != null && !P2SBackport.isBlank(text);
+        int textH = hasText ? WbUi.wrapLines(font, text, boxW - 14).size() * (font.lineHeight + 2) : 0;
+        boolean hasImages = imageIds != null && !imageIds.isEmpty();
+        int imgRowH = hasImages ? 48 : 0;
+        int gap = (hasText && hasImages) ? 4 : 0;
+        return Math.max(22, textH + imgRowH + gap + 10);
     }
 
     private void renderToolGroupCard(
@@ -746,10 +876,48 @@ public final class WbChatView {
             int h,
             boolean running,
             double mx,
-            double my
+            double my,
+            Callbacks callbacks
     ) {
         WbUi.card(gfx, x, y, w, h, "panel", "line");
         int curY = y + 4;
+
+        // Attached images thumbnail tray
+        if (!attachedImageIds.isEmpty()) {
+            int ix = x + 6;
+            int cardH = 38;
+            for (int i = 0; i < attachedImageIds.size(); i++) {
+                String imgId = attachedImageIds.get(i);
+                ClientImageStore.Entry entry = ClientImageStore.get(imgId);
+                int cardW = w < 280 ? 52 : 96;
+                if (ix + cardW > x + w - 6) {
+                    break;
+                }
+                WbUi.box(gfx, ix, curY, cardW, cardH, WbUi.c("inset"), WbUi.c("accent"));
+                WbUi.drawStoredImageFit(gfx, imgId, ix + 2, curY + 2, 34, 34, WbUi.c("bg"));
+                final String zoomId = imgId;
+                regions.addClick(ix + 2, curY + 2, 34, 34, () -> callbacks.openLightbox(zoomId));
+
+                if (cardW >= 80 && entry != null) {
+                    String dim = entry.width() + "×" + entry.height();
+                    String kb = Math.max(1L, entry.sizeBytes() / 1024L) + "KB";
+                    gfx.drawString(font, WbUi.clip(font, dim, cardW - 48), ix + 39, curY + 7, WbUi.c("text"), false);
+                    gfx.drawString(font, kb, ix + 39, curY + 20, WbUi.c("faint"), false);
+                }
+                int rx = ix + cardW - 12;
+                int ry = curY + 2;
+                WbUi.rect(gfx, rx, ry, 10, 10, WbPalette.fade(WbUi.c("bg"), 0.8f));
+                gfx.drawString(font, "×", rx + 2, ry + 1, WbUi.c("danger"), false);
+                final int rmIdx = i;
+                regions.addClick(rx, ry, 10, 10, () -> {
+                    if (rmIdx >= 0 && rmIdx < attachedImageIds.size()) {
+                        attachedImageIds.remove(rmIdx);
+                    }
+                });
+                ix += cardW + 5;
+            }
+            curY += 44;
+        }
 
         // Attached @file chips strip
         if (!attachedPaths.isEmpty()) {
@@ -770,27 +938,36 @@ public final class WbChatView {
             curY += 17;
         }
 
-        int atW = w < 210 ? 44 : 54;
-        int sendW = w < 210 ? 48 : 56;
-        int boxW = Math.max(36, w - 20 - atW - sendW);
+        int atW = w < 230 ? 24 : 52;
+        int imgBtnW = 22;
+        int sendW = w < 210 ? 46 : 56;
+        int boxW = Math.max(36, w - 24 - atW - imgBtnW - sendW);
 
         WbUi.button(gfx, regions, font, mx, my, x + 6, curY + 1, atW, 20,
-                P2SI18n.tr("screen.p2s.wb.chat.attach").getString(),
+                w < 230 ? "" : P2SI18n.tr("screen.p2s.wb.chat.attach").getString(),
                 WbIcons.Icon.AT, WbUi.ButtonStyle.SECONDARY,
                 !ClientSessionState.getWorkspaceFiles().isEmpty(), atPickerOpen,
                 P2SI18n.tr("screen.p2s.wb.chat.attach_tip"),
                 () -> atPickerOpen = !atPickerOpen);
 
-        P2SWidgetCompat.setX(inputBox, x + 6 + atW + 4);
+        WbUi.button(gfx, regions, font, mx, my, x + 6 + atW + 4, curY + 1, imgBtnW, 20,
+                "", WbIcons.Icon.IMAGE, WbUi.ButtonStyle.SECONDARY,
+                !pastingImage && attachedImageIds.size() < MAX_ATTACHED_IMAGES, !attachedImageIds.isEmpty(),
+                P2SI18n.tr("screen.p2s.wb.chat.paste_img_tip"),
+                () -> pasteImageFromClipboard(false, 0, callbacks));
+
+        int boxX = x + 6 + atW + 4 + imgBtnW + 4;
+        P2SWidgetCompat.setX(inputBox, boxX);
         P2SWidgetCompat.setY(inputBox, curY + 1);
         P2SWidgetCompat.setWidth(inputBox, boxW);
         inputBox.renderBox(gfx, (int) mx, (int) my, 0f);
 
+        boolean canSend = !inputBox.getValue().trim().isEmpty() || !attachedImageIds.isEmpty();
         String sendLabel = P2SI18n.tr(running ? "screen.p2s.wb.chat.queue_btn" : "screen.p2s.wb.chat.send").getString();
-        WbUi.button(gfx, regions, font, mx, my, x + 6 + atW + 4 + boxW + 4, curY + 1, sendW, 20,
+        WbUi.button(gfx, regions, font, mx, my, boxX + boxW + 4, curY + 1, sendW, 20,
                 sendLabel, WbIcons.Icon.SEND,
                 running ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.PRIMARY,
-                !inputBox.getValue().trim().isEmpty(), false, null, this::submitComposer);
+                canSend, false, null, this::submitComposer);
 
         // Context usage mini bar at bottom of composer
         int footY = curY + 25;
@@ -843,7 +1020,7 @@ public final class WbChatView {
 
     private void submitComposer() {
         String text = inputBox.getValue().trim();
-        if (text.isEmpty()) {
+        if (text.isEmpty() && attachedImageIds.isEmpty()) {
             return;
         }
         StringBuilder fullPrompt = new StringBuilder();
@@ -855,18 +1032,66 @@ public final class WbChatView {
                 visible.append('@').append(p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p).append(' ');
             }
             fullPrompt.append('\n');
-            visible.append("· ");
+            if (!text.isEmpty()) {
+                visible.append("· ");
+            }
         }
         fullPrompt.append(text);
         visible.append(text);
+        List<String> imagesToSend = new ArrayList<>(attachedImageIds);
         inputBox.setValue("");
         attachedPaths.clear();
+        attachedImageIds.clear();
         atPickerOpen = false;
         stickToBottom = true;
-        ClientAgentManager.submitUserMessage(fullPrompt.toString(), visible.toString());
+        ClientAgentManager.submitUserMessage(fullPrompt.toString(), visible.toString(), imagesToSend);
     }
 
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    private void pasteImageFromClipboard(boolean fallbackToTextPaste, int pasteModifiers, Callbacks callbacks) {
+        if (pastingImage) {
+            return;
+        }
+        if (attachedImageIds.size() >= MAX_ATTACHED_IMAGES) {
+            if (fallbackToTextPaste && P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
+                P2SWidgetCompat.keyPressed(inputBox, P2SInputCompat.KEY_V, 0, pasteModifiers);
+            } else {
+                callbacks.toast(P2SI18n.tr("screen.p2s.wb.img.toast.chat_max_images").getString());
+            }
+            return;
+        }
+        pastingImage = true;
+        ClipboardImageReader.readImageAsync().whenComplete((result, err) -> {
+            Minecraft mc = Minecraft.getInstance();
+            P2SClientLifecycleCompat.execute(mc, () -> {
+                pastingImage = false;
+                if (err == null && result != null && result.status() == ClipboardImageReader.Status.OK) {
+                    try {
+                        ClientImageStore.Entry saved = ClientImageStore.saveImageBytes(
+                                result.pngBytes(), "image/png", "paste", "", "", "", P2SBackport.listOf(), 0.0, "",
+                                P2SClientConfig.getImageGenMaxEdge(), false);
+                        if (attachImage(saved.id())) {
+                            callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.toast.pasted_img",
+                                    saved.width(), saved.height()).getString());
+                        } else {
+                            callbacks.toast(P2SI18n.tr("screen.p2s.wb.img.toast.chat_max_images").getString());
+                        }
+                    } catch (Exception ex) {
+                        callbacks.toast(ex.getMessage());
+                    }
+                    return;
+                }
+                if (fallbackToTextPaste && P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
+                    P2SWidgetCompat.keyPressed(inputBox, P2SInputCompat.KEY_V, 0, pasteModifiers);
+                } else if (result != null && result.status() == ClipboardImageReader.Status.ERROR) {
+                    callbacks.toast(result.message());
+                } else {
+                    callbacks.toast(P2SI18n.tr("screen.p2s.wb.img.toast.clipboard_no_image").getString());
+                }
+            });
+        });
+    }
+
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers, Callbacks callbacks) {
         if (atPickerOpen && keyCode == P2SInputCompat.KEY_ESCAPE) {
             atPickerOpen = false;
             return true;
@@ -882,6 +1107,11 @@ public final class WbChatView {
                 return true;
             }
             return P2SWidgetCompat.keyPressed(customChoiceBox, keyCode, scanCode, modifiers);
+        }
+        if (P2SInputCompat.hasControlDown() && keyCode == P2SInputCompat.KEY_V) {
+            boolean inputFocused = P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox);
+            pasteImageFromClipboard(inputFocused, modifiers, callbacks);
+            return true;
         }
         if (P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
             if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
@@ -916,7 +1146,12 @@ public final class WbChatView {
         List<TimelineEntry> out = new ArrayList<>();
         List<ClientSessionState.ChatMessage> toolRun = new ArrayList<>();
         for (ClientSessionState.ChatMessage msg : messages) {
-            if (msg == null || msg.text() == null || P2SBackport.isBlank(msg.text())) {
+            if (msg == null) {
+                continue;
+            }
+            boolean hasText = msg.text() != null && !P2SBackport.isBlank(msg.text());
+            boolean hasImgs = msg.imageIds() != null && !msg.imageIds().isEmpty();
+            if (!hasText && !hasImgs) {
                 continue;
             }
             boolean isTool = ClientSessionState.MESSAGE_KIND_TOOL_CALL.equals(msg.kind())
@@ -949,7 +1184,11 @@ public final class WbChatView {
             }
             return 20 + Math.min(160, lines * (font.lineHeight + 2) + 8);
         }
-        return estimateBubbleHeight(entry.message().text(), w);
+        ClientSessionState.ChatMessage msg = entry.message();
+        if (ClientSessionState.MESSAGE_KIND_AGENT_IMAGE.equals(msg.kind()) && !msg.imageIds().isEmpty()) {
+            return 88;
+        }
+        return estimateBubbleHeight(msg.text(), msg.imageIds(), w);
     }
 
     private static String formatTokens(int tokens) {

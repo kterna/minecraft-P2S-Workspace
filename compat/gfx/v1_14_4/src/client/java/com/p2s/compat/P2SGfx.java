@@ -1,19 +1,28 @@
 package com.p2s.compat;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** 2D UI graphics facade for MC 1.14.4 (Minecraft.window field, GlStateManager matrix, GL11 scissor). */
 public final class P2SGfx {
+    private static final int MAX_IMAGE_TEXTURES = 48;
+    private static final Map<String, ResourceLocation> IMAGE_TEXTURES = new LinkedHashMap<>(32, 0.75f, true);
+
     private final Deque<int[]> scissorStack = new ArrayDeque<>();
 
     public P2SGfx() {
@@ -85,6 +94,87 @@ public final class P2SGfx {
 
     public void renderItem(ItemStack stack, int x, int y) {
         Minecraft.getInstance().getItemRenderer().renderAndDecorateItem(stack, x, y);
+    }
+
+    public boolean drawImage(String imageKey, int[] argbPixels, int texW, int texH, int x, int y, int w, int h) {
+        if (imageKey == null || imageKey.isEmpty() || argbPixels == null || texW <= 0 || texH <= 0 || w <= 0 || h <= 0) {
+            return false;
+        }
+        ResourceLocation loc = ensureTexture(imageKey, argbPixels, texW, texH);
+        if (loc == null) {
+            return false;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getTextureManager() == null) {
+            return false;
+        }
+        GlStateManager.color4f(1f, 1f, 1f, 1f);
+        GlStateManager.enableBlend();
+        mc.getTextureManager().bind(loc);
+        GuiComponent.blit(x, y, w, h, 0f, 0f, texW, texH, texW, texH);
+        return true;
+    }
+
+    public static void releaseImage(String imageKey) {
+        if (imageKey == null || imageKey.isEmpty()) {
+            return;
+        }
+        ResourceLocation loc = IMAGE_TEXTURES.remove(imageKey);
+        if (loc != null) {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.getTextureManager() != null) {
+                mc.getTextureManager().release(loc);
+            }
+        }
+    }
+
+    public static void clearImageCache() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getTextureManager() != null) {
+            for (ResourceLocation loc : IMAGE_TEXTURES.values()) {
+                mc.getTextureManager().release(loc);
+            }
+        }
+        IMAGE_TEXTURES.clear();
+    }
+
+    private static ResourceLocation ensureTexture(String imageKey, int[] argbPixels, int texW, int texH) {
+        ResourceLocation existing = IMAGE_TEXTURES.get(imageKey);
+        if (existing != null) {
+            return existing;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getTextureManager() == null || argbPixels.length < texW * texH) {
+            return null;
+        }
+        NativeImage img = new NativeImage(texW, texH, false);
+        for (int py = 0; py < texH; py++) {
+            int row = py * texW;
+            for (int px = 0; px < texW; px++) {
+                img.setPixelRGBA(px, py, argbToAbgr(argbPixels[row + px]));
+            }
+        }
+        DynamicTexture tex = new DynamicTexture(img);
+        ResourceLocation loc = mc.getTextureManager().register("p2s_img", tex);
+        IMAGE_TEXTURES.put(imageKey, loc);
+        evictIfNeeded(mc);
+        return loc;
+    }
+
+    private static void evictIfNeeded(Minecraft mc) {
+        while (IMAGE_TEXTURES.size() > MAX_IMAGE_TEXTURES) {
+            Iterator<Map.Entry<String, ResourceLocation>> it = IMAGE_TEXTURES.entrySet().iterator();
+            if (!it.hasNext()) break;
+            ResourceLocation oldest = it.next().getValue();
+            it.remove();
+            if (oldest != null && mc.getTextureManager() != null) {
+                mc.getTextureManager().release(oldest);
+            }
+        }
+    }
+
+    private static int argbToAbgr(int argb) {
+        return (argb & 0xFF00FF00) | ((argb & 0x00FF0000) >>> 16) | ((argb & 0x000000FF) << 16);
     }
 
     public void pushPopupLayer() {

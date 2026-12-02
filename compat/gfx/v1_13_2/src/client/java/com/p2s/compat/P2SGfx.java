@@ -7,13 +7,22 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.util.Window;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
+import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
-/** 2D UI graphics facade for MC 1.13.2 (DrawableHelper, GlStateManager, Minecraft.window, GL11 scissor). */
+/** 2D UI graphics facade for MC 1.13.2 (DrawableHelper, GlStateManager, Minecraft.window, GL11 scissor & textures). */
 public final class P2SGfx {
+    private static final int MAX_IMAGE_TEXTURES = 48;
+    private static final Map<String, Integer> GL_TEXTURES = new LinkedHashMap<>(32, 0.75f, true);
+
     private final Deque<int[]> scissorStack = new ArrayDeque<>();
 
     public P2SGfx() {
@@ -85,6 +94,90 @@ public final class P2SGfx {
 
     public void renderItem(ItemStack stack, int x, int y) {
         Minecraft.getInstance().getItemRenderer().renderInGuiWithOverrides(stack, x, y);
+    }
+
+    public boolean drawImage(String imageKey, int[] argbPixels, int texW, int texH, int x, int y, int w, int h) {
+        if (imageKey == null || imageKey.isEmpty() || argbPixels == null || texW <= 0 || texH <= 0 || w <= 0 || h <= 0) {
+            return false;
+        }
+        int glId = ensureTexture(imageKey, argbPixels, texW, texH);
+        if (glId <= 0) {
+            return false;
+        }
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, glId);
+        GL11.glColor4f(1f, 1f, 1f, 1f);
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glTexCoord2f(0f, 0f);
+        GL11.glVertex2f(x, y);
+        GL11.glTexCoord2f(0f, 1f);
+        GL11.glVertex2f(x, y + h);
+        GL11.glTexCoord2f(1f, 1f);
+        GL11.glVertex2f(x + w, y + h);
+        GL11.glTexCoord2f(1f, 0f);
+        GL11.glVertex2f(x + w, y);
+        GL11.glEnd();
+        GL11.glPopAttrib();
+        return true;
+    }
+
+    public static void releaseImage(String imageKey) {
+        if (imageKey == null || imageKey.isEmpty()) {
+            return;
+        }
+        Integer id = GL_TEXTURES.remove(imageKey);
+        if (id != null && id > 0) {
+            GL11.glDeleteTextures(id);
+        }
+    }
+
+    public static void clearImageCache() {
+        for (Integer id : GL_TEXTURES.values()) {
+            if (id != null && id > 0) {
+                GL11.glDeleteTextures(id);
+            }
+        }
+        GL_TEXTURES.clear();
+    }
+
+    private static int ensureTexture(String imageKey, int[] argbPixels, int texW, int texH) {
+        Integer existing = GL_TEXTURES.get(imageKey);
+        if (existing != null && existing > 0) {
+            return existing;
+        }
+        if (argbPixels.length < texW * texH) {
+            return 0;
+        }
+        ByteBuffer buf = BufferUtils.createByteBuffer(texW * texH * 4);
+        for (int i = 0; i < texW * texH; i++) {
+            int p = argbPixels[i];
+            buf.put((byte) ((p >>> 16) & 0xFF));
+            buf.put((byte) ((p >>> 8) & 0xFF));
+            buf.put((byte) (p & 0xFF));
+            buf.put((byte) ((p >>> 24) & 0xFF));
+        }
+        buf.flip();
+        int glId = GL11.glGenTextures();
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, glId);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, texW, texH, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+        GL_TEXTURES.put(imageKey, glId);
+        while (GL_TEXTURES.size() > MAX_IMAGE_TEXTURES) {
+            Iterator<Map.Entry<String, Integer>> it = GL_TEXTURES.entrySet().iterator();
+            if (!it.hasNext()) break;
+            Integer oldest = it.next().getValue();
+            it.remove();
+            if (oldest != null && oldest > 0) {
+                GL11.glDeleteTextures(oldest);
+            }
+        }
+        return glId;
     }
 
     public void pushPopupLayer() {

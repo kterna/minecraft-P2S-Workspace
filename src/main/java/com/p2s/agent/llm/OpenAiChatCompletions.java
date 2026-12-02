@@ -199,12 +199,46 @@ public final class OpenAiChatCompletions extends HttpTransport {
             wire.add(system);
         }
         Map<String, String> toolNames = new LinkedHashMap<>();
-        for (AgentMessage message : messages) {
+        java.util.Set<Integer> activeImages = TransportSupport.activeImageMessageIndices(messages);
+        List<AgentMessage.ImageRef> pendingToolImages = new ArrayList<>();
+        for (int i = 0; i < messages.size(); i++) {
+            AgentMessage message = messages.get(i);
+            if (!(message instanceof AgentMessage.ToolResult) && !pendingToolImages.isEmpty()) {
+                wire.add(openAiToolImageBridge(pendingToolImages));
+                pendingToolImages.clear();
+            }
             if (message instanceof AgentMessage.User) {
                 AgentMessage.User user = (AgentMessage.User) message;
                 JsonObject json = new JsonObject();
                 json.addProperty("role", "user");
-                json.addProperty("content", user.content());
+                List<AgentMessage.ImageRef> imgs = activeImages.contains(i)
+                        ? TransportSupport.hydrateImages(user.images())
+                        : com.p2s.P2SBackport.listOf();
+                if (!imgs.isEmpty()) {
+                    JsonArray parts = new JsonArray();
+                    String text = user.content();
+                    if (!com.p2s.P2SBackport.isBlank(text)) {
+                        JsonObject textPart = new JsonObject();
+                        textPart.addProperty("type", "text");
+                        textPart.addProperty("text", text);
+                        parts.add(textPart);
+                    }
+                    for (AgentMessage.ImageRef img : imgs) {
+                        JsonObject imgUrl = new JsonObject();
+                        imgUrl.addProperty("url", img.dataUrl());
+                        JsonObject imgPart = new JsonObject();
+                        imgPart.addProperty("type", "image_url");
+                        imgPart.add("image_url", imgUrl);
+                        parts.add(imgPart);
+                    }
+                    json.add("content", parts);
+                } else if (user.hasImages()) {
+                    String ph = TransportSupport.imagePlaceholderText(user.images());
+                    String base = user.content();
+                    json.addProperty("content", com.p2s.P2SBackport.isBlank(base) ? ph : (base + "\n" + ph));
+                } else {
+                    json.addProperty("content", user.content());
+                }
                 wire.add(json);
             } else if (message instanceof AgentMessage.Assistant) {
                 AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
@@ -226,9 +260,35 @@ public final class OpenAiChatCompletions extends HttpTransport {
                 }
                 json.addProperty("content", GSON.toJson(result.content()));
                 wire.add(json);
+                if (activeImages.contains(i) && result.hasImages()) {
+                    pendingToolImages.addAll(TransportSupport.hydrateImages(result.images()));
+                }
             }
         }
+        if (!pendingToolImages.isEmpty()) {
+            wire.add(openAiToolImageBridge(pendingToolImages));
+        }
         return wire;
+    }
+
+    private static JsonObject openAiToolImageBridge(List<AgentMessage.ImageRef> images) {
+        JsonObject msg = new JsonObject();
+        msg.addProperty("role", "user");
+        JsonArray parts = new JsonArray();
+        JsonObject label = new JsonObject();
+        label.addProperty("type", "text");
+        label.addProperty("text", "Reference image(s) returned by the preceding tool call for your visual inspection:");
+        parts.add(label);
+        for (AgentMessage.ImageRef img : images) {
+            JsonObject imgUrl = new JsonObject();
+            imgUrl.addProperty("url", img.dataUrl());
+            JsonObject part = new JsonObject();
+            part.addProperty("type", "image_url");
+            part.add("image_url", imgUrl);
+            parts.add(part);
+        }
+        msg.add("content", parts);
+        return msg;
     }
 
     private static JsonObject assistantMessage(AgentMessage.Assistant assistant, LlmRequestConfig cfg, ChatCompat compat,

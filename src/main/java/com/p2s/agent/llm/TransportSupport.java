@@ -173,6 +173,61 @@ final class TransportSupport {
         return out;
     }
 
+    /** Number of most recent image-carrying messages whose full base64 bytes are sent to the model. */
+    static final int MAX_RECENT_IMAGE_MESSAGES = 3;
+
+    static java.util.Set<Integer> activeImageMessageIndices(List<AgentMessage> messages) {
+        java.util.Set<Integer> active = new java.util.HashSet<>();
+        if (messages == null) {
+            return active;
+        }
+        int found = 0;
+        for (int i = messages.size() - 1; i >= 0 && found < MAX_RECENT_IMAGE_MESSAGES; i--) {
+            AgentMessage m = messages.get(i);
+            boolean hasImg = (m instanceof AgentMessage.User && ((AgentMessage.User) m).hasImages())
+                    || (m instanceof AgentMessage.ToolResult && ((AgentMessage.ToolResult) m).hasImages());
+            if (hasImg) {
+                active.add(i);
+                found++;
+            }
+        }
+        return active;
+    }
+
+    static List<AgentMessage.ImageRef> hydrateImages(List<AgentMessage.ImageRef> refs) {
+        List<AgentMessage.ImageRef> out = new ArrayList<>();
+        if (refs == null || refs.isEmpty()) {
+            return out;
+        }
+        for (AgentMessage.ImageRef ref : refs) {
+            if (ref == null) {
+                continue;
+            }
+            String b64 = ImagePayloadResolver.resolveBase64(ref);
+            if (!com.p2s.P2SBackport.isBlank(b64)) {
+                out.add(ref.hasBase64() ? ref : ref.withBase64(b64));
+            }
+        }
+        return out;
+    }
+
+    static String imagePlaceholderText(List<AgentMessage.ImageRef> refs) {
+        if (refs == null || refs.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (AgentMessage.ImageRef ref : refs) {
+            if (ref == null) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append("[Image #").append(ref.id());
+            if (ref.width() > 0 && ref.height() > 0) {
+                sb.append(' ').append(ref.width()).append('x').append(ref.height());
+            }
+            sb.append(']');
+        }
+        return sb.toString();
+    }
+
     /** Builder for the neutral reply shared by the stream parsers. */
     static final class Reply {
         final StringBuilder text = new StringBuilder();

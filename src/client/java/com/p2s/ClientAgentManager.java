@@ -19,6 +19,7 @@ import com.p2s.agent.runtime.AgentRunGuard.RunIdentity;
 import com.p2s.agent.tool.RegistryTools;
 import com.p2s.agent.tool.ToolExecutors;
 import com.p2s.agent.tool.ToolRegistry;
+import com.p2s.image.ClientImageStore;
 import com.p2s.store.SessionPersistence;
 import com.p2s.store.SessionTranscript;
 import com.p2s.store.SkillStore;
@@ -237,16 +238,37 @@ public final class ClientAgentManager {
     }
 
     public static void submitUserMessage(String text) {
-        submitUserMessage(text, text);
+        submitUserMessage(text, text, P2SBackport.listOf());
     }
 
     public static void submitUserMessage(String text, String displayText) {
+        submitUserMessage(text, displayText, P2SBackport.listOf());
+    }
+
+    public static void submitUserMessage(String text, String displayText, List<String> imageIds) {
+        ClientImageStore.ensureInitialized();
         String msg = text == null ? "" : text.trim();
         String visible = displayText == null ? "" : displayText.trim();
-        if (P2SBackport.isBlank(msg)) {
+        List<String> cleanImageIds = new ArrayList<>();
+        List<AgentMessage.ImageRef> imageRefs = new ArrayList<>();
+        if (imageIds != null) {
+            for (String rawId : imageIds) {
+                if (rawId == null || P2SBackport.isBlank(rawId)) continue;
+                String id = rawId.trim();
+                if (cleanImageIds.contains(id)) continue;
+                ClientImageStore.Entry entry = ClientImageStore.get(id);
+                if (entry != null) {
+                    cleanImageIds.add(id);
+                    imageRefs.add(entry.toImageRef());
+                }
+            }
+        }
+        if (P2SBackport.isBlank(msg) && imageRefs.isEmpty()) {
             return;
         }
-        if (P2SBackport.isBlank(visible)) {
+        if (P2SBackport.isBlank(msg) && !imageRefs.isEmpty()) {
+            msg = "Please inspect the attached reference image(s) and follow up accordingly.";
+        } else if (P2SBackport.isBlank(visible)) {
             visible = msg;
         }
         if (ClientSessionState.hasPendingChoice()) {
@@ -258,7 +280,10 @@ public final class ClientAgentManager {
             return;
         }
 
+        String finalMsg = msg;
         String finalVisible = visible;
+        List<String> finalImageIds = P2SBackport.listCopyOf(cleanImageIds);
+        List<AgentMessage.ImageRef> finalImageRefs = P2SBackport.listCopyOf(imageRefs);
         LocalSession session;
         RunIdentity run;
         synchronized (LOCK) {
@@ -268,13 +293,14 @@ public final class ClientAgentManager {
             }
             if (session.runs.isRunning()) {
                 // pi steering: delivered after the current turn's tool calls finish.
-                AgentMessage.User steered = AgentMessage.User.of(msg);
+                AgentMessage.User steered = AgentMessage.User.of(finalMsg, finalImageRefs);
                 session.agent.steer(steered);
                 session.queuedUserEntries.add(new QueuedEntry(
                         steered,
                         java.util.UUID.randomUUID().toString(),
                         finalVisible,
-                        msg
+                        finalMsg,
+                        finalImageIds
                 ));
                 List<ClientSessionState.QueuedMessageInfo> snapshot = queuedInfosLocked(session);
                 postToClient(() -> ClientSessionState.setQueuedMessages(snapshot));
@@ -284,14 +310,14 @@ public final class ClientAgentManager {
         }
 
         postToClient(session, run, () -> {
-            ClientSessionState.addUserMessage(finalVisible);
+            ClientSessionState.addUserMessage(finalVisible, finalImageIds);
             ClientSessionState.setStatus("planning");
         });
         startRun(session, run, () -> {
             if (!isCurrentRun(session, run) || isRunAborted(session)) {
                 return AgentEvent.EndReason.ABORTED;
             }
-            return promptAgent(session, run, P2SBackport.listOf(AgentMessage.User.of(msg)));
+            return promptAgent(session, run, P2SBackport.listOf(AgentMessage.User.of(finalMsg, finalImageRefs)));
         });
     }
 
@@ -518,7 +544,7 @@ public final class ClientAgentManager {
                 List<ClientSessionState.QueuedMessageInfo> finalSnapshot = snapshot;
                 postToClient(session, run, () -> {
                     ClientSessionState.setQueuedMessages(finalSnapshot);
-                    ClientSessionState.addUserMessage(finalDrained.displayText());
+                    ClientSessionState.addUserMessage(finalDrained.displayText(), finalDrained.imageIds());
                 });
             }
         } else if (event instanceof AgentEvent.MessageStart
@@ -570,11 +596,17 @@ public final class ClientAgentManager {
                         call.name(), call.rawArguments(), GSON.toJson(resultPayload));
             }
             List<String> nestedLines = extractNestedToolLines(call, resultPayload);
+            String generatedImageId = "generate_reference_image".equals(rawToolName(call))
+                    && resultPayload != null && asBoolean(resultPayload, "ok", false)
+                    ? asString(resultPayload, "image_id")
+                    : "";
             postToClient(session, run, () -> {
                 ToolLogPresentation presentation = buildToolLogPresentation(call, resultPayload);
                 ClientSessionState.onToolEnd(call.id(), presentation.summary(), presentation.error(), nestedLines);
                 if (presentation.error()) {
                     ClientSessionState.addToolErrorMessage(presentation.summary(), presentation.detail());
+                } else if (!P2SBackport.isBlank(generatedImageId)) {
+                    ClientSessionState.addAgentImageMessage(presentation.summary(), presentation.detail(), generatedImageId);
                 } else {
                     ClientSessionState.addToolCallMessage(presentation.summary(), presentation.detail());
                 }
@@ -696,6 +728,9 @@ public final class ClientAgentManager {
     private static String systemPrompt(LocalSession session) {
         String base = P2SClientConfig.getSystemPrompt() + "\n\n"
                 + (P2SClientConfig.isToolsetV2() ? CLIENT_TOOL_CONTRACT_V2 : CLIENT_TOOL_CONTRACT);
+        if (P2SClientConfig.isToolsetV2() && P2SClientConfig.isAgentImageGenAvailable()) {
+            base += "- Reference images: when the player attaches images or when a complex build benefits from a visual blueprint, you may call generate_reference_image (t2i or i2i using attached/generated image_id) up to 2 times per run; the generated image is returned to you visually.\n";
+        }
         if (!P2SClientConfig.isPersistentMemoryEnabled()) {
             return base;
         }
@@ -751,6 +786,11 @@ public final class ClientAgentManager {
             @Override
             public boolean isSubagent() {
                 return false;
+            }
+
+            @Override
+            boolean allowImageGeneration() {
+                return P2SClientConfig.isAgentImageGenAvailable();
             }
         };
     }
@@ -1387,6 +1427,8 @@ public final class ClientAgentManager {
                 return "message.p2s.agent.tool.summary.verify_capture_equivalence";
             case "commit_capture_refactor":
                 return "message.p2s.agent.tool.summary.commit_capture_refactor";
+            case "generate_reference_image":
+                return "message.p2s.agent.tool.summary.generate_reference_image";
             default:
                 return "";
         }
@@ -1494,7 +1536,7 @@ public final class ClientAgentManager {
         String title = "";
         for (ClientSessionState.ChatMessage message : view.messages()) {
             chatLog.add(new SessionPersistence.ChatMessageEntry(message.id(), message.role(),
-                    message.text(), message.kind(), message.detail()));
+                    message.text(), message.kind(), message.detail(), message.imageIds()));
             if (P2SBackport.isBlank(title) && P2SI18n.isUserRole(message.role())
                     && message.text() != null && !P2SBackport.isBlank(message.text())) {
                 title = message.text().trim();
@@ -1714,7 +1756,7 @@ public final class ClientAgentManager {
         saved.scriptStore().entrySet().forEach(entry -> session.scriptStore.put(entry.getKey(), entry.getValue().deepCopy()));
         List<ClientSessionState.ChatMessage> savedMessages = new ArrayList<>();
         for (SessionPersistence.ChatMessageEntry message : saved.chatLog()) {
-            savedMessages.add(new ClientSessionState.ChatMessage(message.id(), message.role(), message.text(), message.kind(), message.detail()));
+            savedMessages.add(new ClientSessionState.ChatMessage(message.id(), message.role(), message.text(), message.kind(), message.detail(), message.imageIds()));
         }
         List<ClientSessionState.PlanItem> savedPlan = new ArrayList<>();
         for (SessionPersistence.PlanItemEntry item : saved.planItems()) {
@@ -1739,7 +1781,7 @@ public final class ClientAgentManager {
             clearLocalSessionView();
             if (saved.chatLog() != null) {
                 for (SessionPersistence.ChatMessageEntry entry : saved.chatLog()) {
-                    ClientSessionState.addMessage(entry.id(), entry.role(), entry.text(), entry.kind(), entry.detail());
+                    ClientSessionState.addMessage(entry.id(), entry.role(), entry.text(), entry.kind(), entry.detail(), entry.imageIds());
                 }
             }
             if ((saved.planItems() != null && !saved.planItems().isEmpty())
@@ -2136,12 +2178,14 @@ public final class ClientAgentManager {
         private final String id;
         private final String displayText;
         private final String fullText;
+        private final List<String> imageIds;
 
-        private QueuedEntry(AgentMessage.User agentMsg, String id, String displayText, String fullText) {
+        private QueuedEntry(AgentMessage.User agentMsg, String id, String displayText, String fullText, List<String> imageIds) {
             this.agentMsg = agentMsg;
             this.id = id;
             this.displayText = displayText;
             this.fullText = fullText;
+            this.imageIds = imageIds == null ? P2SBackport.listOf() : P2SBackport.listCopyOf(imageIds);
         }
 
         public AgentMessage.User agentMsg() {
@@ -2158,6 +2202,10 @@ public final class ClientAgentManager {
 
         public String fullText() {
             return fullText;
+        }
+
+        public List<String> imageIds() {
+            return imageIds;
         }
     }
 

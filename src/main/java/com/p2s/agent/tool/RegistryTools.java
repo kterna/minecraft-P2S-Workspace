@@ -1,7 +1,10 @@
 package com.p2s.agent.tool;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.p2s.agent.core.AbortSignal;
+import com.p2s.agent.core.AgentMessage;
 import com.p2s.agent.core.AgentTool;
 import com.p2s.agent.core.AgentToolResult;
 
@@ -15,6 +18,9 @@ import java.util.function.BooleanSupplier;
  * parallel with adjacent read-only calls; every tool with an effect is a barrier.
  */
 public final class RegistryTools {
+    /** Reserved internal payload key stripped before returning JSON to the model and attached as result images. */
+    public static final String INTERNAL_IMAGE_REFS_KEY = "_p2s_image_refs";
+
     private RegistryTools() {
     }
 
@@ -73,7 +79,11 @@ public final class RegistryTools {
                     new ToolRegistry.Invocation(toolCallId, definition.name(), arguments, signal),
                     () -> !signal.isAborted() && (isActive == null || isActive.getAsBoolean()));
             JsonObject payload = result.payload();
+            List<AgentMessage.ImageRef> images = extractInternalImages(payload);
             AgentToolResult outcome = AgentToolResult.of(payload);
+            if (!images.isEmpty()) {
+                outcome = outcome.withImages(images);
+            }
             if (control != null && !outcome.isError()) {
                 AgentToolResult.Control next = control.apply(definition.name(), payload);
                 if (next != null && next != AgentToolResult.Control.NONE) {
@@ -81,6 +91,31 @@ public final class RegistryTools {
                 }
             }
             return outcome;
+        }
+
+        private static List<AgentMessage.ImageRef> extractInternalImages(JsonObject payload) {
+            if (payload == null || !payload.has(INTERNAL_IMAGE_REFS_KEY)) {
+                return com.p2s.P2SBackport.listOf();
+            }
+            JsonElement raw = payload.remove(INTERNAL_IMAGE_REFS_KEY);
+            if (raw == null || !raw.isJsonArray()) {
+                return com.p2s.P2SBackport.listOf();
+            }
+            List<AgentMessage.ImageRef> out = new ArrayList<>();
+            for (JsonElement el : raw.getAsJsonArray()) {
+                if (el == null || !el.isJsonObject()) continue;
+                JsonObject obj = el.getAsJsonObject();
+                String id = obj.has("id") && obj.get("id").isJsonPrimitive() ? obj.get("id").getAsString() : "";
+                if (com.p2s.P2SBackport.isBlank(id)) continue;
+                String mime = obj.has("mimeType") && obj.get("mimeType").isJsonPrimitive() ? obj.get("mimeType").getAsString() : "image/png";
+                int w = obj.has("width") && obj.get("width").isJsonPrimitive() ? obj.get("width").getAsInt() : 0;
+                int h = obj.has("height") && obj.get("height").isJsonPrimitive() ? obj.get("height").getAsInt() : 0;
+                long size = obj.has("sizeBytes") && obj.get("sizeBytes").isJsonPrimitive() ? obj.get("sizeBytes").getAsLong() : 0L;
+                String source = obj.has("source") && obj.get("source").isJsonPrimitive() ? obj.get("source").getAsString() : "agent";
+                String label = obj.has("label") && obj.get("label").isJsonPrimitive() ? obj.get("label").getAsString() : "";
+                out.add(new AgentMessage.ImageRef(id, mime, w, h, size, source, label, ""));
+            }
+            return out;
         }
 
         public ToolDefinition definition() {

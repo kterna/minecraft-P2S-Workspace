@@ -28,6 +28,8 @@ public final class OpenAiMessageCodec {
     static final int REPLAY_VERSION = 1;
     /** Extension field on persisted assistant messages; never sent to a provider. */
     public static final String REPLAY_KEY = "p2s_replay";
+    /** Extension field on persisted user/tool messages carrying image metadata (never base64). */
+    public static final String IMAGES_KEY = "p2s_images";
 
     /**
      * Persisted history: wire messages with an optional leading system message. Assistant
@@ -48,7 +50,17 @@ public final class OpenAiMessageCodec {
             if (encoded == null) {
                 continue;
             }
-            if (message instanceof AgentMessage.Assistant) {
+            if (message instanceof AgentMessage.User) {
+                AgentMessage.User user = (AgentMessage.User) message;
+                if (user.hasImages()) {
+                    encoded.add(IMAGES_KEY, encodeImageRefs(user.images()));
+                }
+            } else if (message instanceof AgentMessage.ToolResult) {
+                AgentMessage.ToolResult toolResult = (AgentMessage.ToolResult) message;
+                if (toolResult.hasImages()) {
+                    encoded.add(IMAGES_KEY, encodeImageRefs(toolResult.images()));
+                }
+            } else if (message instanceof AgentMessage.Assistant) {
                 AgentMessage.Assistant assistant = (AgentMessage.Assistant) message;
                 if (!assistant.thinking().isEmpty()) {
                     encoded.addProperty("reasoning_content", assistant.thinking());
@@ -72,7 +84,54 @@ public final class OpenAiMessageCodec {
     public static JsonObject withoutExtensions(JsonObject message) {
         JsonObject copy = message.deepCopy();
         copy.remove(REPLAY_KEY);
+        copy.remove(IMAGES_KEY);
         return copy;
+    }
+
+    private static JsonArray encodeImageRefs(List<AgentMessage.ImageRef> images) {
+        JsonArray arr = new JsonArray();
+        for (AgentMessage.ImageRef ref : images) {
+            if (ref == null || com.p2s.P2SBackport.isBlank(ref.id())) {
+                continue;
+            }
+            JsonObject obj = new JsonObject();
+            obj.addProperty("id", ref.id());
+            obj.addProperty("mimeType", ref.mimeType());
+            obj.addProperty("width", ref.width());
+            obj.addProperty("height", ref.height());
+            obj.addProperty("sizeBytes", ref.sizeBytes());
+            obj.addProperty("source", ref.source());
+            if (!com.p2s.P2SBackport.isBlank(ref.label())) {
+                obj.addProperty("label", ref.label());
+            }
+            arr.add(obj);
+        }
+        return arr;
+    }
+
+    private static List<AgentMessage.ImageRef> decodeImageRefs(JsonObject json) {
+        if (json == null || !json.has(IMAGES_KEY) || !json.get(IMAGES_KEY).isJsonArray()) {
+            return com.p2s.P2SBackport.listOf();
+        }
+        List<AgentMessage.ImageRef> out = new ArrayList<>();
+        for (JsonElement el : json.getAsJsonArray(IMAGES_KEY)) {
+            if (!el.isJsonObject()) {
+                continue;
+            }
+            JsonObject obj = el.getAsJsonObject();
+            String id = string(obj, "id");
+            if (com.p2s.P2SBackport.isBlank(id)) {
+                continue;
+            }
+            String mime = string(obj, "mimeType");
+            int w = obj.has("width") && obj.get("width").isJsonPrimitive() ? obj.get("width").getAsInt() : 0;
+            int h = obj.has("height") && obj.get("height").isJsonPrimitive() ? obj.get("height").getAsInt() : 0;
+            long bytes = obj.has("sizeBytes") && obj.get("sizeBytes").isJsonPrimitive() ? obj.get("sizeBytes").getAsLong() : 0L;
+            String src = string(obj, "source");
+            String label = string(obj, "label");
+            out.add(AgentMessage.ImageRef.of(id, mime, w, h, bytes, src, label));
+        }
+        return out;
     }
 
     public static JsonObject encode(AgentMessage message) {
@@ -158,7 +217,7 @@ public final class OpenAiMessageCodec {
             leading = false;
             switch (role) {
                 case "user":
-                    messages.add(new AgentMessage.User(contentText(json.get("content")), 0L));
+                    messages.add(new AgentMessage.User(contentText(json.get("content")), decodeImageRefs(json), 0L));
                     break;
                 case "assistant":
                     messages.add(decodeAssistant(json, toolNames));
@@ -168,7 +227,7 @@ public final class OpenAiMessageCodec {
                     String id = string(json, "tool_call_id");
                     JsonObject content = parseToolContent(contentText(json.get("content")));
                     messages.add(new AgentMessage.ToolResult(id, toolNames.getOrDefault(id, string(json, "name")),
-                            content, isErrorPayload(content), 0L));
+                            content, isErrorPayload(content), 0L, decodeImageRefs(json)));
                 }
                     break;
                 default:

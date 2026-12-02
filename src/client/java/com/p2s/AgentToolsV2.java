@@ -4,8 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.p2s.agent.core.AbortSignal;
+import com.p2s.agent.core.AgentMessage;
 import com.p2s.agent.core.AgentTool;
 import com.p2s.agent.core.AgentToolResult;
+import com.p2s.agent.llm.ImageGenClient;
 import com.p2s.agent.script.ScriptSandbox;
 import com.p2s.agent.sh.Shell;
 import com.p2s.agent.tool.RegistryTools;
@@ -20,13 +22,16 @@ import com.p2s.agent.vfs.VfsException;
 import com.p2s.agent.vfs.VfsPaths;
 import com.p2s.agent.vfs.VirtualFs;
 import com.p2s.agent.vfs.WorkspaceDocs;
+import com.p2s.image.ClientImageStore;
 import net.minecraft.core.BlockPos;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -41,6 +46,7 @@ final class AgentToolsV2 {
     static final int READ_MAX_CHARS = 60_000;
     static final int GREP_DEFAULT_LIMIT = 100;
     static final int SHELL_MAX_OUTPUT = 40_000;
+    static final int MAX_GENERATED_IMAGES_PER_RUN = 2;
 
     private AgentToolsV2() {
     }
@@ -49,6 +55,7 @@ final class AgentToolsV2 {
     abstract static class Host {
         // One host per agent run; separate file tool calls share observations within that run.
         final Map<String, String> readRevisions = new java.util.concurrent.ConcurrentHashMap<>();
+        final AtomicInteger generatedImageCalls = new AtomicInteger(0);
 
         /** Server bridge call fenced by the current run; failures come back as ok=false payloads. */
         abstract JsonObject server(String tool, JsonObject args);
@@ -66,6 +73,11 @@ final class AgentToolsV2 {
 
         /** Subagents cannot create subagents or ask the player. */
         abstract boolean isSubagent();
+
+        /** Whether generate_reference_image should be exposed to this agent. */
+        boolean allowImageGeneration() {
+            return true;
+        }
     }
 
     /** Registry plus the late-bound tool list that scripts call into. */
@@ -141,6 +153,9 @@ final class AgentToolsV2 {
             builder.register("ask_user", call -> host.onClient(() -> ClientAgentManager.requestUserChoicePayload(args(call))))
                     .register("task", call -> host.onClient(() -> task(host, args(call))))
                     .register("task_cancel", call -> SubagentManager.deleteSubagent(host.sessionId(), str(args(call), "id")));
+            if (host.allowImageGeneration()) {
+                builder.register("generate_reference_image", call -> generateReferenceImage(host, args(call), call.signal()));
+            }
         }
         for (ToolDefinition extension : ToolExtensions.definitions()) {
             builder.register(extension.name(), call -> extension(host, extension.name(), args(call), call.signal()));
@@ -448,6 +463,118 @@ final class AgentToolsV2 {
             payload.add("files", files);
         }
         return payload;
+    }
+
+    // ------------------------------------------------------------------ reference image generation
+
+    private static JsonObject generateReferenceImage(Host host, JsonObject args, AbortSignal signal) {
+        if (!P2SClientConfig.isAgentImageGenAvailable()) {
+            return error("generate_reference_image", "Image generation is disabled or no image model is configured");
+        }
+        if (host.generatedImageCalls.get() >= MAX_GENERATED_IMAGES_PER_RUN) {
+            return error("generate_reference_image", "Limit reached: at most " + MAX_GENERATED_IMAGES_PER_RUN + " reference images per run");
+        }
+        String prompt = str(args, "prompt").trim();
+        if (P2SBackport.isBlank(prompt)) {
+            return error("generate_reference_image", "prompt is required");
+        }
+        String rawMode = str(args, "mode").trim().toLowerCase(Locale.ROOT);
+        String mode = "i2i".equals(rawMode) ? "i2i" : "t2i";
+        String aspectRatio = ImageGenClient.normalizeAspectRatio(str(args, "aspect_ratio"));
+        String stylePreset = str(args, "style_preset").trim();
+        if ("none".equalsIgnoreCase(stylePreset)) {
+            stylePreset = "";
+        } else if (P2SBackport.isBlank(stylePreset) && "t2i".equals(mode)) {
+            stylePreset = "voxel";
+        }
+        double strength = 0.55;
+        if (args.has("strength") && args.get("strength").isJsonPrimitive()) {
+            try {
+                strength = args.get("strength").getAsDouble();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        List<String> refIds = new ArrayList<>();
+        List<ImageGenClient.ReferenceImage> refs = new ArrayList<>();
+        if (args.has("reference_image_ids") && args.get("reference_image_ids").isJsonArray()) {
+            for (JsonElement el : args.getAsJsonArray("reference_image_ids")) {
+                if (refs.size() >= 4) break;
+                if (el == null || !el.isJsonPrimitive()) continue;
+                String id = el.getAsString().trim();
+                if (P2SBackport.isBlank(id)) continue;
+                byte[] bytes = ClientImageStore.readBytes(id);
+                if (bytes == null || bytes.length == 0) {
+                    return error("generate_reference_image", "Reference image not found: " + id);
+                }
+                ClientImageStore.Entry entry = ClientImageStore.get(id);
+                String mime = entry != null && !P2SBackport.isBlank(entry.mimeType()) ? entry.mimeType() : "image/png";
+                String ext = mime.contains("jpeg") ? ".jpg" : ".png";
+                refs.add(new ImageGenClient.ReferenceImage(bytes, mime, id + ext));
+                refIds.add(id);
+            }
+        }
+        if ("i2i".equals(mode) && refs.isEmpty()) {
+            return error("generate_reference_image", "mode=i2i requires at least one valid reference_image_ids entry");
+        }
+
+        ImageGenClient.GenRequest request = new ImageGenClient.GenRequest(
+                mode, prompt, aspectRatio, stylePreset, strength, refs);
+        ImageGenClient.Result genResult = ImageGenClient.generate(P2SClientConfig.imageGenClientConfig(), request, signal);
+        if (!genResult.ok()) {
+            return error("generate_reference_image", genResult.error());
+        }
+
+        try {
+            ClientImageStore.Entry saved = ClientImageStore.saveImageBytes(
+                    genResult.imageBytes(),
+                    genResult.mimeType(),
+                    "agent",
+                    prompt,
+                    aspectRatio,
+                    stylePreset,
+                    refIds,
+                    "i2i".equals(mode) ? strength : 0.0,
+                    P2SClientConfig.getImageGenModel(),
+                    P2SClientConfig.getImageGenMaxEdge(),
+                    true
+            );
+            host.generatedImageCalls.incrementAndGet();
+            AgentMessage.ImageRef ref = saved.toImageRef();
+
+            JsonObject payload = ok("generate_reference_image");
+            payload.addProperty("image_id", saved.id());
+            payload.addProperty("mode", mode);
+            payload.addProperty("width", saved.width());
+            payload.addProperty("height", saved.height());
+            payload.addProperty("size_bytes", saved.sizeBytes());
+            payload.addProperty("aspect_ratio", saved.aspectRatio());
+            payload.addProperty("mime_type", saved.mimeType());
+            payload.addProperty("prompt", prompt);
+            if (!P2SBackport.isBlank(genResult.revisedPrompt())) {
+                payload.addProperty("revised_prompt", genResult.revisedPrompt());
+            }
+            if (!refIds.isEmpty()) {
+                JsonArray arr = new JsonArray();
+                for (String id : refIds) arr.add(id);
+                payload.add("reference_image_ids", arr);
+            }
+            payload.addProperty("note", "Reference image saved to gallery and attached visually to this tool result.");
+
+            JsonArray internalRefs = new JsonArray();
+            JsonObject refObj = new JsonObject();
+            refObj.addProperty("id", ref.id());
+            refObj.addProperty("mimeType", ref.mimeType());
+            refObj.addProperty("width", ref.width());
+            refObj.addProperty("height", ref.height());
+            refObj.addProperty("sizeBytes", ref.sizeBytes());
+            refObj.addProperty("source", ref.source());
+            refObj.addProperty("label", ref.label());
+            internalRefs.add(refObj);
+            payload.add(RegistryTools.INTERNAL_IMAGE_REFS_KEY, internalRefs);
+            return payload;
+        } catch (Exception ex) {
+            return error("generate_reference_image", "Failed saving generated image: " + ex.getMessage());
+        }
     }
 
     // ------------------------------------------------------------------ extensions

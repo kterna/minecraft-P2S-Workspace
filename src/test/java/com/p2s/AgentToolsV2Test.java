@@ -150,6 +150,7 @@ class AgentToolsV2Test {
         Set<String> sub = tools(new FakeHost(true)).keySet();
         assertFalse(sub.contains("ask_user"));
         assertFalse(sub.contains("task"));
+        assertFalse(sub.contains("generate_reference_image"));
         assertTrue(sub.contains("script"));
     }
 

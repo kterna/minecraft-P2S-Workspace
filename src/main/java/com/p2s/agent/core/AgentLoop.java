@@ -525,7 +525,7 @@ public final class AgentLoop {
         }
 
         ToolResult toMessage() {
-            return new ToolResult(call.id(), call.name(), result.content(), result.isError(), System.currentTimeMillis());
+            return new ToolResult(call.id(), call.name(), result.content(), result.isError(), System.currentTimeMillis(), result.images());
         }
 
         public ToolCall call() {

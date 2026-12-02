@@ -451,6 +451,42 @@ public final class WbUi {
         }
     }
 
+    public static void hline(P2SGfx gfx, int x, int y, int w, int argb) {
+        if (w > 0) {
+            gfx.fill(x, y, x + w, y + 1, argb);
+        }
+    }
+
+    public static void vline(P2SGfx gfx, int x, int y, int h, int argb) {
+        if (h > 0) {
+            gfx.fill(x, y, x + 1, y + h, argb);
+        }
+    }
+
+    /**
+     * Draws an image from {@link com.p2s.image.ClientImageStore} preserving aspect ratio inside (x, y, w, h).
+     * Returns true if the image pixels were drawn, false if missing/unreadable (placeholder drawn).
+     */
+    public static boolean drawStoredImageFit(P2SGfx gfx, String imageId, int x, int y, int w, int h, int bgColor) {
+        if (w <= 0 || h <= 0) {
+            return false;
+        }
+        if ((bgColor >>> 24) != 0) {
+            rect(gfx, x, y, w, h, bgColor);
+        }
+        com.p2s.image.ClientImageStore.DecodedPixels px = com.p2s.image.ClientImageStore.loadPixels(imageId);
+        if (px == null || px.width() <= 0 || px.height() <= 0) {
+            WbIcons.draw(gfx, WbIcons.Icon.IMAGE, x + (w - 9) / 2, y + (h - 9) / 2, c("faint"));
+            return false;
+        }
+        double scale = Math.min((double) w / px.width(), (double) h / px.height());
+        int dw = Math.max(1, (int) Math.round(px.width() * scale));
+        int dh = Math.max(1, (int) Math.round(px.height() * scale));
+        int dx = x + (w - dw) / 2;
+        int dy = y + (h - dh) / 2;
+        return gfx.drawImage(imageId, px.argb(), px.width(), px.height(), dx, dy, dw, dh);
+    }
+
     public static String clip(Font font, String text, int maxW) {
         if (text == null || text.isEmpty() || maxW <= 0) {
             return "";

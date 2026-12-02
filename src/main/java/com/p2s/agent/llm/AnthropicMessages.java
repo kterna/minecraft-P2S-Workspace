@@ -225,18 +225,40 @@ public final class AnthropicMessages extends HttpTransport {
 
     static JsonArray convertMessages(List<AgentMessage> messages, LlmRequestConfig cfg) {
         JsonArray out = new JsonArray();
-        for (AgentMessage message : messages) {
+        Set<Integer> activeImages = TransportSupport.activeImageMessageIndices(messages);
+        for (int i = 0; i < messages.size(); i++) {
+            AgentMessage message = messages.get(i);
             if (message instanceof AgentMessage.User) {
                 AgentMessage.User user = (AgentMessage.User) message;
+                List<AgentMessage.ImageRef> imgs = activeImages.contains(i)
+                        ? TransportSupport.hydrateImages(user.images())
+                        : com.p2s.P2SBackport.listOf();
                 if (!com.p2s.P2SBackport.isBlank(user.content())) {
                     append(out, "user", textBlock(user.content()));
+                } else if (imgs.isEmpty() && user.hasImages()) {
+                    append(out, "user", textBlock(TransportSupport.imagePlaceholderText(user.images())));
+                }
+                for (AgentMessage.ImageRef img : imgs) {
+                    append(out, "user", anthropicImageBlock(img));
                 }
             } else if (message instanceof AgentMessage.ToolResult) {
                 AgentMessage.ToolResult result = (AgentMessage.ToolResult) message;
                 JsonObject block = new JsonObject();
                 block.addProperty("type", "tool_result");
                 block.addProperty("tool_use_id", TransportSupport.safeToolId(result.toolCallId()));
-                block.addProperty("content", GSON.toJson(result.content()));
+                List<AgentMessage.ImageRef> imgs = activeImages.contains(i)
+                        ? TransportSupport.hydrateImages(result.images())
+                        : com.p2s.P2SBackport.listOf();
+                if (!imgs.isEmpty()) {
+                    JsonArray contentArr = new JsonArray();
+                    contentArr.add(textBlock(GSON.toJson(result.content())));
+                    for (AgentMessage.ImageRef img : imgs) {
+                        contentArr.add(anthropicImageBlock(img));
+                    }
+                    block.add("content", contentArr);
+                } else {
+                    block.addProperty("content", GSON.toJson(result.content()));
+                }
                 if (result.isError()) {
                     block.addProperty("is_error", true);
                 }
@@ -250,6 +272,17 @@ public final class AnthropicMessages extends HttpTransport {
             }
         }
         return out;
+    }
+
+    private static JsonObject anthropicImageBlock(AgentMessage.ImageRef img) {
+        JsonObject source = new JsonObject();
+        source.addProperty("type", "base64");
+        source.addProperty("media_type", img.mimeType());
+        source.addProperty("data", img.base64());
+        JsonObject block = new JsonObject();
+        block.addProperty("type", "image");
+        block.add("source", source);
+        return block;
     }
 
     private static JsonArray assistantBlocks(AgentMessage.Assistant assistant, LlmRequestConfig cfg) {

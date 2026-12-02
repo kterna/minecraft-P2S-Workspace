@@ -18,6 +18,7 @@ public final class ClientSessionState {
     public static final String MESSAGE_KIND_NORMAL = "normal";
     public static final String MESSAGE_KIND_TOOL_CALL = "tool_call";
     public static final String MESSAGE_KIND_TOOL_ERROR = "tool_error";
+    public static final String MESSAGE_KIND_AGENT_IMAGE = "agent_image";
     private static boolean hasProject = false;
     private static boolean sessionActive = false;
     private static String sessionId = "";
@@ -217,8 +218,14 @@ public final class ClientSessionState {
     }
 
     public static synchronized void addUserMessage(String text) {
-        if (text != null && !P2SBackport.isBlank(text)) {
-            addMessage(P2SI18n.ROLE_USER, text.trim());
+        addUserMessage(text, P2SBackport.listOf());
+    }
+
+    public static synchronized void addUserMessage(String text, List<String> imageIds) {
+        List<String> ids = normalizeImageIds(imageIds);
+        if ((text != null && !P2SBackport.isBlank(text)) || !ids.isEmpty()) {
+            addMessage(UUID.randomUUID().toString(), P2SI18n.ROLE_USER,
+                    text == null ? "" : text.trim(), MESSAGE_KIND_NORMAL, "", ids);
         }
     }
 
@@ -237,6 +244,16 @@ public final class ClientSessionState {
     public static synchronized void addToolErrorMessage(String summary, String detail) {
         if (summary != null && !P2SBackport.isBlank(summary)) {
             addMessage(P2SI18n.ROLE_SYSTEM, summary.trim(), MESSAGE_KIND_TOOL_ERROR, detail);
+        }
+    }
+
+    public static synchronized void addAgentImageMessage(String summary, String detail, String imageId) {
+        List<String> ids = imageId == null || P2SBackport.isBlank(imageId)
+                ? P2SBackport.listOf()
+                : P2SBackport.listOf(imageId.trim());
+        if ((summary != null && !P2SBackport.isBlank(summary)) || !ids.isEmpty()) {
+            addMessage(UUID.randomUUID().toString(), P2SI18n.ROLE_SYSTEM,
+                    summary == null ? "" : summary.trim(), MESSAGE_KIND_AGENT_IMAGE, detail, ids);
         }
     }
 
@@ -589,16 +606,22 @@ public final class ClientSessionState {
     }
 
     static synchronized void addMessage(String id, String role, String text, String kind, String detail) {
-        if (text == null || P2SBackport.isBlank(text)) {
+        addMessage(id, role, text, kind, detail, P2SBackport.listOf());
+    }
+
+    static synchronized void addMessage(String id, String role, String text, String kind, String detail, List<String> imageIds) {
+        List<String> normalizedIds = normalizeImageIds(imageIds);
+        if ((text == null || P2SBackport.isBlank(text)) && normalizedIds.isEmpty()) {
             return;
         }
         String messageId = (id == null || P2SBackport.isBlank(id)) ? UUID.randomUUID().toString() : id.trim();
         messages.add(new ChatMessage(
                 messageId,
                 P2SI18n.normalizeRole(role),
-                text.trim(),
+                text == null ? "" : text.trim(),
                 normalizeMessageKind(kind),
-                detail == null ? "" : detail.trim()
+                detail == null ? "" : detail.trim(),
+                normalizedIds
         ));
         if (messages.size() > 200) {
             messages.remove(0);
@@ -1117,9 +1140,27 @@ public final class ClientSessionState {
                 return MESSAGE_KIND_TOOL_CALL;
             case MESSAGE_KIND_TOOL_ERROR:
                 return MESSAGE_KIND_TOOL_ERROR;
+            case MESSAGE_KIND_AGENT_IMAGE:
+                return MESSAGE_KIND_AGENT_IMAGE;
             default:
                 return MESSAGE_KIND_NORMAL;
         }
+    }
+
+    private static List<String> normalizeImageIds(List<String> imageIds) {
+        if (imageIds == null || imageIds.isEmpty()) {
+            return P2SBackport.listOf();
+        }
+        List<String> out = new ArrayList<>();
+        for (String id : imageIds) {
+            if (id != null && !P2SBackport.isBlank(id)) {
+                String trimmed = id.trim();
+                if (!out.contains(trimmed)) {
+                    out.add(trimmed);
+                }
+            }
+        }
+        return P2SBackport.listCopyOf(out);
     }
 
     public static final class ChatMessage {
@@ -1128,13 +1169,19 @@ public final class ClientSessionState {
         private final String text;
         private final String kind;
         private final String detail;
+        private final List<String> imageIds;
 
         public ChatMessage(String id, String role, String text, String kind, String detail) {
+            this(id, role, text, kind, detail, P2SBackport.listOf());
+        }
+
+        public ChatMessage(String id, String role, String text, String kind, String detail, List<String> imageIds) {
             this.id = id;
             this.role = role;
             this.text = text;
             this.kind = kind;
             this.detail = detail;
+            this.imageIds = imageIds == null ? P2SBackport.listOf() : P2SBackport.listCopyOf(imageIds);
         }
 
         public String id() {
@@ -1157,22 +1204,26 @@ public final class ClientSessionState {
             return detail;
         }
 
+        public List<String> imageIds() {
+            return imageIds;
+        }
+
         @Override
         public boolean equals(Object o) {
             if (this == o) return true;
             if (!(o instanceof ChatMessage)) return false;
             ChatMessage other = (ChatMessage) o;
-            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.role, other.role) && java.util.Objects.equals(this.text, other.text) && java.util.Objects.equals(this.kind, other.kind) && java.util.Objects.equals(this.detail, other.detail);
+            return java.util.Objects.equals(this.id, other.id) && java.util.Objects.equals(this.role, other.role) && java.util.Objects.equals(this.text, other.text) && java.util.Objects.equals(this.kind, other.kind) && java.util.Objects.equals(this.detail, other.detail) && java.util.Objects.equals(this.imageIds, other.imageIds);
         }
 
         @Override
         public int hashCode() {
-            return java.util.Objects.hash(id, role, text, kind, detail);
+            return java.util.Objects.hash(id, role, text, kind, detail, imageIds);
         }
 
         @Override
         public String toString() {
-            return "ChatMessage[id=" + this.id + ", role=" + this.role + ", text=" + this.text + ", kind=" + this.kind + ", detail=" + this.detail + "]";
+            return "ChatMessage[id=" + this.id + ", role=" + this.role + ", text=" + this.text + ", kind=" + this.kind + ", detail=" + this.detail + ", imageIds=" + this.imageIds + "]";
         }
     }
 
