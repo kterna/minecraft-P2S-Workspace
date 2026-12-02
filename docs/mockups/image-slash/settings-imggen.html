@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模型设置 · 图像与对话指令 · P2S</title>
+<style>
+:root{--backdrop:#202624;--inset:#262c29;--panel:#2b322e;--raised:#333935;--line:#4e544e;--text:#c5c6b7;--muted:#afb1a4;--faint:#9a9d91;--accent:#d4ad84;--on-accent:#302a24;--hover:#f1eee40b;--pressed:#f1eee417;--focus:#d2b18c;--input-bg:#242a28;--input-border:#5c615a;--selected:#3e4037;--scrollbar:#6a6f66;--success:#a0be9b;--warning:#cdb086;--danger:#d9a69e;--info:#97b9cf;--diff-add-bg:#38423b;--diff-add-text:#a0be9b;--diff-remove-bg:#3f3f3b;--diff-remove-text:#d9a69e;--tool-done:#a0be9b;--tool-running:#d4ad84;--tool-waiting:#a9ab9e;--tool-failed:#d9a69e;--preview-add:#aac4a3;--preview-remove:#dbaba1;--preview-file:#d4ad84;--overlay:#272e2be6;--on-overlay:#c5c6b7;--text-shadow:#15181655;}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;min-height:100%}
+body{padding:14px 0;background:var(--backdrop);color:var(--text);font:13px/1.4 'WenQuanYi Zen Hei','Microsoft YaHei',sans-serif}
+button,a,input,select,textarea{font:inherit;color:inherit}
+button,a,select{cursor:pointer}
+button{border:0;background:transparent;padding:0}
+button:disabled{opacity:.54;cursor:default}
+a{text-decoration:none}
+:focus-visible{outline:1px solid var(--focus);outline-offset:-1px}
+.sheet{width:max-content;max-width:100%;margin:auto}
+.sheethead,.sheetnav,.themebar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:var(--muted)}
+.sheethead{gap:10px;padding:0 2px 7px;border-bottom:1px solid var(--line)}
+.sheethead strong{font-size:16px;color:var(--text);letter-spacing:.03em}
+#dims{margin-left:auto;font:12px monospace;color:var(--faint)}
+.sheetnav{margin:4px 0}
+.sheetnav a,.palette{padding:4px 8px}
+.sheetnav a:hover,.palette:hover{background:var(--hover)}
+.sheetnav [aria-current],.palette[aria-pressed=true]{background:var(--selected);color:var(--accent)}
+.themebar{padding-bottom:8px}
+.palette{display:flex;align-items:center;gap:5px;border-bottom:1px solid transparent}
+.palette[aria-pressed=true]{border-color:var(--accent)}
+.sample{width:15px;height:10px;background:var(--sw-panel);border:1px solid var(--sw-line);display:flex;align-items:end;justify-content:end}
+.sample i{width:7px;height:5px;background:var(--sw-accent)}
+.sheetnote{margin:6px 0;color:var(--faint);font-size:12px}
+.frame{position:relative;width:1280px;height:720px;overflow:hidden}
+.frame.narrow{width:960px;height:540px}
+.game{position:absolute;inset:0 auto auto 0;transform-origin:top left;transform:scale(2);width:640px;height:360px;display:flex;flex-direction:column;background:var(--backdrop);border:1px solid var(--line);font:10px/11px 'WenQuanYi Zen Hei','Microsoft YaHei','Unifont',monospace;overflow:hidden}
+.narrow .game{width:480px;height:270px}
+.game h1,.game h2,.game h3,.game p{margin:0}
+.game h1{font-size:18px;line-height:20px;letter-spacing:.2px}
+.game h2,.game h3{font-size:10px;line-height:11px;font-weight:normal}
+.ico{width:10px;height:10px;vertical-align:middle;flex:none;shape-rendering:crispEdges}
+.mono,kbd{font-family:'Unifont','DejaVu Sans Mono',monospace}
+.muted{color:var(--muted)}.faint{color:var(--faint)}.accent{color:var(--accent)}.good{color:var(--success)}.danger{color:var(--danger)}
+.tiny{font-size:8px;line-height:10px}
+.row{display:flex;align-items:center;gap:5px;min-width:0}
+.grow{flex:1;min-width:0}
+.ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scroll{overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+.top,.foot{flex:none;display:flex;align-items:center;padding:0 8px;gap:7px;background:var(--inset)}
+.top{height:23px;border-bottom:1px solid var(--line)}
+.brand{font-size:15px;font-weight:bold;color:var(--accent);font-family:'Unifont',monospace;display:flex;align-items:center;gap:4px}
+.brand .ico{width:13px;height:13px}
+.top .project{font-size:10px;color:var(--text)}
+.top .chapter{margin-left:auto;color:var(--muted);font-size:9px}
+.foot{height:14px;border-top:1px solid var(--line);font-size:8px;color:var(--muted)}
+.foot output{flex:1;color:var(--info);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.work{display:grid;grid-template-columns:100px minmax(0,1fr);flex:1;min-height:0}
+.rail{background:var(--inset);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:8px 4px 6px;gap:3px}
+.rail-label{color:var(--faint);font-size:8px;padding:3px 5px}
+.rail-label:not(:first-child){margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
+.navitem{display:flex;align-items:center;gap:5px;height:19px;padding:0 5px;border-left:1px solid transparent;background:transparent;font-size:9px;white-space:nowrap}
+.navitem[aria-current]{border-color:var(--accent);background:var(--selected);color:var(--accent)}
+.navitem[aria-disabled]{color:var(--faint)}
+.navitem:not([aria-disabled]):hover,.flat:hover,.option:hover{background:var(--hover)}
+.rail-bottom{margin-top:auto;padding:5px;border-top:1px solid var(--line);color:var(--faint);font-size:8px}
+.pane{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel)}
+.panehead{display:flex;align-items:center;gap:6px;flex:none;height:42px;padding:0 9px;border-bottom:1px solid var(--line)}
+.panehead .subtitle{margin-top:2px}
+.btn,.tab,.flat{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;font-size:9px;line-height:10px}
+.btn,.tab{border:1px solid var(--line);background:var(--raised);min-height:17px;padding:2px 5px}
+.btn:hover:not(:disabled),.tab:hover:not(:disabled){outline:1px solid var(--focus);outline-offset:-1px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.quiet{background:var(--inset)}
+.flat{padding:2px 3px;min-height:14px;text-align:left}
+.tab[aria-pressed=true]{background:var(--selected);border-color:var(--focus);color:var(--accent)}
+.tabs{display:flex;gap:2px}
+.field,input,textarea,select{min-width:0}
+input:not([type=checkbox]):not([type=range]),textarea,select{background:var(--input-bg);border:1px solid var(--input-border);padding:3px 4px;font-size:9px;line-height:11px}
+input::placeholder,textarea::placeholder{color:var(--faint);opacity:1}
+textarea{resize:none;width:100%}
+.field{display:flex;flex-direction:column;gap:3px;font-size:9px;color:var(--muted)}
+.field textarea,.field input,.field select{color:var(--text)}
+input[type=range],input[type=checkbox]{accent-color:var(--accent);margin:0}
+.editorial{display:grid;grid-template-columns:160px minmax(0,1fr);flex:1;min-height:0}
+.formpane{border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:8px;background:var(--inset)}
+.formpane textarea{height:58px}
+.formpane.compact{gap:5px}
+.formpane.compact textarea{height:37px}
+.formpane .btn.primary{width:100%}
+.gallerypane{display:flex;flex-direction:column;min-height:0;min-width:0;padding:7px 8px 6px;gap:5px;background:var(--panel)}
+.artdesk{display:flex;flex-direction:column;min-height:0;flex:1;background:var(--backdrop);border:1px solid var(--line)}
+.arthead{height:19px;flex:none;padding:0 5px;border-bottom:1px solid var(--line);background:var(--inset)}
+.artspace{position:relative;flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+.artspace img{width:100%;height:100%;min-height:0;object-fit:contain}
+img{display:block;image-rendering:pixelated}
+.artbutton{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+.artbutton:hover{outline:1px solid var(--focus);outline-offset:-1px}
+.artmeta{height:17px;padding:0 5px;border-top:1px solid var(--line);background:var(--inset);flex:none}
+.artactions{flex:none;min-height:17px;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.artactions .danger{margin-left:auto}
+.gallerybar{min-height:16px;flex:none;border-top:1px solid var(--line);padding-top:3px}
+.filter{font-size:8px;color:var(--muted)}
+.filter[aria-pressed=true]{color:var(--accent);background:var(--selected)}
+.film{display:flex;min-height:46px;gap:4px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--scrollbar) transparent}
+.tile{display:flex;width:78px;flex:none;flex-direction:column;gap:2px;border:1px solid var(--line);background:var(--inset);text-align:left;padding:2px;color:var(--muted)}
+.tile[aria-pressed=true]{color:var(--accent);border-color:var(--focus);background:var(--selected)}
+.tile img{height:25px;width:100%;object-fit:cover}
+.tile small{font-size:8px;line-height:9px}
+.refs{display:flex;gap:4px;flex-wrap:wrap}
+.ref{height:29px;width:43px;position:relative;background:var(--backdrop);border:1px solid var(--input-border)}
+.ref img{height:100%;width:100%;object-fit:cover}
+.ref button:first-child{position:absolute;inset:0;width:100%}
+.ref .x,.chip .x{position:absolute;top:0;right:0;background:var(--overlay);width:11px;height:11px;color:var(--on-overlay);line-height:10px}
+.ref .x:hover,.chip .x:hover{color:var(--danger)}
+.refadd{height:29px;width:43px;border:1px dashed var(--input-border);color:var(--muted)}
+.split-art{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.split-art .half{position:relative;width:100%;height:100%;background:var(--backdrop);min-height:0}
+.half span{position:absolute;top:4px;left:4px;padding:2px 4px;background:var(--overlay);color:var(--on-overlay);font-size:8px;pointer-events:none}
+.chatgrid{display:grid;grid-template-columns:minmax(0,1fr) 150px;flex:1;min-height:0}
+.chatbody{display:flex;flex-direction:column;min-height:0;min-width:0;position:relative}
+.chatlog{flex:1;padding:7px 8px}
+.chatlog>*+*{margin-top:6px}
+.userbox{background:var(--raised);border-left:1px solid var(--input-border);padding:4px 5px}
+.userbox p{margin:3px 0;overflow-wrap:anywhere}
+.message-images{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.message-images img{width:49px;height:27px;object-fit:cover;border:1px solid var(--input-border)}
+.tool{border:1px solid var(--line);background:var(--inset)}
+.tooltitle{background:var(--raised);border-bottom:1px solid var(--line);padding:3px 5px;color:var(--accent)}
+.toolbody{padding:4px 5px;display:grid;grid-template-columns:123px minmax(0,1fr);gap:6px;align-items:center}
+.toolbody img{width:123px;height:69px;object-fit:cover;border:1px solid var(--line)}
+.toolbody .flat{justify-content:start}
+.toolbody p+p{margin-top:3px}
+.world{min-width:0;border-left:1px solid var(--line);display:flex;flex-direction:column;background:var(--inset);padding:7px 6px;gap:5px}
+.worldart{position:relative;flex:1;border:1px solid var(--line);overflow:hidden}
+.worldart img{width:100%;height:100%;object-fit:cover;object-position:42% center}
+.worldhud{position:absolute;top:4px;left:4px;padding:2px 4px;background:var(--overlay);color:var(--on-overlay)}
+.composer{position:relative;flex:none;margin:0 8px 5px;background:var(--input-bg);border:1px solid var(--input-border)}
+.composer:focus-within{border-color:var(--focus)}
+.attachments{display:flex;gap:3px;padding:4px 4px 2px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;position:relative;border:1px solid var(--line);height:25px;background:var(--raised);width:74px}
+.chip>button:first-child{display:flex;width:100%;align-items:center;gap:3px;text-align:left;padding:2px}
+.chip img{width:28px;height:19px;object-fit:cover;border:1px solid var(--input-border)}
+.chip span{font-size:8px;line-height:9px}
+.chip .x{opacity:0}.chip:hover .x,.chip:focus-within .x{opacity:1}
+.compose-row{padding:2px 3px;min-height:23px}
+#chatInput{flex:1;background:transparent;border:0;outline:none;padding:2px 0}
+.composer-note{display:flex;justify-content:space-between;gap:4px;min-height:12px;padding:0 4px 2px}
+.popup{position:absolute;z-index:2;bottom:calc(100% + 2px);left:-1px;width:calc(100% + 2px);background:var(--inset);border:1px solid var(--focus)}
+.pophead,.popfoot{padding:3px 5px;background:var(--raised)}
+.pophead{border-bottom:1px solid var(--line)}
+.popfoot{border-top:1px solid var(--line)}
+.poplist{min-height:17px;max-height:80px}
+.option{display:grid;grid-template-columns:72px 105px 1fr;gap:3px;text-align:left;width:100%;min-height:15px;padding:2px 4px;font-size:9px;border-left:1px solid transparent}
+.option[aria-selected=true]{background:var(--selected);border-color:var(--accent);color:var(--accent)}
+kbd{border:1px solid var(--line);padding:0 1px;font-size:8px}
+.settings{padding:7px 9px;display:flex;flex-direction:column;gap:6px}
+.settings-tabs{padding:0 9px;height:22px;border-bottom:1px solid var(--line)}
+.settingcard{border:1px solid var(--line);background:var(--inset);padding:7px;display:flex;flex-direction:column;gap:7px}
+.settingcard .settinghead{border-bottom:1px solid var(--line);padding-bottom:5px}
+.settinggrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.toggle{display:flex;align-items:center;gap:4px;min-height:17px}
+.settingcard .tabs .tab{flex:1}
+.settingsfoot{margin-top:auto;border-top:1px solid var(--line);padding:4px 9px}
+.indexgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;padding:8px;flex:1;min-height:0}
+.cover{grid-column:1/-1;display:grid;grid-template-columns:1.2fr 1fr;min-height:0;border:1px solid var(--line);background:var(--inset)}
+.coverart{position:relative;overflow:hidden;min-height:130px;border-right:1px solid var(--line)}
+.coverart img{width:100%;height:100%;object-fit:cover}
+.covertext{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:6px;padding:10px}
+.indexlink{border:1px solid var(--line);background:var(--inset);padding:6px 7px;display:flex;align-items:center;gap:6px;text-align:left}
+.indexlink:hover{border-color:var(--focus);background:var(--selected)}
+.indexlink span span{display:block;margin-top:2px}
+.modal{position:absolute;inset:0;z-index:6;background:var(--overlay);display:grid;place-items:center}
+.dialog{width:420px;max-width:92%;background:var(--panel);border:1px solid var(--focus);display:flex;flex-direction:column;gap:5px;padding:6px}
+.dialog img{width:100%;max-height:235px;object-fit:contain;background:var(--backdrop);border:1px solid var(--line)}
+.dialog .x{font-size:13px;padding:0 3px}
+.narrow .work{grid-template-columns:27px minmax(0,1fr)}
+.narrow .rail{padding:5px 3px;gap:3px}
+.narrow .navitem{padding:0;justify-content:center}
+.narrow .rail-label,.narrow .rail-bottom,.narrow .navitem span:not(.ico){display:none}
+.narrow .navitem:nth-of-type(4){margin-top:6px}
+.narrow .panehead{height:32px;padding:0 6px}
+.narrow .panehead h1{font-size:12px;line-height:13px}
+.narrow .panehead .subtitle{font-size:8px}
+.narrow .top{height:19px}.narrow .foot{height:12px}
+.narrow .editorial{grid-template-columns:minmax(0,1fr)}
+.narrow .formpane{border-right:0;display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:6px}
+.narrow .formpane .wide{grid-column:1/-1}
+.narrow .gallerypane{padding:5px;gap:4px}
+.narrow .chatgrid{grid-template-columns:1fr}
+.narrow .chatlog{padding:5px 6px}
+.narrow .composer{margin:0 6px 3px}
+.narrow .toolbody{grid-template-columns:96px 1fr}
+.narrow .toolbody img{width:96px;height:48px}
+.narrow .world{display:none}
+.narrow .poplist{max-height:60px}
+.narrow .dialog img{max-height:165px}
+@media(max-width:1280px){.sheet{margin:0}.frame{max-width:100vw;overflow:auto}.sheethead,.sheetnav,.themebar,.sheetnote{padding-left:5px;padding-right:5px}}
+
+.indexgrid{grid-template-rows:minmax(0,1fr) repeat(3,33px)}
+.parameters .option{grid-template-columns:125px minmax(0,1fr)}
+.parameters .option span:nth-child(2){display:none}
+.poplist{position:relative}
+.option span:first-child{white-space:nowrap}
+.chip{width:88px}
+.chip .x{background:var(--selected);color:var(--text)}
+.arthead .btn,.arthead .tab{min-height:14px;padding:1px 4px}
+.foot .sig{color:var(--accent)}
+
+</style>
+</head>
+<body data-page="settings">
+<main class="sheet">
+  <header class="sheethead"><strong>Prompt2Structure</strong><span>/</span><span>Studio 工作台</span><span id="dims">640×360 → 1280×720</span></header>
+  <nav class="sheetnav" aria-label="样稿目录"><a href="index.html">样稿目录</a><a href="image-t2i.html">文生图</a><a href="image-i2i.html">图生图</a><a href="chat-paste-slash.html">聊天与命令</a><a href="settings-imggen.html" aria-current="page">模型设置</a><a href="narrow.html">窄屏</a></nav>
+  <div class="themebar" role="group" aria-label="主题"></div>
+  <div class="frame">
+    <section class="game" aria-label="Minecraft 内的 P2S 工作台">
+      <header class="top"><span class="brand"><svg class="ico" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges"><path d="M1 4 6 1l5 3v5l-5 3-5-3z M1 4l5 3 5-3M6 7v5" fill="none" stroke="currentColor"/></svg>P2S</span><span class="faint">/</span><span class="project">松脊营地</span><span class="chapter" id="chapter"></span></header>
+      <div id="work" class="work"></div>
+      <footer class="foot"><span class="sig">■</span><span>松脊营地</span><span class="faint">/</span><span class="mono">lookout</span><output id="feedback" role="status" aria-live="polite"></output></footer>
+      <div class="modal" hidden></div>
+    </section>
+  </div>
+  <p class="sheetnote">试用 · 切换协议和开关，保存配置。</p>
+</main>
+<script>
+const themes=[{"id":"ember","name":"余烬","colors":{"backdrop":"#202624","inset":"#262c29","panel":"#2b322e","raised":"#333935","line":"#4e544e","text":"#c5c6b7","muted":"#afb1a4","faint":"#9a9d91","accent":"#d4ad84","on-accent":"#302a24","hover":"#f1eee40b","pressed":"#f1eee417","focus":"#d2b18c","input-bg":"#242a28","input-border":"#5c615a","selected":"#3e4037","scrollbar":"#6a6f66","success":"#a0be9b","warning":"#cdb086","danger":"#d9a69e","info":"#97b9cf","diff-add-bg":"#38423b","diff-add-text":"#a0be9b","diff-remove-bg":"#3f3f3b","diff-remove-text":"#d9a69e","tool-done":"#a0be9b","tool-running":"#d4ad84","tool-waiting":"#a9ab9e","tool-failed":"#d9a69e","preview-add":"#aac4a3","preview-remove":"#dbaba1","preview-file":"#d4ad84","overlay":"#272e2be6","on-overlay":"#c5c6b7","text-shadow":"#15181655"}},{"id":"glacier","name":"冰川","colors":{"backdrop":"#c9d3d3","inset":"#d3dddd","panel":"#dbe5e5","raised":"#e3e9e6","line":"#b6c2c4","text":"#384e56","muted":"#485d64","faint":"#52666d","accent":"#2f5d67","on-accent":"#e5eeec","hover":"#18191c0b","pressed":"#18191c16","focus":"#305b64","input-bg":"#e7ebe6","input-border":"#a7b5b7","selected":"#c6d4d5","scrollbar":"#98a7aa","success":"#375c49","warning":"#595238","danger":"#614a4c","info":"#2f586f","diff-add-bg":"#c8d5d3","diff-add-text":"#375c49","diff-remove-bg":"#cdd3d3","diff-remove-text":"#614a4c","tool-done":"#375c49","tool-running":"#2f5d67","tool-waiting":"#556970","tool-failed":"#614a4c","preview-add":"#375c49","preview-remove":"#614a4c","preview-file":"#2f5d67","overlay":"#dfe7e5ec","on-overlay":"#384e56","text-shadow":"#443c321e"}},{"id":"indigo","name":"靛夜","colors":{"backdrop":"#20252f","inset":"#262b39","panel":"#2b3042","raised":"#333848","line":"#4e5364","text":"#c4c8d8","muted":"#afb3c3","faint":"#999dae","accent":"#9fafd2","on-accent":"#262c3a","hover":"#f1eee40b","pressed":"#f1eee417","focus":"#a5b3d3","input-bg":"#242936","input-border":"#5c6172","selected":"#383e52","scrollbar":"#6a6e80","success":"#9abda7","warning":"#c4b094","danger":"#cfa7ab","info":"#92b9d8","diff-add-bg":"#38404e","diff-add-text":"#9abda7","diff-remove-bg":"#3e3e4e","diff-remove-text":"#cfa7ab","tool-done":"#9abda7","tool-running":"#9fafd2","tool-waiting":"#a8adbd","tool-failed":"#cfa7ab","preview-add":"#a5c3ad","preview-remove":"#d2acad","preview-file":"#9fafd2","overlay":"#272c3be6","on-overlay":"#c4c8d8","text-shadow":"#15181655"}},{"id":"clay","name":"陶笺","colors":{"backdrop":"#d7c9c3","inset":"#e1d3cc","panel":"#eadbd4","raised":"#ede2da","line":"#c8b9b2","text":"#554640","muted":"#64554f","faint":"#6d5e58","accent":"#754951","on-accent":"#f5e7e1","hover":"#18191c0b","pressed":"#18191c16","focus":"#70494e","input-bg":"#efe6dd","input-border":"#baaba5","selected":"#dbc9c4","scrollbar":"#ad9e97","success":"#475843","warning":"#694d32","danger":"#724546","info":"#3e546a","diff-add-bg":"#d7ccc3","diff-add-text":"#475843","diff-remove-bg":"#dccac4","diff-remove-text":"#724546","tool-done":"#475843","tool-running":"#754951","tool-waiting":"#70615b","tool-failed":"#724546","preview-add":"#475843","preview-remove":"#724546","preview-file":"#754951","overlay":"#ecdfd7ec","on-overlay":"#554640","text-shadow":"#443c321e"}},{"id":"fern","name":"苔庭","colors":{"backdrop":"#252a24","inset":"#2c3229","panel":"#33392e","raised":"#3b4035","line":"#555a4f","text":"#c6cabc","muted":"#b1b6a8","faint":"#9da194","accent":"#a9bf91","on-accent":"#263023","hover":"#f1eee40b","pressed":"#f1eee417","focus":"#aec198","input-bg":"#2a2f28","input-border":"#62675b","selected":"#404839","scrollbar":"#6f7468","success":"#9dc09b","warning":"#c4b389","danger":"#cfab9e","info":"#95bcc8","diff-add-bg":"#3f493b","diff-add-text":"#9dc09b","diff-remove-bg":"#45463b","diff-remove-text":"#cfab9e","tool-done":"#9dc09b","tool-running":"#a9bf91","tool-waiting":"#acb0a2","tool-failed":"#cfab9e","preview-add":"#a7c6a3","preview-remove":"#d2b0a1","preview-file":"#a9bf91","overlay":"#2e342be6","on-overlay":"#c6cabc","text-shadow":"#15181655"}},{"id":"mauve","name":"暮藤","colors":{"backdrop":"#28272e","inset":"#312d37","panel":"#39333f","raised":"#403a46","line":"#5c5460","text":"#d0c4d0","muted":"#bbb0bc","faint":"#a69ba7","accent":"#c4a7c7","on-accent":"#352c38","hover":"#f1eee40b","pressed":"#f1eee417","focus":"#c6acc8","input-bg":"#2e2b34","input-border":"#69616d","selected":"#48404e","scrollbar":"#776e7a","success":"#a3baa8","warning":"#caae96","danger":"#d5a5ab","info":"#9cb6d5","diff-add-bg":"#45434b","diff-add-text":"#a3baa8","diff-remove-bg":"#4b404b","diff-remove-text":"#d5a5ab","tool-done":"#a3baa8","tool-running":"#c4a7c7","tool-waiting":"#b5aab6","tool-failed":"#d5a5ab","preview-add":"#acc1ae","preview-remove":"#d8aaad","preview-file":"#c4a7c7","overlay":"#332f39e6","on-overlay":"#d0c4d0","text-shadow":"#15181655"}},{"id":"vellum","name":"砂纸","colors":{"backdrop":"#d5cfbe","inset":"#dfd9c7","panel":"#e8e1ce","raised":"#ece6d6","line":"#c5bead","text":"#514b3e","muted":"#605a4c","faint":"#696355","accent":"#6c502b","on-accent":"#f3ecdc","hover":"#18191c0b","pressed":"#18191c16","focus":"#684f2e","input-bg":"#eee9da","input-border":"#b8b1a0","selected":"#d8cfba","scrollbar":"#aaa493","success":"#445a3b","warning":"#674e29","danger":"#70463e","info":"#3b5664","diff-add-bg":"#d5d1bd","diff-add-text":"#445a3b","diff-remove-bg":"#dacfbd","diff-remove-text":"#70463e","tool-done":"#445a3b","tool-running":"#6c502b","tool-waiting":"#6c6658","tool-failed":"#70463e","preview-add":"#445a3b","preview-remove":"#70463e","preview-file":"#6c502b","overlay":"#eae4d2ec","on-overlay":"#514b3e","text-shadow":"#443c321e"}},{"id":"graphite","name":"石墨","colors":{"backdrop":"#242729","inset":"#2b2e30","panel":"#323436","raised":"#3a3b3d","line":"#545658","text":"#c8cac9","muted":"#b3b5b4","faint":"#9ea0a0","accent":"#b5b9b6","on-accent":"#2e3232","hover":"#f1eee40b","pressed":"#f1eee417","focus":"#b8bcb9","input-bg":"#292c2d","input-border":"#626465","selected":"#404344","scrollbar":"#707272","success":"#9bbfa0","warning":"#cab18a","danger":"#d7a7a4","info":"#92bbd6","diff-add-bg":"#3e4442","diff-add-text":"#9bbfa0","diff-remove-bg":"#454143","diff-remove-text":"#d7a7a4","tool-done":"#9bbfa0","tool-running":"#b5b9b6","tool-waiting":"#adafaf","tool-failed":"#d7a7a4","preview-add":"#a5c5a7","preview-remove":"#d9aca7","preview-file":"#b5b9b6","overlay":"#2d3031e6","on-overlay":"#c8cac9","text-shadow":"#15181655"}}];
+const art=["","","",""];
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const game = $('.game');
+const small = document.body.dataset.page === 'narrow';
+const page = document.body.dataset.page;
+const query = new URLSearchParams(location.search);
+let view = small ? (query.get('view') || 't2i') : page;
+const get = (area, key, fallback) => {
+  try { return JSON.parse(window[area].getItem(key)) ?? fallback; }
+  catch { return fallback; }
+};
+function put(area, key, value) {
+  try { window[area].setItem(key, JSON.stringify(value)); return true; }
+  catch { return false; }
+}
+let themeId = 'ember';
+function setTheme(id, persist = true) {
+  const theme = themes.find(item => item.id === id) || themes[0];
+  themeId = theme.id;
+  document.documentElement.dataset.theme = theme.id;
+  Object.entries(theme.colors).forEach(([name, value]) => document.documentElement.style.setProperty('--' + name, value));
+  $$('.palette').forEach(button => button.setAttribute('aria-pressed', button.dataset.theme === theme.id));
+  if (persist) {
+    try { localStorage.setItem('p2s-layout-theme', theme.id); } catch {}
+  }
+}
+const iconPaths = {
+  logo:'M1 4 6 1l5 3v5l-5 3-5-3z M1 4l5 3 5-3M6 7v5',
+  chat:'M1 2h10v7H6l-3 2V9H1z M3 5h6M3 7h3',
+  image:'M1 2h10v8H1z M2 8l3-3 2 2 1-1 2 2M8 4h1',
+  files:'M1 3h4l1 1h5v6H1z M2 6h8',
+  project:'M2 4l4-2 4 2v5l-4 2-4-2z M2 4l4 2 4-2M6 6v5',
+  history:'M2 5a4 4 0 1 1 1 5M1 2v4h4M6 4v3h2',
+  settings:'M1 3h10M1 6h10M1 9h10M4 2v2M8 5v2M5 8v2',
+  expand:'M1 4V1h3m4 0h3v3m0 4v3H8m-4 0H1V8',
+  arrow:'M2 6h8m-3-3 3 3-3 3',
+  check:'M2 6l3 3 5-6',
+  send:'M1 2l10 4-10 4 2-4zM3 6h8',
+  split:'M1 2h10v8H1z M6 1v10'
+};
+const icon = name => '<svg class="ico" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges"><path d="' + iconPaths[name] + '" fill="none" stroke="currentColor"/></svg>';
+const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const btn = (label, action, style = '', extra = '') => '<button type="button" class="btn ' + style + '" data-action="' + action + '" ' + extra + '>' + label + '</button>';
+const tab = (label, action, selected, extra = '') => '<button type="button" class="tab" data-action="' + action + '" aria-pressed="' + selected + '" ' + extra + '>' + label + '</button>';
+const image = (item, label) => '<img src="' + escape(item.src) + '" alt="' + escape(label || item.name) + '">';
+const sizes = {'1:1':'1024×1024','16:9':'1536×864','4:3':'1152×864','3:4':'864×1152'};
+const names = {t2i:'文生图', i2i:'图生图', agent:'Agent 产出', clipboard:'剪贴板'};
+const titles = {index:'样稿目录',t2i:'文生图',i2i:'图生图',chat:'聊天贴图与斜杠命令',settings:'图像模型设置',narrow:'窄屏'};
+const fixtures = [
+  {id:'pine',name:'松脊瞭望站',kind:'t2i',size:sizes['16:9'],weight:'428 KB',src:art[0],ratio:'16:9',style:'体素参考',prompt:'云杉横梁、厚石塔与临水栈桥。保留山脊剪影，给屋檐留出两格挑出。'},
+  {id:'twilight',name:'松脊瞭望站 · 暮色改版',kind:'i2i',size:sizes['16:9'],weight:'462 KB',src:art[1],ratio:'16:9',prompt:'保留塔身与栈桥，将屋顶改为氧化铜，点亮窗口，改用暮色环境。',base:['pine'],strength:45},
+  {id:'elevation',name:'塔楼正立面',kind:'t2i',size:sizes['4:3'],weight:'211 KB',src:art[2],ratio:'4:3',style:'正立面三视图',prompt:'标出石塔层高、窗洞与屋顶坡度。'},
+  {id:'agent',name:'临水工坊 · 屋檐参考',kind:'agent',size:sizes['16:9'],weight:'396 KB',src:art[3],ratio:'16:9',prompt:'延伸屋檐，用深色云杉压边。',base:['pine']}
+];
+const sources = new Map(fixtures.map(item => [item.id, item]));
+const demoAssets = get('sessionStorage','p2s-image-slash-assets',[]);
+for (const record of demoAssets) sources.set(record.id, {...record, src:record.src || art[record.artIndex]});
+const galleryKey = 'p2s-image-slash-gallery';
+let gallery = get('sessionStorage', galleryKey, fixtures.map(item => item.id));
+let firstSelection = true;
+let selected = '';
+let filter = 'all';
+let editing = false;
+let comparing = true;
+let refs = ['pine'];
+let draft = '';
+let attachments = get('sessionStorage','p2s-image-slash-attachments',['elevation']).filter(id => sources.has(id)).slice(0,4);
+let sent = get('sessionStorage','p2s-image-slash-timeline',[]);
+let freshSession = get('sessionStorage','p2s-image-slash-fresh',false);
+let model = 'builder-vision';
+let thinking = 'default';
+let skill = 'minecraft-building';
+let activeRun = true;
+let commandDismissed = false;
+let optionIndex = 0;
+let currentOptions = [];
+let busy = false;
+let imageJob = 0;
+let lastFocus;
+const form = {
+  t2i:{prompt:fixtures[0].prompt,ratio:'16:9',style:'体素参考'},
+  i2i:{prompt:fixtures[1].prompt,ratio:'16:9',strength:45}
+};
+const pages = {index:'index.html',t2i:'image-t2i.html',i2i:'image-i2i.html',chat:'chat-paste-slash.html',settings:'settings-imggen.html',narrow:'narrow.html'};
+function url(name, params = {}) {
+  const data = new URLSearchParams(params);
+  return pages[name] + (data.size ? '?' + data : '');
+}
+function flash(message) { $('#feedback').textContent = message; }
+function record(source) {
+  sources.set(source.id, source);
+  demoAssets.push(source.artIndex == null ? source : {...source,src:undefined});
+  return put('sessionStorage','p2s-image-slash-assets',demoAssets);
+}
+function addAttachment(id) {
+  if (!sources.has(id)) return false;
+  if (attachments.includes(id)) { flash('该图已在输入框中'); return true; }
+  if (attachments.length >= 4) { flash('最多附上 4 张图，请先移除一张'); return false; }
+  attachments.push(id);
+  put('sessionStorage','p2s-image-slash-attachments',attachments);
+  if (view === 'chat') renderChips();
+  return true;
+}
+function navigate(name, params = {}) {
+  if (small && ['t2i','i2i','chat'].includes(name)) {
+    if (name === 'i2i' && sources.has(params.base)) {
+      refs = [params.base];
+      editing = true;
+    } else if (name !== 'chat') editing = false;
+    if (name !== view && name !== 'chat') { firstSelection = true; filter = 'all'; }
+    view = name;
+    render();
+    if (name === 'chat' && params.attach) $('#chatInput').focus();
+    return;
+  }
+  try { sessionStorage.setItem('p2s-image-slash-draft', draft); } catch {}
+  location.href = url(name, params);
+}
+function railLink(name, label, symbol, active) {
+  if (!name) return '<span class="navitem" aria-disabled="true" title="' + label + '">' + icon(symbol) + '<span>' + label + '</span></span>';
+  return '<a class="navitem" href="' + url(small && name !== 'settings' ? 'narrow' : name, small && name !== 'settings' ? {view:name} : {}) + '" data-nav="' + name + '" title="' + label + '" aria-label="' + label + '"' + (active ? ' aria-current="page"' : '') + '>' + icon(symbol) + '<span>' + label + '</span></a>';
+}
+function rail() {
+  return '<nav class="rail" aria-label="Studio 工作台"><span class="rail-label">建造工作区</span>'
+    + railLink('chat','对话构建','chat',view==='chat')
+    + railLink('t2i','图像工坊','image',['t2i','i2i'].includes(view))
+    + railLink(null,'工作区文件','files')
+    + '<span class="rail-label">项目管理</span>'
+    + railLink(null,'项目与选区','project')
+    + railLink(null,'会话与检查点','history')
+    + railLink('settings','系统设置','settings',view==='settings')
+    + '<div class="rail-bottom">Studio 工作台</div></nav>';
+}
+function heading(title, subtitle, actions = '') {
+  return '<header class="panehead"><div class="grow"><h1>' + title + '</h1><div class="subtitle muted">' + subtitle + '</div></div>' + actions + '</header>';
+}
+function indexPage() {
+  const links = [
+    ['t2i','文生图','提示词、比例与建筑风格','image'],
+    ['i2i','图生图','参考底图、局部意图与原图对比','split'],
+    ['chat','对话构建','聊天贴图、Agent 工具回流与命令补全','chat'],
+    ['settings','图像生成模型','三类协议与调用设置','settings'],
+    ['narrow','480×270 窄屏','出图、参数与聊天的紧凑视图','expand']
+  ];
+  return heading('图像与对话指令','Studio 交互样稿')
+    + '<div class="indexgrid"><article class="cover"><div class="coverart">' + image(fixtures[0])
+    + '</div><div class="covertext"><h2 class="accent">松脊瞭望站</h2><p class="muted">从建筑参考图到对话建造。</p><a class="btn primary" href="image-t2i.html">打开图像工坊 ' + icon('arrow') + '</a></div></article>'
+    + links.map(([key,label,detail,symbol]) => '<a class="indexlink" href="' + url(key) + '">' + icon(symbol) + '<span class="grow"><b>' + label + '</b><span class="tiny muted">' + detail + '</span></span>' + icon('arrow') + '</a>').join('') + '</div>';
+}
+function gallerySelection() {
+  if (!firstSelection) return;
+  selected = gallery.includes(view === 'i2i' ? 'twilight' : 'pine') ? (view === 'i2i' ? 'twilight' : 'pine') : (gallery[0] || '');
+  firstSelection = false;
+}
+function modeTabs() {
+  return '<div class="tabs" aria-label="出图模式">' + tab('文生图','mode-t2i',view==='t2i') + tab('图生图','mode-i2i',view==='i2i') + '</div>';
+}
+function refSlots() {
+  return '<div class="field wide"><span>参考底图 · ' + refs.length + ' / 4</span><div class="refs">'
+    + refs.map((id,n) => '<div class="ref"><button data-action="preview" data-id="' + id + '" title="预览参考图 ' + (n+1) + '">' + image(sources.get(id)) + '</button><button class="x" data-action="remove-ref" data-id="' + id + '" aria-label="移除参考图 ' + (n+1) + '">×</button></div>').join('')
+    + (refs.length < 4 ? '<button class="refadd" data-action="pick-ref" title="从图库选择底图" aria-label="从图库选择底图">＋</button>' : '')
+    + '</div><span class="tiny faint">Ctrl / Cmd + V 粘贴 · ＋ 从图库选取</span></div>';
+}
+function workshopForm() {
+  const data = form[view];
+  const edit = view === 'i2i';
+  return '<form class="formpane scroll ' + (edit?'compact':'') + '" id="imageForm" aria-label="出图参数">'
+    + (edit ? refSlots() : '')
+    + '<label class="field wide">' + (edit ? '修改提示词' : '建筑提示词') + '<textarea id="imagePrompt" required>' + escape(data.prompt) + '</textarea></label>'
+    + '<div class="field"><span>画布比例</span><div class="tabs">' + Object.keys(sizes).map(ratio => tab(ratio,'ratio',ratio===data.ratio,'data-id="'+ratio+'"')).join('') + '</div></div>'
+    + (edit ? '<label class="field">重绘幅度 <span id="strengthLabel" class="accent mono">' + data.strength + '%</span><input id="strength" type="range" min="0" max="100" value="' + data.strength + '"></label>'
+      : '<label class="field">建筑风格<select id="style">' + ['体素参考','正立面三视图','概念构图'].map(style => '<option' + (data.style===style?' selected':'') + '>' + style + '</option>').join('') + '</select></label>')
+    + '<div class="wide"><button class="btn primary" type="submit" ' + (busy?'disabled':'') + '>' + icon('image') + (busy?'生成中…':edit?'生成改版':'生成参考图') + '</button></div></form>';
+}
+function inspector(item) {
+  if (!item) return '<div class="artdesk"><div class="artspace muted">当前筛选下没有参考图</div></div>';
+  const base = sources.get(item.base?.[0]);
+  const dual = view === 'i2i' && base && comparing;
+  const artButton = (asset, label = '') => '<button class="artbutton" data-action="preview" data-id="' + asset.id + '" aria-label="放大 ' + escape(asset.name) + '">' + image(asset) + '</button>' + (label ? '<span>' + label + '</span>' : '');
+  return '<article class="artdesk"><header class="arthead row"><span class="grow ellipsis">' + escape(item.name) + '</span>'
+    + (view==='i2i' && base ? tab(icon('split')+' 对比','compare',comparing) : '') + btn(icon('expand'),'preview','quiet','data-id="'+item.id+'" aria-label="放大参考图"')
+    + '</header><div class="artspace ' + (dual?'split-art':'') + '">' + (dual ? '<div class="half">' + artButton(base,'原图') + '</div><div class="half">' + artButton(item,'成图') + '</div>' : artButton(item))
+    + '</div><div class="artmeta row tiny"><span class="accent">' + names[item.kind] + '</span><span class="muted mono">' + item.size + '</span><span class="grow"></span><span class="faint">' + (dual?'同尺度对比':'点击图像放大') + '</span></div></article>';
+}
+function filteredGallery() { return gallery.filter(id => sources.has(id) && (filter==='all' || sources.get(id).kind===filter)); }
+function workshop() {
+  gallerySelection();
+  const ids = filteredGallery();
+  const item = ids.includes(selected) ? sources.get(selected) : null;
+  return heading('图像工坊','独立出图 · 松脊营地', modeTabs() + (small ? btn(editing?'查看图库':'出图参数','toggle-form','quiet') : ''))
+    + '<div class="editorial">' + (!small || editing ? workshopForm() : '')
+    + (!small || !editing ? '<section class="gallerypane" aria-label="参考图与历史图库">' + inspector(item)
+      + '<div class="artactions">' + (item ? btn('引用到对话建造','quote','primary','data-id="'+item.id+'"')
+      + btn('设为图生图底图','base','quiet','data-id="'+item.id+'"') + btn('同参数重生成','regen','quiet','data-id="'+item.id+'" '+(busy?'disabled':''))
+      + btn('删除','delete','danger quiet','data-id="'+item.id+'"') : '') + '</div>'
+      + '<div class="gallerybar row"><span class="grow muted">历史图库 <span class="tiny faint">' + ids.length + '</span></span>'
+      + [['all','全部'],['t2i','文生图'],['i2i','图生图'],['agent','Agent 产出']].map(([key,label]) => '<button class="flat filter" data-action="filter" data-id="' + key + '" aria-pressed="' + (filter===key) + '">' + label + '</button>').join('')
+      + '</div><div class="film">' + ids.map(id => {const asset=sources.get(id); return '<button class="tile" data-action="select" data-id="' + id + '" aria-pressed="' + (id===selected) + '" title="' + escape(asset.name) + '">' + image(asset) + '<small class="ellipsis">' + names[asset.kind] + ' · ' + asset.size + '</small></button>';}).join('') + '</div></section>' : '')
+    + '</div>';
+}
+const commands = [
+  ['help','','查看可用命令'],['new','','新会话 · 别名 /clear'],['compact','[侧重点]','手动压缩上下文'],
+  ['model','[model_id]','查看或切换模型'],['thinking','[档位]','切换思考等级'],
+  ['undo','','撤销上一步世界改动'],['redo','','重做上一步世界改动'],
+  ['checkpoint','[名称 | restore <id>]','创建或恢复检查点'],
+  ['skill','[skill_id]','查看或切换建筑 Skill'],['memory','[list | clear]','查看或清理持久化记忆'],
+  ['status','','查看模型、上下文与项目状态'],['export','','导出诊断 ZIP 包'],['stop','','中断当前 Agent']
+];
+const enums = {
+  thinking:[['default','使用模型默认档位'],['off','请求关闭思考'],['low','低'],['medium','中'],['high','高']],
+  skill:[['minecraft-building','Minecraft 建筑规范'],['voxel-architecture','体素建筑构型'],['material-palette','建筑材料配色']],
+  model:[['builder-vision','当前主建造模型'],['builder-light','轻量建造模型']],
+  memory:[['list','查看记忆'],['clear','清理记忆']],
+  checkpoint:[['restore','恢复已有检查点']]
+};
+const canonical = token => token === 'clear' ? 'new' : token;
+function messageImages(ids, allowQuote) {
+  return ids.length ? '<div class="message-images">' + ids.map(id => {
+    const item = sources.get(id);
+    return '<div class="row"><button data-action="preview" data-id="' + id + '" title="放大参考图">' + image(item) + '</button>'
+      + (allowQuote ? btn('引用','attach','quiet','data-id="'+id+'"') : '') + '</div>';
+  }).join('') + '</div>' : '';
+}
+function userMessage(text, ids, time) {
+  return '<article class="userbox"><div class="row tiny muted"><span class="grow">你</span><span class="mono">' + time + '</span></div>'
+    + (text ? '<p>' + escape(text) + '</p>' : '') + messageImages(ids,true) + '</article>';
+}
+function timeline() {
+  if (freshSession) return sent.map(message => userMessage(message.text,message.images.filter(id => sources.has(id)),'刚刚')).join('') || '<p class="muted">新会话 · 发送文字或粘贴参考图</p>';
+  return userMessage('以这张塔楼立面为参考，把右侧临水工坊的屋檐向外延两格。',['elevation'],'14:26')
+    + '<article class="tool"><header class="tooltitle row"><span class="grow mono ellipsis">generate_reference_image</span><span class="tiny good">' + icon('check') + ' 已回传主模型</span></header>'
+    + '<div class="toolbody"><button data-action="preview" data-id="agent" title="放大 Agent 参考图">' + image(fixtures[3]) + '</button>'
+    + '<div><p>临水工坊 · 屋檐参考</p><p class="tiny muted">图生图 · 1536×864 · 已归档图库</p>'
+    + '<button class="flat accent" data-action="attach" data-id="agent">引用到输入框</button>'
+    + '<button class="flat" data-action="base" data-id="agent">在图像工坊中继续图生图 ' + icon('arrow') + '</button></div></div></article>'
+    + '<div class="muted">Agent 已用参考图核对屋檐。世界变更已写入，可撤销。</div>'
+    + sent.map(message => userMessage(message.text,message.images.filter(id => sources.has(id)),'刚刚')).join('');
+}
+function chat() {
+  return heading('对话构建','松脊营地 / 临水工坊','<span class="tiny muted mono">CTX 12.4k / 128k</span>')
+    + '<div class="chatgrid"><div class="chatbody"><section class="chatlog scroll" aria-label="对话时间线">' + timeline() + '</section>'
+    + '<form class="composer" id="composer"><div id="slashPopup" class="popup" hidden><div class="pophead row tiny"><span id="popTitle" class="grow accent">P2S 内建命令</span><span class="muted">双斜杠发送字面 /</span></div>'
+    + '<div id="popList" class="poplist scroll" role="listbox" aria-label="斜杠命令"></div><div class="popfoot row tiny muted"><kbd>↑↓</kbd> 选择 <kbd>Tab</kbd> 补全 <kbd>Enter</kbd> 执行 <kbd>Esc</kbd> 收起</div></div>'
+    + '<div class="attachments" id="chips"></div><div class="compose-row row"><button type="button" class="btn quiet mono" data-action="show-slash" aria-label="打开斜杠命令">/</button>'
+    + '<input id="chatInput" type="text" value="' + escape(draft) + '" role="combobox" aria-label="对话输入" aria-expanded="false" aria-controls="popList" aria-autocomplete="list" autocomplete="off" placeholder="描述建筑，或用 Ctrl / Cmd + V 粘贴图片">'
+    + '<button type="submit" class="btn primary" id="chatSend">' + icon('send') + ' 发送</button></div><div class="composer-note tiny muted"><span>Ctrl / Cmd + V 粘贴</span><span id="attachmentCount"></span></div></form></div>'
+    + '<aside class="world" aria-label="世界预览"><div class="row"><span class="grow">世界预览</span><span class="tiny good">已应用</span></div><div class="worldart">' + image(fixtures[0],'松脊营地世界预览示意')
+    + '<span class="worldhud tiny">西北 · 临水栈桥</span></div><div class="tiny muted mono">XYZ 128 / 78 / −64</div></aside></div>';
+}
+function renderChips() {
+  if (!$('#chips')) return;
+  $('#chips').innerHTML = attachments.map((id,i) => {
+    const item = sources.get(id);
+    return '<div class="chip"><button type="button" data-action="preview" data-id="' + id + '" title="' + escape(item.name) + '">' + image(item) + '<span class="mono">' + item.size + '<br>' + item.weight + '</span></button>'
+      + '<button type="button" class="x" data-action="remove-attach" data-id="' + id + '" aria-label="移除附件 ' + (i+1) + '">×</button></div>';
+  }).join('');
+  $('#chips').hidden = !attachments.length;
+  $('#attachmentCount').textContent = attachments.length + ' / 4 张';
+  try { sessionStorage.setItem('p2s-image-slash-draft', draft); } catch {}
+  $('#chatSend').disabled = !draft.trim() && !attachments.length;
+}
+function suggestions() {
+  if (!draft.startsWith('/') || draft.startsWith('//')) return {rows:[],show:false};
+  const text = draft.slice(1);
+  if (!text.includes(' ')) {
+    const needle = text.toLowerCase();
+    const rows = commands.filter(([id]) => id.startsWith(needle) || (id==='new' && needle && 'clear'.startsWith(needle)))
+      .map(([id,param,desc]) => ({
+        label:id==='new' && 'clear'.startsWith(needle) && needle.startsWith('cl') ? '/clear' : '/' + id,
+        param,desc,fill:'/' + (id==='new' && needle.startsWith('cl') ? 'clear' : id) + (param ? ' ' : '')
+      }));
+    return {rows,show:true,title:'P2S 内建命令'};
+  }
+  const [token, ...args] = text.split(' ');
+  const id = canonical(token);
+  const arg = args.join(' ');
+  if (id === 'checkpoint' && (arg === 'restore' || arg.startsWith('restore '))) {
+    return {show:true,title:'/checkpoint restore',rows:[['cp-024','屋檐改造前'],['cp-031','主塔竣工']].filter(([key])=>key.startsWith(arg.slice(8))).map(([label,desc])=>({label,desc,fill:'/checkpoint restore '+label}))};
+  }
+  if (!enums[id]) return {rows:[],show:false};
+  const rows = enums[id].filter(([value])=>value.startsWith(arg)).map(([label,desc])=>({label,param:'',desc,fill:'/'+token+' '+label+(id==='checkpoint'?' ':'')}));
+  return {rows,show:rows.length>0 || id!=='checkpoint',title:'/'+token+' 参数'};
+}
+function renderPopup(scrollToOption = false) {
+  const input = $('#chatInput');
+  if (!input) return;
+  const {rows,show,title} = suggestions();
+  currentOptions = rows;
+  optionIndex = Math.max(0,Math.min(optionIndex,rows.length-1));
+  const open = show && !commandDismissed && document.activeElement === input;
+  $('#slashPopup').classList.toggle('parameters', title !== 'P2S 内建命令');
+  $('#slashPopup').hidden = !open;
+  input.setAttribute('aria-expanded', open);
+  input.removeAttribute('aria-activedescendant');
+  if (!open) return;
+  $('#popTitle').textContent = title;
+  const list = $('#popList');
+  const offset = list.scrollTop;
+  list.innerHTML = rows.length ? rows.map(({label,param,desc},i) => '<button type="button" tabindex="-1" role="option" class="option" id="option-' + i + '" data-action="complete" data-id="' + i + '" aria-selected="' + (i===optionIndex) + '"><span class="mono">' + escape(label) + '</span><span class="tiny faint">' + escape(param) + '</span><span class="muted">' + desc + '</span></button>').join('') : '<div class="option muted">无匹配项</div>';
+  list.scrollTop = offset;
+  if (rows.length) {
+    const item = $('#option-' + optionIndex);
+    input.setAttribute('aria-activedescendant',item.id);
+    if (scrollToOption) {
+      if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop;
+      if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight;
+    }
+  }
+}
+function setDraft(value) {
+  draft = value;
+  $('#chatInput').value = value;
+  optionIndex = 0;
+  commandDismissed = false;
+  renderChips();
+  renderPopup();
+}
+function complete(index) {
+  const choice = currentOptions[index];
+  if (!choice) return;
+  $('#chatInput').focus();
+  setDraft(choice.fill);
+  if (!choice.fill.endsWith(' ')) { commandDismissed = true; renderPopup(); }
+}
+function executeCommand() {
+  const [token, ...rest] = draft.trimEnd().slice(1).split(/ +/);
+  const id = canonical(token);
+  const arg = rest.join(' ');
+  if (!commands.some(entry=>entry[0]===id)) {flash('未知命令。输入 /help 可查看列表'); return;}
+  if (enums[id] && arg && id!=='checkpoint' && !enums[id].some(([value])=>arg===value)) {flash('参数无效。按 Tab 选择可用参数'); return;}
+  if (arg && !commands.find(entry=>entry[0]===id)[1]) {flash('此命令不接受参数'); return;}
+  let result;
+  switch (id) {
+    case 'help':
+      setDraft('/'); $('#chatInput').focus(); renderPopup(); flash('共 13 条内建命令');
+      return;
+    case 'new':
+      freshSession=true; sent=[]; activeRun=false;
+      put('sessionStorage','p2s-image-slash-timeline',sent);
+      put('sessionStorage','p2s-image-slash-fresh',true);
+      $('.chatlog').innerHTML=timeline(); result='模拟：已开启新会话'; break;
+    case 'compact': result = '模拟：上下文已压缩' + (arg?' · '+arg:''); break;
+    case 'model': if (arg) model=arg; result='模型 · '+model; break;
+    case 'thinking': if (arg) thinking=arg; result='思考等级 · '+thinking; break;
+    case 'undo': result = '模拟：已撤销上一步世界改动'; break;
+    case 'redo': result = '模拟：已重做上一步世界改动'; break;
+    case 'checkpoint':
+      if (/^restore(?: |$)/.test(arg) && !['restore cp-024','restore cp-031'].includes(arg)) {flash('请选择要恢复的检查点 ID');return;}
+      result = '模拟：' + (arg.startsWith('restore ') ? '已恢复 '+arg.slice(8) : '已创建检查点'+(arg?' · '+arg:''));
+      break;
+    case 'skill': if (arg) skill=arg; result='建筑 Skill · '+skill; break;
+    case 'memory':
+      if (arg==='clear') {confirmLocal('清理持久化记忆','样稿演示清理前确认。','清理','memory');return;}
+      result='示例记忆 · 项目 3 条 · 全局 2 条'; break;
+    case 'status': result=model+' · 12.4k / 128k · 松脊营地 · '+(config.enabled?'生图已启用':'生图已关闭'); break;
+    case 'export': result='模拟：诊断 ZIP 已导出'; break;
+    case 'stop': result=activeRun?'模拟：Agent 已停止':'当前没有运行中的 Agent'; activeRun=false; break;
+  }
+  setDraft('');
+  flash(result);
+}
+function submitChat() {
+  if (draft.startsWith('/') && !draft.startsWith('//')) {executeCommand();return;}
+  if (!draft.trim() && !attachments.length) return;
+  sent.push({text:draft.startsWith('//') ? draft.slice(1) : draft.trim(),images:[...attachments]});
+  put('sessionStorage','p2s-image-slash-timeline',sent);
+  attachments=[];
+  put('sessionStorage','p2s-image-slash-attachments',attachments);
+  setDraft('');
+  $('.chatlog').innerHTML = timeline();
+  $('.chatlog').scrollTop = $('.chatlog').scrollHeight;
+  flash('已加入样稿时间线');
+}
+const protocols = [
+  ['OpenAI Images','/images/generations · /images/edits','gpt-image-1'],
+  ['Gemini Native','models/{model}:generateContent','gemini-image-model'],
+  ['OpenAI Chat 兼容','/chat/completions · 网关生图扩展','gateway-image-model']
+];
+let config = get('sessionStorage','p2s-image-slash-settings',{enabled:true,agent:true,protocol:0,url:'',model:'gpt-image-1',size:'1024×1024'});
+function settings() {
+  return heading('系统设置','Studio 配置')
+    + '<div class="settings-tabs row"><span class="flat muted">常规</span><span class="tab accent">LLM 协议与安全阈值</span><span class="flat muted">Skills 与 Profiles</span></div>'
+    + '<form class="pane grow" id="settingsForm"><div class="settings scroll grow">'
+    + '<div class="settingcard"><div class="row"><span class="grow muted">主 LLM 连接</span><span class="mono">builder-vision</span><span class="tiny faint">OpenAI Responses</span></div></div>'
+    + '<section class="settingcard" aria-labelledby="imgGenTitle"><header class="settinghead row">' + icon('image') + '<h2 id="imgGenTitle" class="grow accent">图像生成模型</h2><span class="tiny muted">图像工坊与 Agent 共用</span></header>'
+    + '<div class="settinggrid"><label class="toggle"><input type="checkbox" id="enabled" '+(config.enabled?'checked':'')+'> 启用图像生成</label>'
+    + '<label class="toggle"><input type="checkbox" id="allowAgent" '+(config.agent?'checked':'')+(config.enabled?'':' disabled')+'> 允许 Agent 自动调用</label></div>'
+    + '<div class="field"><span>生图协议</span><div class="tabs">' + protocols.map(([label],id)=>tab(label,'protocol',config.protocol===id,'data-id="'+id+'"')).join('') + '</div><span class="tiny faint mono">' + protocols[config.protocol][1] + '</span></div>'
+    + '<div class="settinggrid"><label class="field">API URL<input id="apiUrl" type="url" placeholder="留空继承主 LLM 配置" value="' + escape(config.url) + '"></label>'
+    + '<label class="field">API Key<input id="apiKey" type="password" autocomplete="new-password" placeholder="留空继承主 LLM 配置"></label>'
+    + '<label class="field">模型 ID<input id="imageModel" placeholder="' + protocols[config.protocol][2] + '" value="' + escape(config.model) + '"></label>'
+    + '<label class="field">默认尺寸<select id="defaultSize">' + [...new Set(Object.values(sizes))].map(size=>'<option'+(size===config.size?' selected':'')+'>'+size+'</option>').join('') + '</select></label></div>'
+    + '</section><div class="settingcard"><div class="row"><span class="grow muted">行为与安全阈值</span><span class="tiny faint">上下文 · 超时 · 单次施工限制</span></div></div></div>'
+    + '<div class="settingsfoot row"><span class="grow tiny muted">保存至当前样稿标签页</span><button class="btn primary" type="submit">保存设置</button></div></form>';
+}
+function confirmLocal(title, body, label, action, id = '') {
+  showModal('<header class="row"><h2 class="grow">'+title+'</h2></header><p class="muted">'+body+'</p><div class="row">'
+    + btn('取消','close-modal','quiet') + btn(label,'confirm-'+action,'danger','data-id="'+id+'"') + '</div>');
+}
+function showModal(content) {
+  if ($('.modal').hidden) lastFocus = document.activeElement;
+  $('.modal').innerHTML = '<div class="dialog" role="dialog" aria-modal="true" aria-label="图像工坊与对话弹层">' + content + '</div>';
+  $('.modal').hidden = false;
+  $('#work').inert = true;
+  $('.modal button')?.focus();
+}
+function closeModal(restore = true) {
+  $('.modal').hidden = true;
+  $('#work').inert = false;
+  if (restore && lastFocus?.isConnected) lastFocus.focus();
+}
+function preview(id) {
+  const item = sources.get(id);
+  showModal('<header class="row"><h2 class="grow ellipsis">' + escape(item.name) + '</h2><span class="muted tiny mono">' + item.size + ' · ' + item.weight + '</span>'
+    + '<button class="x" data-action="close-modal" aria-label="关闭大图">×</button></header>' + image(item)
+    + '<div class="row"><span class="grow tiny muted">' + names[item.kind] + '</span>'
+    + btn(view==='chat'?'引用到输入框':'引用到对话建造',view==='chat'?'attach':'quote','primary','data-id="'+id+'"')
+    + btn('设为图生图底图','base','quiet','data-id="'+id+'"') + '</div>');
+}
+function pickRef() {
+  showModal('<header class="row"><h2 class="grow">从图库选择参考底图</h2><button class="x" data-action="close-modal" aria-label="关闭">×</button></header>'
+    + '<div class="film">' + gallery.map(id => '<button class="tile" data-action="add-ref" data-id="'+id+'" ' + (refs.includes(id)?'disabled':'') + ' title="'+escape(sources.get(id).name)+'">' + image(sources.get(id)) + '<small class="ellipsis">' + escape(sources.get(id).name) + '</small></button>').join('') + '</div>');
+}
+function addRef(id) {
+  if (!sources.has(id) || refs.includes(id) || refs.length>=4) return false;
+  refs.push(id);
+  return true;
+}
+function updateSettingDraft() {
+  config = {...config,enabled:$('#enabled').checked,agent:$('#allowAgent').checked,
+    url:$('#apiUrl').value,model:$('#imageModel').value,size:$('#defaultSize').value};
+}
+function renameJob(data, kind) {
+  if (data.name) return data.name + ' · 再生成';
+  return kind === 'i2i' ? '松脊瞭望站 · 重绘' : '松脊营地 · 参考图';
+}
+function generate(source = null) {
+  if (!config.enabled) { flash('图像生成已关闭，请在系统设置启用'); return; }
+  if (busy) { flash('当前已有出图请求'); return; }
+  const kind = source ? (source.base?.length ? 'i2i' : 't2i') : view;
+  const data = source ? {...source} : {...form[kind]};
+  const base = kind==='i2i' ? [...(source ? source.base : refs)] : [];
+  if (!data.prompt.trim()) {flash('请输入出图提示词');return;}
+  if (kind==='i2i' && !base.length) {flash('请先添加参考底图');return;}
+  const start = view;
+  const job = ++imageJob;
+  busy = true;
+  render();
+  flash('正在生成 · 离线示例');
+  setTimeout(() => {
+    if (job !== imageJob) return;
+    const artIndex = kind==='i2i' ? 1 : data.style==='正立面三视图' ? 2 : 0;
+    const id = 'demo-' + Date.now();
+    record({...data,id,name:renameJob(data,kind),kind,base,artIndex,src:art[artIndex],size:sizes[data.ratio] || sizes['16:9'],weight:'428 KB'});
+    gallery = [id,...gallery];
+    put('sessionStorage',galleryKey,gallery);
+    busy = false;
+    if (view === start) {selected = id; filter = 'all'; editing = false; comparing = true; render();}
+    flash('示例已加入图库');
+  },420);
+}
+function render() {
+  $('#work').innerHTML = rail() + '<section class="pane">'
+    + ({index:indexPage,t2i:workshop,i2i:workshop,chat,settings}[view] || workshop)() + '</section>';
+  $('#chapter').textContent = view==='chat'?'对话构建':view==='settings'?'系统设置':view==='index'?'设计样稿':'图像工坊';
+  if (view==='chat') {
+    renderChips();
+    const input = $('#chatInput');
+    input.addEventListener('input', () => {
+      draft=input.value; optionIndex=0; commandDismissed=false;
+      try { sessionStorage.setItem('p2s-image-slash-draft', draft); } catch {}
+      $('#chatSend').disabled = !draft.trim() && !attachments.length;
+      renderPopup();
+    });
+    input.addEventListener('focus', () => renderPopup());
+    input.addEventListener('blur', () => renderPopup());
+    input.addEventListener('keydown', event => {
+      if (event.isComposing || event.keyCode===229) return;
+      const open = !$('#slashPopup').hidden;
+      if (open && ['ArrowUp','ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        if (currentOptions.length) optionIndex=(optionIndex+(event.key==='ArrowDown'?1:-1)+currentOptions.length)%currentOptions.length;
+        renderPopup(true);
+      } else if (open && event.key==='Tab' && currentOptions.length && !event.shiftKey) {
+        event.preventDefault();
+        complete(optionIndex);
+      } else if (open && event.key==='Escape') {
+        event.preventDefault(); commandDismissed=true; renderPopup();
+      } else if (event.key==='Enter') {
+        event.preventDefault();
+        const syntax = suggestions();
+        if (open && currentOptions.length && (syntax.title!=='P2S 内建命令' || !commands.some(([id])=>id===canonical(draft.slice(1))))) {
+          complete(optionIndex);
+          if (!draft.endsWith(' ')) executeCommand();
+        } else submitChat();
+      }
+    });
+    $('#popList').addEventListener('mousedown', event => event.preventDefault());
+  }
+}
+game.addEventListener('submit', event => {
+  event.preventDefault();
+  if (event.target.id==='composer') submitChat();
+  if (event.target.id==='imageForm') generate();
+  if (event.target.id==='settingsForm') {
+    updateSettingDraft();
+    if (config.enabled && !config.model.trim()) {flash('请输入生图模型 ID');$('#imageModel').focus();return;}
+    put('sessionStorage','p2s-image-slash-settings',config);
+    $('#apiKey').value='';
+    flash('样稿设置已保存');
+  }
+});
+game.addEventListener('input', event => {
+  const target=event.target;
+  if (target.id==='imagePrompt') form[view].prompt=target.value;
+  if (target.id==='style') form[view].style=target.value;
+  if (target.id==='strength') {
+    form.i2i.strength=Number(target.value);
+    $('#strengthLabel').textContent=target.value+'%';
+  }
+  if (target.id==='enabled') $('#allowAgent').disabled=!target.checked;
+});
+game.addEventListener('click', event => {
+  if (event.target === $('.modal')) {closeModal();return;}
+  const nav = event.target.closest('[data-nav]');
+  if (nav) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();navigate(nav.dataset.nav);return;
+  }
+  const control = event.target.closest('[data-action]');
+  if (!control || control.disabled) return;
+  const {action,id} = control.dataset;
+  switch (action) {
+    case 'mode-t2i': navigate('t2i');break;
+    case 'mode-i2i': navigate('i2i');break;
+    case 'toggle-form': editing=!editing;render();break;
+    case 'ratio': form[view].ratio=id; $$('[data-action=ratio]').forEach(item=>item.setAttribute('aria-pressed',item.dataset.id===id));break;
+    case 'compare': comparing=!comparing;render();break;
+    case 'select': selected=id;render();break;
+    case 'filter':
+      filter=id;
+      if(!filteredGallery().includes(selected)) selected=filteredGallery()[0] || '';
+      render();
+      break;
+    case 'preview': preview(id);break;
+    case 'close-modal': closeModal();break;
+    case 'attach':
+    case 'quote':
+      if (!addAttachment(id)) break;
+      if (!$('.modal').hidden) closeModal(false);
+      if (view==='chat') {$('#chatInput').focus();flash('参考图已附到输入框');}
+      else navigate('chat',{attach:id});
+      break;
+    case 'base':
+      if (!$('.modal').hidden) closeModal(false);
+      if (view==='i2i') {refs=[id];editing=true;render();flash('已设为图生图底图');}
+      else navigate('i2i',{base:id});
+      break;
+    case 'pick-ref': pickRef();break;
+    case 'add-ref': if (addRef(id)) {closeModal(false);render();flash('已添加参考底图');}break;
+    case 'remove-ref': refs=refs.filter(key=>key!==id);render();break;
+    case 'remove-attach':
+      attachments=attachments.filter(key=>key!==id);
+      put('sessionStorage','p2s-image-slash-attachments',attachments);
+      renderChips();$('#chatInput').focus();break;
+    case 'delete': confirmLocal('删除参考图','将从历史图库移除这张图。已引用的图片仍可在原处查看。','删除','delete',id);break;
+    case 'confirm-delete':
+      closeModal(false);gallery=gallery.filter(key=>key!==id);
+      put('sessionStorage',galleryKey,gallery);
+      selected=filteredGallery()[0] || '';
+      render();flash('已从图库移除');break;
+    case 'confirm-memory': closeModal();setDraft('');flash('模拟：已清理持久化记忆');break;
+    case 'regen': generate(sources.get(id));break;
+    case 'show-slash':
+      if (draft && !draft.startsWith('/')) {$('#chatInput').focus();flash('在空输入框键入 / 可查看内建命令');break;}
+      $('#chatInput').focus();setDraft('/');break;
+    case 'complete': complete(Number(id));break;
+    case 'protocol':
+      updateSettingDraft();
+      if (config.model===protocols[config.protocol][2]) config.model=protocols[Number(id)][2];
+      config.protocol=Number(id);
+      const password=$('#apiKey').value;
+      render();
+      $('#apiKey').value=password;
+      break;
+  }
+});
+game.addEventListener('keydown', event => {
+  if ($('.modal').hidden || event.isComposing) return;
+  if (event.key==='Escape') {event.preventDefault();closeModal();return;}
+  if (event.key!=='Tab') return;
+  const buttons = $$('.modal button:not(:disabled)');
+  if (event.shiftKey && document.activeElement===buttons[0]) {event.preventDefault();buttons.at(-1)?.focus();}
+  else if (!event.shiftKey && document.activeElement===buttons.at(-1)) {event.preventDefault();buttons[0]?.focus();}
+});
+function readRaster(file) {
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onerror=reject;
+    reader.onload=() => {
+      const img = new Image();
+      img.onerror=reject;
+      img.onload=() => resolve({src:reader.result,width:img.naturalWidth,height:img.naturalHeight});
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+game.addEventListener('paste', async event => {
+  const inChat = view==='chat' && event.target.id==='chatInput';
+  const inEdit = view==='i2i' && $('#imageForm') && $('.modal').hidden;
+  if (!inChat && !inEdit) return;
+  const files=[...(event.clipboardData?.items || [])].filter(item=>item.kind==='file' && item.type.startsWith('image/')).map(item=>item.getAsFile()).filter(Boolean);
+  if (!files.length) return;
+  event.preventDefault();
+  const startedIn = view;
+  const accepted = [];
+  let problem = '';
+  for (const file of files) {
+    if ((inChat?attachments:refs).length>=4) {problem='最多 4 张图';break;}
+    if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>8*1024*1024) {problem='请选择 8 MB 内的 PNG、JPEG 或 WebP';continue;}
+    let asset;
+    try { asset=await readRaster(file); }
+    catch {problem='无法读取剪贴板图片';continue;}
+    if (view!==startedIn) return;
+    if ((inChat?attachments:refs).length>=4) {problem='最多 4 张图';break;}
+    if (asset.width*asset.height>4096*4096) {problem='图片像素总量超过限制';continue;}
+    const id='paste-'+Date.now()+'-'+Math.floor(Math.random()*10000);
+    const persisted = record({id,name:'剪贴板图片',kind:'clipboard',src:asset.src,
+      size:asset.width+'×'+asset.height,weight:Math.max(1,Math.round(file.size/1024))+' KB'});
+    if (!persisted) problem='浏览器存储已满，贴图可在当前页面使用';
+    if (inChat) addAttachment(id);
+    else addRef(id);
+    accepted.push(id);
+  }
+  if (inEdit && accepted.length) { render(); $('#imagePrompt').focus(); }
+  flash([accepted.length ? '已粘贴 '+accepted.length+' 张图' : '',problem].filter(Boolean).join(' · '));
+});
+for (const theme of themes) {
+  const button=document.createElement('button');
+  button.type='button';button.className='palette';button.dataset.theme=theme.id;
+  button.style.setProperty('--sw-panel',theme.colors.panel);
+  button.style.setProperty('--sw-line',theme.colors.line);
+  button.style.setProperty('--sw-accent',theme.colors.accent);
+  button.innerHTML='<span class="sample" aria-hidden="true"><i></i></span>'+theme.name;
+  button.addEventListener('click',()=>setTheme(theme.id));
+  $('.themebar').append(button);
+}
+let rememberedTheme;
+try { rememberedTheme=localStorage.getItem('p2s-layout-theme'); } catch {}
+setTheme(query.get('theme') || rememberedTheme || 'ember',false);
+window.addEventListener('storage', event => {if(event.key==='p2s-layout-theme') setTheme(event.newValue,false);});
+if (sources.has(query.get('base'))) {refs=[query.get('base')];editing=true;}
+if (query.get('params')==='open') editing=true;
+if (view==='chat') {
+  try { draft=sessionStorage.getItem('p2s-image-slash-draft') || ''; } catch {}
+}
+render();
+if (view==='chat' && query.has('attach')) {
+  addAttachment(query.get('attach'));
+  $('#chatInput').focus();
+}
+if (view==='chat' && query.has('command')) {
+  $('#chatInput').focus();
+  setDraft(query.get('command') || '/');
+}
+
+
+</script>
+</body>
+</html>
