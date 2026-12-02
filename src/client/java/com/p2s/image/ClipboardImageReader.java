@@ -12,7 +12,10 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +25,9 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Cross-platform system clipboard image reader (Windows / macOS / Linux X11 & Wayland).
+ * Supports both bitmap images (screenshots / browser "Copy Image") AND copied external image files
+ * (Explorer/Finder/file-manager Ctrl+C or "Copy as path"), even when Minecraft runs with
+ * {@code java.awt.headless=true}.
  * Must be invoked off the Minecraft render thread.
  */
 public final class ClipboardImageReader {
@@ -59,6 +65,51 @@ public final class ClipboardImageReader {
         return t;
     });
 
+    // Exit codes returned by the Windows PowerShell STA clipboard helper:
+    // 0 = image written to P2S_CLIP_OUT, 2 = no image on clipboard, 3 = file too large
+    private static final String WINDOWS_PS_SCRIPT =
+            "$ErrorActionPreference='Stop';"
+            + "Add-Type -AssemblyName System.Windows.Forms;"
+            + "Add-Type -AssemblyName System.Drawing;"
+            + "$out=$env:P2S_CLIP_OUT;"
+            + "$max=[int64]$env:P2S_CLIP_MAX;"
+            + "function Save-ImgFile([string]$p){"
+            + "  if(-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)){ return $false };"
+            + "  $ext=[System.IO.Path]::GetExtension($p).ToLowerInvariant();"
+            + "  if($ext -notin @('.png','.jpg','.jpeg','.bmp','.gif','.webp')){ return $false };"
+            + "  $len=(Get-Item -LiteralPath $p).Length;"
+            + "  if($len -le 0){ return $false };"
+            + "  if($len -gt $max){ exit 3 };"
+            + "  if($ext -in @('.png','.jpg','.jpeg')){"
+            + "    [System.IO.File]::Copy($p,$out,$true); exit 0;"
+            + "  };"
+            + "  try{"
+            + "    $img=[System.Drawing.Image]::FromFile($p);"
+            + "    try{ $img.Save($out,[System.Drawing.Imaging.ImageFormat]::Png); exit 0 } finally { $img.Dispose() }"
+            + "  } catch {"
+            + "    [System.IO.File]::Copy($p,$out,$true); exit 0;"
+            + "  }"
+            + "};"
+            + "if([System.Windows.Forms.Clipboard]::ContainsImage()){"
+            + "  $img=[System.Windows.Forms.Clipboard]::GetImage();"
+            + "  if($null -ne $img){"
+            + "    try{ $img.Save($out,[System.Drawing.Imaging.ImageFormat]::Png); exit 0 } finally { $img.Dispose() }"
+            + "  }"
+            + "};"
+            + "if([System.Windows.Forms.Clipboard]::ContainsFileDropList()){"
+            + "  foreach($f in [System.Windows.Forms.Clipboard]::GetFileDropList()){"
+            + "    Save-ImgFile $f | Out-Null"
+            + "  }"
+            + "};"
+            + "if([System.Windows.Forms.Clipboard]::ContainsText()){"
+            + "  $txt=([System.Windows.Forms.Clipboard]::GetText()).Trim();"
+            + "  if($txt.Length -ge 4 -and $txt.Length -le 520 -and -not $txt.Contains(\"`n\")){"
+            + "    $p=$txt.Trim('\"',\"'\");"
+            + "    Save-ImgFile $p | Out-Null"
+            + "  }"
+            + "};"
+            + "exit 2;";
+
     private ClipboardImageReader() {
     }
 
@@ -66,16 +117,13 @@ public final class ClipboardImageReader {
         return CompletableFuture.supplyAsync(ClipboardImageReader::readImage, CLIPBOARD_EXECUTOR);
     }
 
-    /**
-     * Quick check if clipboard currently holds an image (fast path for deciding whether Ctrl+V
-     * should consume the event for image paste vs fall through to normal text paste).
-     */
     public static Result readImage() {
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        boolean windows = os.contains("win");
         boolean mac = os.contains("mac");
         boolean linux = os.contains("linux") || os.contains("nix");
 
-        // 1) AWT system clipboard (works natively on Windows, macOS non-headless, and Linux X11)
+        // 1) AWT system clipboard (works when JVM is non-headless)
         if (!GraphicsEnvironment.isHeadless()) {
             try {
                 Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
@@ -94,48 +142,232 @@ public final class ClipboardImageReader {
                     if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
                         Object filesObj = t.getTransferData(DataFlavor.javaFileListFlavor);
                         if (filesObj instanceof List) {
-                            List<?> list = (List<?>) filesObj;
-                            if (!list.isEmpty() && list.get(0) instanceof File) {
-                                File f = (File) list.get(0);
-                                if (f.isFile() && isSupportedImageFile(f.getName())) {
-                                    if (f.length() > ClientImageStore.MAX_RAW_BYTES) {
-                                        return Result.error("Copied image file exceeds 8 MiB limit");
+                            for (Object entry : (List<?>) filesObj) {
+                                if (entry instanceof File) {
+                                    Result r = readLocalImageFile((File) entry);
+                                    if (r != null) {
+                                        return r;
                                     }
-                                    return Result.ok(Files.readAllBytes(f.toPath()));
                                 }
                             }
                         }
                     }
                 }
-            } catch (Throwable ex) {
-                // Fall through to OS CLI helpers on Linux/macOS; on Windows report error only if non-headless failed unexpectedly
-                if (!linux && !mac) {
-                    return Result.noImage();
-                }
+            } catch (Throwable ignored) {
+                // Fall through to OS headless helpers below.
             }
         }
 
-        // 2) Linux Wayland / X11 CLI fallbacks
+        // 2) Windows headless fallback (Minecraft runs with java.awt.headless=true)
+        if (windows) {
+            Result win = readWindowsClipboardImage();
+            if (win != null) {
+                return win;
+            }
+        }
+
+        // 3) Linux Wayland / X11 CLI fallbacks (bitmap images + copied file URI lists)
         if (linux) {
-            byte[] wayland = execBytes(new String[]{"wl-paste", "--no-newline", "--type", "image/png"});
-            if (isPngOrJpeg(wayland)) {
+            byte[] wayland = execBytes(new String[]{"wl-paste", "--no-newline", "--type", "image/png"}, 1500);
+            if (isSupportedImageHeader(wayland)) {
                 return Result.ok(wayland);
             }
-            byte[] x11 = execBytes(new String[]{"xclip", "-selection", "clipboard", "-t", "image/png", "-o"});
-            if (isPngOrJpeg(x11)) {
+            byte[] x11 = execBytes(new String[]{"xclip", "-selection", "clipboard", "-t", "image/png", "-o"}, 1500);
+            if (isSupportedImageHeader(x11)) {
                 return Result.ok(x11);
+            }
+            Result wlFile = readUriListBytes(execBytes(new String[]{"wl-paste", "--no-newline", "--type", "text/uri-list"}, 1500));
+            if (wlFile != null) {
+                return wlFile;
+            }
+            Result x11File = readUriListBytes(execBytes(new String[]{"xclip", "-selection", "clipboard", "-t", "text/uri-list", "-o"}, 1500));
+            if (x11File != null) {
+                return x11File;
             }
         }
 
-        // 3) macOS headless fallback
+        // 4) macOS headless fallback (pngpaste + osascript fallback)
         if (mac) {
-            byte[] pngpaste = execBytes(new String[]{"pngpaste", "-"});
-            if (isPngOrJpeg(pngpaste)) {
+            byte[] pngpaste = execBytes(new String[]{"pngpaste", "-"}, 1500);
+            if (isSupportedImageHeader(pngpaste)) {
                 return Result.ok(pngpaste);
+            }
+            Result macScript = readMacClipboardImage();
+            if (macScript != null) {
+                return macScript;
             }
         }
 
         return Result.noImage();
+    }
+
+    private static Result readWindowsClipboardImage() {
+        Path tmp = null;
+        Process proc = null;
+        try {
+            tmp = Files.createTempFile("p2s-clip-", ".bin");
+            ProcessBuilder pb = new ProcessBuilder(
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-STA",
+                    "-WindowStyle", "Hidden",
+                    "-Command", WINDOWS_PS_SCRIPT
+            );
+            pb.environment().put("P2S_CLIP_OUT", tmp.toAbsolutePath().toString());
+            pb.environment().put("P2S_CLIP_MAX", Integer.toString(ClientImageStore.MAX_RAW_BYTES));
+            pb.redirectErrorStream(true);
+            proc = pb.start();
+            // Drain output so child never blocks on pipe buffer.
+            try (InputStream in = proc.getInputStream()) {
+                byte[] buf = new byte[1024];
+                while (in.read(buf) >= 0) {
+                    // discard
+                }
+            }
+            if (!proc.waitFor(5000, TimeUnit.MILLISECONDS)) {
+                proc.destroyForcibly();
+                return null;
+            }
+            int code = proc.exitValue();
+            if (code == 3) {
+                return Result.error("Copied image file exceeds 8 MiB limit");
+            }
+            if (code == 0 && Files.isRegularFile(tmp)) {
+                byte[] bytes = Files.readAllBytes(tmp);
+                if (bytes.length > ClientImageStore.MAX_RAW_BYTES) {
+                    return Result.error("Copied image exceeds 8 MiB limit");
+                }
+                if (bytes.length > 0) {
+                    return Result.ok(bytes);
+                }
+            }
+            return null;
+        } catch (Throwable ex) {
+            return null;
+        } finally {
+            if (proc != null) {
+                proc.destroyForcibly();
+            }
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static Result readMacClipboardImage() {
+        Path tmp = null;
+        Process proc = null;
+        try {
+            tmp = Files.createTempFile("p2s-clip-", ".png");
+            String pathStr = tmp.toAbsolutePath().toString().replace("\\", "\\\\").replace("\"", "\\\"");
+            String script = "try\n"
+                    + "set theData to the clipboard as «class PNGf»\n"
+                    + "set f to open for access POSIX file \"" + pathStr + "\" with write permission\n"
+                    + "set eof f to 0\n"
+                    + "write theData to f\n"
+                    + "close access f\n"
+                    + "return \"OK\"\n"
+                    + "on error\n"
+                    + "try\n"
+                    + "set p to POSIX path of (the clipboard as «class furl»)\n"
+                    + "return \"FILE:\" & p\n"
+                    + "on error\n"
+                    + "return \"NONE\"\n"
+                    + "end try\n"
+                    + "end try";
+            ProcessBuilder pb = new ProcessBuilder("osascript", "-e", script);
+            pb.redirectErrorStream(true);
+            proc = pb.start();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = proc.getInputStream()) {
+                byte[] buf = new byte[1024];
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    out.write(buf, 0, n);
+                }
+            }
+            if (!proc.waitFor(3000, TimeUnit.MILLISECONDS) || proc.exitValue() != 0) {
+                return null;
+            }
+            String resp = new String(out.toByteArray(), StandardCharsets.UTF_8).trim();
+            if ("OK".equals(resp) && Files.isRegularFile(tmp)) {
+                byte[] bytes = Files.readAllBytes(tmp);
+                if (bytes.length > 0 && bytes.length <= ClientImageStore.MAX_RAW_BYTES) {
+                    return Result.ok(bytes);
+                }
+            } else if (resp.startsWith("FILE:")) {
+                File f = new File(resp.substring("FILE:".length()).trim());
+                return readLocalImageFile(f);
+            }
+            return null;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (proc != null) {
+                proc.destroyForcibly();
+            }
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    static Result readUriListBytes(byte[] raw) {
+        if (raw == null || raw.length == 0) {
+            return null;
+        }
+        String text = new String(raw, StandardCharsets.UTF_8);
+        String[] lines = text.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            try {
+                File f = trimmed.startsWith("file://") ? new File(new URI(trimmed)) : new File(trimmed);
+                Result r = readLocalImageFile(f);
+                if (r != null) {
+                    return r;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    static Result readLocalImageFile(File f) {
+        if (f == null || !f.isFile() || !isSupportedImageFile(f.getName())) {
+            return null;
+        }
+        if (f.length() <= 0) {
+            return null;
+        }
+        if (f.length() > ClientImageStore.MAX_RAW_BYTES) {
+            return Result.error("Copied image file exceeds 8 MiB limit");
+        }
+        try {
+            String lower = f.getName().toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+                return Result.ok(Files.readAllBytes(f.toPath()));
+            }
+            BufferedImage img = ImageIO.read(f);
+            if (img != null) {
+                byte[] png = toPng(img);
+                if (png != null && png.length > 0) {
+                    return Result.ok(png);
+                }
+            }
+            return Result.ok(Files.readAllBytes(f.toPath()));
+        } catch (Throwable ex) {
+            return Result.error("Failed to read copied image file: " + ex.getMessage());
+        }
     }
 
     private static boolean isSupportedImageFile(String name) {
@@ -171,7 +403,7 @@ public final class ClipboardImageReader {
         }
     }
 
-    private static byte[] execBytes(String[] cmd) {
+    private static byte[] execBytes(String[] cmd, long timeoutMs) {
         Process proc = null;
         try {
             proc = new ProcessBuilder(cmd).redirectErrorStream(false).start();
@@ -189,7 +421,7 @@ public final class ClipboardImageReader {
                     out.write(buf, 0, n);
                 }
             }
-            if (!proc.waitFor(1500, TimeUnit.MILLISECONDS) || proc.exitValue() != 0) {
+            if (!proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS) || proc.exitValue() != 0) {
                 return null;
             }
             return out.toByteArray();
@@ -202,7 +434,7 @@ public final class ClipboardImageReader {
         }
     }
 
-    private static boolean isPngOrJpeg(byte[] b) {
+    private static boolean isSupportedImageHeader(byte[] b) {
         if (b == null || b.length < 8) {
             return false;
         }

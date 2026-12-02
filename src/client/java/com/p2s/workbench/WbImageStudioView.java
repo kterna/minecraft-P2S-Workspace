@@ -289,12 +289,12 @@ public final class WbImageStudioView {
                 for (int i = 0; i < referenceIds.size(); i++) {
                     String refId = referenceIds.get(i);
                     if (tx + thumbSize > innerX + innerW - 4) break;
-                    WbUi.box(gfx, tx, ty, thumbSize, thumbSize, WbUi.c("bg"), WbUi.c("accent"));
+                    WbUi.box(gfx, tx, ty, thumbSize, thumbSize, WbUi.c("backdrop"), WbUi.c("accent"));
                     WbUi.drawStoredImageFit(gfx, refId, tx + 1, ty + 1, thumbSize - 2, thumbSize - 2, 0);
                     int removeSize = 10;
                     int rx = tx + thumbSize - removeSize;
                     int ry = ty;
-                    WbUi.rect(gfx, rx, ry, removeSize, removeSize, WbPalette.fade(WbUi.c("bg"), 0.85f));
+                    WbUi.rect(gfx, rx, ry, removeSize, removeSize, WbPalette.fade(WbUi.c("backdrop"), 0.85f));
                     gfx.drawString(font, "×", rx + 2, ry + 1, WbUi.c("danger"), false);
                     final int removeIdx = i;
                     regions.addClick(rx, ry, removeSize, removeSize, () -> {
@@ -617,12 +617,12 @@ public final class WbImageStudioView {
             boolean hov = WbUi.isHovered(mx, my, cx, cy, cardW, cardH);
             int bd = isSelected ? WbUi.c("accent") : (hov ? WbUi.c("focus") : WbUi.c("line"));
             WbUi.box(gfx, cx, cy, cardW, cardH, WbUi.c("inset"), bd);
-            WbUi.drawStoredImageFit(gfx, entry.id(), cx + 2, cy + 2, cardW - 4, cardH - 18, WbUi.c("bg"));
+            WbUi.drawStoredImageFit(gfx, entry.id(), cx + 2, cy + 2, cardW - 4, cardH - 18, WbUi.c("backdrop"));
 
             // Mode micro badge
             String tag = shortModeTag(entry.mode());
             int tagW = font.width(tag) + 6;
-            WbUi.rect(gfx, cx + 3, cy + 3, tagW, 11, WbPalette.fade(WbUi.c("bg"), 0.82f));
+            WbUi.rect(gfx, cx + 3, cy + 3, tagW, 11, WbPalette.fade(WbUi.c("backdrop"), 0.82f));
             gfx.drawString(font, tag, cx + 6, cy + 4, WbUi.c("accent"), false);
 
             // Caption line
@@ -724,7 +724,7 @@ public final class WbImageStudioView {
                 if (err == null && result != null && result.status() == ClipboardImageReader.Status.OK) {
                     addPastedReferenceBytes(result.pngBytes(), callbacks);
                 } else if (delegateTextToEditor && promptEditor.isFocused()) {
-                    promptEditor.keyPressed(P2SInputCompat.KEY_V, pasteModifiers);
+                    promptEditor.pasteFromClipboard();
                 } else if (result != null && result.status() == ClipboardImageReader.Status.ERROR) {
                     setStatus(result.message(), true);
                 } else {

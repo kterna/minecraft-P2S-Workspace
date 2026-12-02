@@ -49,6 +49,29 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
         p2sRenderWidget(gfx, mouseX, mouseY, partialTick);
     }
 
+    /** Inserts clipboard text at the current cursor/selection without relying on live Ctrl modifier state. */
+    public void pasteText(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return;
+        }
+        String sanitized = raw.replace("\r\n", " ").replace('\n', ' ').replace('\r', ' ');
+        P2SEditBoxAccess state = (P2SEditBoxAccess) this;
+        String current = getValue();
+        int cursor = Math.max(0, Math.min(current.length(), getCursorPosition()));
+        int anchor = Math.max(0, Math.min(current.length(), state.p2s$highlightPos()));
+        int start = Math.min(cursor, anchor);
+        int end = Math.max(cursor, anchor);
+        int maxLen = Math.max(1, state.p2s$maxLength());
+        int room = Math.max(0, maxLen - (current.length() - (end - start)));
+        if (room <= 0) {
+            return;
+        }
+        String insert = sanitized.length() > room ? sanitized.substring(0, room) : sanitized;
+        String next = current.substring(0, start) + insert + current.substring(end);
+        setValue(next);
+        com.p2s.compat.P2SWidgetCompat.moveCursorToEnd(this, false);
+    }
+
     @Override
     protected void p2sRenderWidget(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
         if (!isVisible()) return;

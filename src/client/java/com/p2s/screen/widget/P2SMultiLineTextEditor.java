@@ -587,6 +587,13 @@ public class P2SMultiLineTextEditor {
         return end <= 0 ? "" : text.substring(0, end);
     }
 
+    public void pasteFromClipboard() {
+        String clipboard = P2SInputCompat.getClipboard(Minecraft.getInstance());
+        if (clipboard != null && !clipboard.isEmpty()) {
+            insertText(clipboard);
+        }
+    }
+
     private void insertText(String text) {
         String limited = limitInsertedText(text == null ? "" : text.replace("\r\n", "\n").replace('\r', '\n'));
         if (limited.isEmpty()) {

@@ -894,7 +894,7 @@ public final class WbChatView {
                     break;
                 }
                 WbUi.box(gfx, ix, curY, cardW, cardH, WbUi.c("inset"), WbUi.c("accent"));
-                WbUi.drawStoredImageFit(gfx, imgId, ix + 2, curY + 2, 34, 34, WbUi.c("bg"));
+                WbUi.drawStoredImageFit(gfx, imgId, ix + 2, curY + 2, 34, 34, WbUi.c("backdrop"));
                 final String zoomId = imgId;
                 regions.addClick(ix + 2, curY + 2, 34, 34, () -> callbacks.openLightbox(zoomId));
 
@@ -906,7 +906,7 @@ public final class WbChatView {
                 }
                 int rx = ix + cardW - 12;
                 int ry = curY + 2;
-                WbUi.rect(gfx, rx, ry, 10, 10, WbPalette.fade(WbUi.c("bg"), 0.8f));
+                WbUi.rect(gfx, rx, ry, 10, 10, WbPalette.fade(WbUi.c("backdrop"), 0.8f));
                 gfx.drawString(font, "×", rx + 2, ry + 1, WbUi.c("danger"), false);
                 final int rmIdx = i;
                 regions.addClick(rx, ry, 10, 10, () -> {
@@ -1053,7 +1053,7 @@ public final class WbChatView {
         }
         if (attachedImageIds.size() >= MAX_ATTACHED_IMAGES) {
             if (fallbackToTextPaste && P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
-                P2SWidgetCompat.keyPressed(inputBox, P2SInputCompat.KEY_V, 0, pasteModifiers);
+                inputBox.pasteText(P2SInputCompat.getClipboard(Minecraft.getInstance()));
             } else {
                 callbacks.toast(P2SI18n.tr("screen.p2s.wb.img.toast.chat_max_images").getString());
             }
@@ -1081,7 +1081,12 @@ public final class WbChatView {
                     return;
                 }
                 if (fallbackToTextPaste && P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
-                    P2SWidgetCompat.keyPressed(inputBox, P2SInputCompat.KEY_V, 0, pasteModifiers);
+                    String clip = P2SInputCompat.getClipboard(mc);
+                    if (clip != null && !clip.isEmpty()) {
+                        inputBox.pasteText(clip);
+                    } else if (result != null && result.status() == ClipboardImageReader.Status.ERROR) {
+                        callbacks.toast(result.message());
+                    }
                 } else if (result != null && result.status() == ClipboardImageReader.Status.ERROR) {
                     callbacks.toast(result.message());
                 } else {
