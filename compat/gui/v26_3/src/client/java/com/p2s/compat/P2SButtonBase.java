@@ -28,7 +28,7 @@ public abstract class P2SButtonBase extends Button {
     }
 
     protected final void p2sSuperOnClick(double mouseX, double mouseY) {
-        super.onClick(new MouseButtonEvent(mouseX, mouseY, new MouseButtonInfo(0, 0)), false);
+        super.onClick(new MouseButtonEvent(mouseX, mouseY, new MouseButtonInfo(P2SInputCompat.MOUSE_LEFT, 0)), false);
     }
 
     @Override

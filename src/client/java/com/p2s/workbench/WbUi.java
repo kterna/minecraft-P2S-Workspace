@@ -3,6 +3,7 @@ package com.p2s.workbench;
 import com.p2s.P2SBackport;
 import com.p2s.compat.P2SGameCompat;
 import com.p2s.compat.P2SGfx;
+import com.p2s.compat.P2SInputCompat;
 import com.p2s.theme.P2STheme;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
@@ -129,7 +130,7 @@ public final class WbUi {
                 y2 = Math.min(y2, cur[3]);
             }
             if (x2 > x1 && y2 > y1) {
-                clicks.add(new ClickZone(x1, y1, x2, y2, 0, action));
+                clicks.add(new ClickZone(x1, y1, x2, y2, P2SInputCompat.MOUSE_LEFT, action));
             }
         }
 

@@ -182,7 +182,7 @@ public class P2SMultiLineTextEditor {
     }
 
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button != 0 || !contains(mouseX, mouseY)) {
+        if (button != P2SInputCompat.MOUSE_LEFT || !contains(mouseX, mouseY)) {
             return false;
         }
         setFocused(true);
@@ -202,7 +202,7 @@ public class P2SMultiLineTextEditor {
     }
 
     public boolean mouseDragged(double mouseX, double mouseY, int button) {
-        if (button != 0 || !mouseSelecting || !focused) {
+        if (button != P2SInputCompat.MOUSE_LEFT || !mouseSelecting || !focused) {
             return false;
         }
         ensureSelectionAnchor();
@@ -211,7 +211,7 @@ public class P2SMultiLineTextEditor {
     }
 
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (button != 0) {
+        if (button != P2SInputCompat.MOUSE_LEFT) {
             return false;
         }
         boolean handled = mouseSelecting;

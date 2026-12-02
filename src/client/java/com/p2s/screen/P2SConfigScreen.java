@@ -758,7 +758,7 @@ public class P2SConfigScreen extends P2SScreenBase {
             P2SWidgetCompat.setFocused(persistentMemoryMaxProjectEntriesInput, false);
             return true;
         }
-        if (button == 0 && systemPromptEditor != null) {
+        if (button == P2SInputCompat.MOUSE_LEFT && systemPromptEditor != null) {
             systemPromptEditor.setFocused(false);
         }
         return p2sSuperMouseClicked(mouseX, mouseY, button);

@@ -1241,7 +1241,7 @@ public final class WbSettingsView {
             unfocusBoxes();
             return true;
         }
-        if (button == 0) {
+        if (button == P2SInputCompat.MOUSE_LEFT) {
             extraInstructionsEditor.setFocused(false);
             skillBodyEditor.setFocused(false);
         }

@@ -2998,11 +2998,11 @@ public class P2SChatScreen extends P2SScreenBase {
             return false;
         }
         // World preview: right-drag orbits the build, middle-click returns to the player's view.
-        if (button == 1) {
+        if (button == P2SInputCompat.MOUSE_RIGHT) {
             com.p2s.preview.OrbitCamera.beginDrag();
             return true;
         }
-        if (button == 2 && com.p2s.preview.OrbitCamera.active()) {
+        if (button == P2SInputCompat.MOUSE_MIDDLE && com.p2s.preview.OrbitCamera.active()) {
             com.p2s.preview.OrbitCamera.stop();
             return true;
         }
@@ -3012,17 +3012,17 @@ public class P2SChatScreen extends P2SScreenBase {
         boolean insideLeftDock = isInsideLeftDock(mouseX, mouseY, panelX);
         boolean insideSessionPanel = isInsideSessionPanel(mouseX, mouseY, panelX, panelWidth);
 
-        if (button == 0 && isInsideSessionSplitter(mouseX, mouseY)) {
+        if (button == P2SInputCompat.MOUSE_LEFT && isInsideSessionSplitter(mouseX, mouseY)) {
             draggingSessionSplitter = true;
             return true;
         }
-        if (button == 0 && isInsideExplorerSplitter(mouseX, mouseY)) {
+        if (button == P2SInputCompat.MOUSE_LEFT && isInsideExplorerSplitter(mouseX, mouseY)) {
             draggingExplorerSplitter = true;
             return true;
         }
 
         // Handle info overlay clicks
-        if (button == 0 && infoOverlayVisible) {
+        if (button == P2SInputCompat.MOUSE_LEFT && infoOverlayVisible) {
             int overlayLeft = panelX + PADDING;
             int overlayTop = getMessageTop(panelWidth);
             int overlayBottom = getMessageBottom();
@@ -3045,7 +3045,7 @@ public class P2SChatScreen extends P2SScreenBase {
             infoOverlayVisible = false;
         }
 
-        if (button == 0 && contextSelectionConfirmVisible) {
+        if (button == P2SInputCompat.MOUSE_LEFT && contextSelectionConfirmVisible) {
             if (isInsideContextSelectionConfirmOk(mouseX, mouseY)) {
                 confirmSelectionAsContext();
                 return true;
@@ -3060,7 +3060,7 @@ public class P2SChatScreen extends P2SScreenBase {
             hideContextSelectionConfirm();
         }
 
-        if (button == 0 && choicePopupVisible) {
+        if (button == P2SInputCompat.MOUSE_LEFT && choicePopupVisible) {
             if (isInsideChoicePopup(mouseX, mouseY)) {
                 if (!isInsideChoicePopupWidget(mouseX, mouseY)) {
                     return true;
@@ -3071,7 +3071,7 @@ public class P2SChatScreen extends P2SScreenBase {
             }
         }
 
-        if (button == 0 && contextEditorCollapsed) {
+        if (button == P2SInputCompat.MOUSE_LEFT && contextEditorCollapsed) {
             if (insideLeftDock) {
                 setCollapsedPanelFocus(PanelFocus.LEFT);
             } else if (insideSessionPanel) {
@@ -3079,11 +3079,11 @@ public class P2SChatScreen extends P2SScreenBase {
             }
         }
 
-        if (button == 0 && !sessionPanelCollapsed && !infoOverlayVisible && toggleToolLogAt(mouseX, mouseY)) {
+        if (button == P2SInputCompat.MOUSE_LEFT && !sessionPanelCollapsed && !infoOverlayVisible && toggleToolLogAt(mouseX, mouseY)) {
             return true;
         }
 
-        if (button == 0 && handleExplorerClick(mouseX, mouseY)) {
+        if (button == P2SInputCompat.MOUSE_LEFT && handleExplorerClick(mouseX, mouseY)) {
             if (contextEditorCollapsed) {
                 setCollapsedPanelFocus(PanelFocus.LEFT);
             }
@@ -3092,7 +3092,7 @@ public class P2SChatScreen extends P2SScreenBase {
             return true;
         }
 
-        if (button == 0 && isInsideContextEditor(mouseX, mouseY)) {
+        if (button == P2SInputCompat.MOUSE_LEFT && isInsideContextEditor(mouseX, mouseY)) {
             setContextEditorFocused(true);
             if (contextDiffMode) {
                 int rowStep = CONTEXT_ROW_HEIGHT + CONTEXT_ROW_GAP;
@@ -3117,7 +3117,7 @@ public class P2SChatScreen extends P2SScreenBase {
             contextMouseSelecting = true;
             return true;
         }
-        if (button == 0) {
+        if (button == P2SInputCompat.MOUSE_LEFT) {
             contextMouseSelecting = false;
         }
         if (contextEditorFocused) {
@@ -3127,7 +3127,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (handled) {
             return true;
         }
-        if (button == 0 && contextEditorCollapsed) {
+        if (button == P2SInputCompat.MOUSE_LEFT && contextEditorCollapsed) {
             if (insideLeftDock || insideSessionPanel) {
                 return true;
             }
@@ -3144,16 +3144,16 @@ public class P2SChatScreen extends P2SScreenBase {
         if (isGameplayInputActive()) {
             return false;
         }
-        if (button == 1 && com.p2s.preview.OrbitCamera.dragging()) {
+        if (button == P2SInputCompat.MOUSE_RIGHT && com.p2s.preview.OrbitCamera.dragging()) {
             com.p2s.preview.OrbitCamera.drag(dragX, dragY);
             return true;
         }
-        if (button == 0 && draggingSessionSplitter) {
+        if (button == P2SInputCompat.MOUSE_LEFT && draggingSessionSplitter) {
             updateSessionWidthFromMouse(mouseX);
             createWidgets();
             return true;
         }
-        if (button == 0 && draggingExplorerSplitter) {
+        if (button == P2SInputCompat.MOUSE_LEFT && draggingExplorerSplitter) {
             updateExplorerWidthFromMouse(mouseX);
             createWidgets();
             return true;
@@ -3161,7 +3161,7 @@ public class P2SChatScreen extends P2SScreenBase {
         if (contextDiffMode) {
             return p2sSuperMouseDragged(mouseX, mouseY, button, dragX, dragY);
         }
-        if (button == 0 && contextMouseSelecting && contextEditorFocused) {
+        if (button == P2SInputCompat.MOUSE_LEFT && contextMouseSelecting && contextEditorFocused) {
             ensureSelectionAnchor();
             placeContextCursorFromMouse(mouseX, mouseY);
             return true;
@@ -3174,11 +3174,11 @@ public class P2SChatScreen extends P2SScreenBase {
         if (isGameplayInputActive()) {
             return false;
         }
-        if (button == 1 && com.p2s.preview.OrbitCamera.dragging()) {
+        if (button == P2SInputCompat.MOUSE_RIGHT && com.p2s.preview.OrbitCamera.dragging()) {
             com.p2s.preview.OrbitCamera.endDrag();
             return true;
         }
-        if (button == 0) {
+        if (button == P2SInputCompat.MOUSE_LEFT) {
             boolean releasedSplitter = draggingSessionSplitter || draggingExplorerSplitter;
             draggingSessionSplitter = false;
             draggingExplorerSplitter = false;

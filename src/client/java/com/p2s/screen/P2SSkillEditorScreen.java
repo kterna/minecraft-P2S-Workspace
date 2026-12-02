@@ -230,7 +230,7 @@ public class P2SSkillEditorScreen extends P2SScreenBase {
             com.p2s.compat.P2SWidgetCompat.setFocused(descInput, false);
             return true;
         }
-        if (button == 0 && bodyEditor != null) {
+        if (button == P2SInputCompat.MOUSE_LEFT && bodyEditor != null) {
             bodyEditor.setFocused(false);
         }
         return p2sSuperMouseClicked(mouseX, mouseY, button);

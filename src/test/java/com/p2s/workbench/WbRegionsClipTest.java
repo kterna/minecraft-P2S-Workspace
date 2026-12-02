@@ -1,5 +1,6 @@
 package com.p2s.workbench;
 
+import com.p2s.compat.P2SInputCompat;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicInteger;
@@ -24,16 +25,16 @@ class WbRegionsClipTest {
         regions.addClick(110, 156, 120, 20, stickyClicks::incrementAndGet);
 
         // Clicking inside clipped region triggers scrolledClicks
-        assertTrue(regions.handleClick(120, 55, 0));
+        assertTrue(regions.handleClick(120, 55, P2SInputCompat.MOUSE_LEFT));
         assertEquals(1, scrolledClicks.get());
         assertEquals(0, stickyClicks.get());
 
         // Clicking above viewport (in tab bar at y=45) must NOT trigger clipped region
-        assertFalse(regions.handleClick(120, 45, 0));
+        assertFalse(regions.handleClick(120, 45, P2SInputCompat.MOUSE_LEFT));
         assertEquals(1, scrolledClicks.get());
 
         // Clicking below viewport (on sticky Save button at y=160) hits stickyClicks, never scrolledClicks
-        assertTrue(regions.handleClick(120, 160, 0));
+        assertTrue(regions.handleClick(120, 160, P2SInputCompat.MOUSE_LEFT));
         assertEquals(1, scrolledClicks.get());
         assertEquals(1, stickyClicks.get());
     }
