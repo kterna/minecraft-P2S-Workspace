@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## 2026-12-03 v1.1.5 液态玻璃 UI、建造后实景拍照视觉自检、三层自演化知识库与模型拉取
+
+- **全 16 版本液态玻璃 Studio UI 与三套玻璃专属主题**：
+  - 新增 `LiquidGlassPainter`（基于 16 版本通用的 `P2SGfx.drawImage` 动态纹理管线，实现无自定义着色器冲突、兼容 Sodium/Iris 的 SDF 抗锯齿圆角、左上→右下方向性菲涅耳银白高光描边与曲面玻璃折射光泽，并将全兼容层纹理缓存上限提升至 `256`）；
+  - 为 `1.21` / `1.21.1`（`processBlurEffect(delta)`）、`1.21.4`（`processBlurEffect()`）、`1.21.8` / `1.21.11` / `26.1–26.3`（`blurBeforeThisStratum()`）接入原生菜单高斯模糊背景，含右侧 3D 区域预览页面保持预览视口清晰无模糊；拆出 `compat/gfx/v1_20_1` 并修复 `1.20.1`/`1.21` 纹理绘制 Alpha 混合；
+  - 内置主题扩展至 11 套，新增 **暮紫玫瑰 (`liquid-rose`)**、**黑曜冷晶 (`liquid-obsidian`)**、**冰川白晶 (`liquid-frost`)**；新增持久化开关 `liquidGlass`（默认开启），支持在顶栏紧凑双列外观弹窗与「通用与外观主题」页实时一键切换；修复打开工作台时右上角 HUD 胶囊透底及外观弹窗展开时的 Tooltip 重叠。
+- **建造后实景拍照视觉自检闭环（`capture_build_view`）**：
+  - 为全 16 版本补齐 `P2SGfx.captureFramebuffer` 3D 帧缓冲读帧兼容层（新增 `compat/gfx/v26_2` 适配 `26.2+` `GameRenderer.mainRenderTarget()`），结合 `OrbitCamera` 临时无偏心全屏机位快照与自动还原，在不干扰玩家视角的前提下抓取纯净 3D 建筑实景（默认隐藏选区线框与 UI/HUD）；
+  - 新增仅主 Agent 可调用的 `capture_build_view` 工具（单轮上限 3 次，子 Agent 与脚本禁用），支持自定义单视角或默认 **2×2 带方向角标四视角拼图（`ISO SE` / `ISO NW` / `FRONT` / `TOP PLAN`）**，自动以多模态视觉附件回传主模型对照参考图/用户需求自查返工，并归档图库与在对话流内联渲染实景卡片。
+- **三层持久化记忆索引与自演化 Skills 知识库**：
+  - 明确三层边界：全局规则（`extraInstructions`）仅玩家可改；持久记忆（`MemoryStore`）注入 System Prompt 并由主 Agent 通过增量工具 `memory_upsert` / `memory_remove` 维护知识索引指针、技能用法与稳定偏好（V2 下停用整桶覆写）；
+  - 新增受控工具 `skill_upsert_subdoc`，支持按 Skills YAML frontmatter 规范将纠错经验（如屋顶楼梯朝向）或可复用 Minecraft 机制（如甘蔗种植条件）自动沉淀至对应 `skills/<id>/subdocs/*.md`（可按需新建自定义技能，禁止覆写现有 `SKILL.md` 与路径穿越），并在 System Prompt 契约中指导主 Agent 事前主动 `ls`/`find`/`grep`/`read` 检索、事后校验沉淀并回写索引。
+- **模型列表拉取、协议示例 URL 与右侧预览精简**：
+  - 新增 `ModelListClient` 与设置页可搜索内联模型选择器，支持主 LLM 与图像生成模型一键请求 `/models` 接口拉取模型列表；
+  - 主模型与生图模型均随当前传输协议动态展示示例 URL 并提供「填入示例」快捷按钮；移除右侧预览「区域视角/玩家视角」双模式切换，统一保留单一区域环绕预览。
+- **剪贴板外部图片粘贴与图像工坊修复**：
+  - 修复 Minecraft `java.awt.headless=true` 下 Windows 无法粘贴剪贴板图片的问题，支持截图、资源管理器 `Ctrl+C` 复制的外部图片文件（`.png/.jpg/.bmp/.gif/.webp`）与 Win11 复制路径（Linux 支持 `text/uri-list`，macOS 支持 `osascript`），并补齐输入框文本粘贴回退；
+  - 修复 `WbImageStudioView` / `WbChatView` 中 6 处误用 `"bg"` 主题色键导致打开图像工坊抛出 `IllegalArgumentException: Unknown P2S theme color: bg` 的崩溃问题。
+- **验证与测试**：新增 `PersistentKnowledgeToolsTest`、`LiquidGlassPainterTest`、`BuildViewCaptureTest`、`ModelListClientTest`，通过 `1.13.2`、`1.16.5`、`1.20.1`、`1.21`、`1.21.4`、`1.21.8`、`1.21.11`、`26.1`、`26.2`、`26.3` 跨版本编译、245 项单元测试及 MC `1.21` 实机端到端视觉闭环验证。
+
 ## 2026-12-03 v1.1.4 修复大工作区同步数据包超 32767 字符断连问题
 
 - **严格遵守 32767 字符线缆上限**：修复 `S2CSessionSyncPayload` 在当前工作区 TOML 超过 32,767 字符（如 42KB）时因上限设为 65,536 而跳过 GZIP 压缩、导致运行环境触发 `EncoderException: String too big (max 32767)` 并踢出客户端的问题；同步收紧 `C2SSessionActionPayload`（增加超限自动 `@p2s-gzip@` 压缩/解压）与 `S2CToolBridgePayload.MAX_RESPONSE_CHARS` 至 `32767`，并为 `encodeLargeJson` 补齐 UTF-8 字节长度校验与安全回退。
