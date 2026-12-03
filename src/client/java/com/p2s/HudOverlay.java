@@ -26,9 +26,6 @@ public final class HudOverlay {
                 return;
             }
             boolean workbenchOpen = P2SClientLifecycleCompat.currentScreen(client) instanceof P2SWorkbenchScreen;
-            if (!workbenchOpen) {
-                BuildViewCaptureManager.onHudRender();
-            }
             if (workbenchOpen || BuildViewCaptureManager.isCapturing()) {
                 return;
             }

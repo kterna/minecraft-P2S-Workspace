@@ -3259,6 +3259,9 @@ public class P2SChatScreen extends P2SScreenBase {
 
     @Override
     public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float delta) {
+        if (com.p2s.preview.BuildViewCaptureManager.shouldSuppressScreenOverlay()) {
+            return;
+        }
         syncChoicePopupRequestState();
         refreshChoiceButtons();
         syncCheckpointNameDraftFromSelection();

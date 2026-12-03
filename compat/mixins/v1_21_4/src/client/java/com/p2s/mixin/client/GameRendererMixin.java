@@ -1,8 +1,10 @@
 package com.p2s.mixin.client;
 
 import com.p2s.P2SWorkbenchScreen;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
 import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -47,5 +49,10 @@ public abstract class GameRendererMixin {
                 .translation((float) vp[0], (float) vp[1], 0f)
                 .mul(base);
         cir.setReturnValue(shifted);
+    }
+
+    @Inject(method = "renderLevel", at = @At("TAIL"))
+    private void p2s$postLevelRenderCapture(DeltaTracker deltaTracker, CallbackInfo ci) {
+        BuildViewCaptureManager.onPostLevelRender();
     }
 }

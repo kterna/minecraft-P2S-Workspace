@@ -1,6 +1,7 @@
 package com.p2s.mixin.client;
 
 import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -19,5 +20,10 @@ public abstract class GameRendererMixin {
         if (OrbitCamera.active()) {
             ci.cancel();
         }
+    }
+
+    @Inject(method = "renderLevel", at = @At("TAIL"))
+    private void p2s$postLevelRenderCapture(CallbackInfo ci) {
+        BuildViewCaptureManager.onPostLevelRender();
     }
 }

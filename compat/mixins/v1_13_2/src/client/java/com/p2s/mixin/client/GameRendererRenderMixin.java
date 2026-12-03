@@ -2,6 +2,7 @@ package com.p2s.mixin.client;
 
 import com.p2s.P2SWorkbenchScreen;
 import com.p2s.compat.P2SWorldRenderCompat;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
 import net.minecraft.client.GlStateManager;
 import net.minecraft.client.render.GameRenderer;
@@ -24,6 +25,11 @@ public abstract class GameRendererRenderMixin {
     )
     private void p2s$afterTranslucent(float partialTick, long finishNanoTime, CallbackInfo info) {
         P2SWorldRenderCompat.fireAfterTranslucent(partialTick);
+    }
+
+    @Inject(method = "renderCenter(FJ)V", at = @At("TAIL"))
+    private void p2s$postLevelRenderCapture(float partialTick, long finishNanoTime, CallbackInfo info) {
+        BuildViewCaptureManager.onPostLevelRender();
     }
 
     @Inject(method = "method_3172(F)V", at = @At("HEAD"), cancellable = true)

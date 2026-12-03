@@ -3,6 +3,7 @@ package com.p2s.mixin.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Matrix4f;
 import com.p2s.P2SWorkbenchScreen;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
@@ -47,5 +48,10 @@ public abstract class GameRendererMixin {
         Matrix4f shifted = Matrix4f.createTranslateMatrix((float) vp[0], (float) vp[1], 0f);
         shifted.multiply(base);
         cir.setReturnValue(shifted);
+    }
+
+    @Inject(method = "renderLevel", at = @At("TAIL"))
+    private void p2s$postLevelRenderCapture(float partialTicks, long finishTimeNano, PoseStack poseStack, CallbackInfo ci) {
+        BuildViewCaptureManager.onPostLevelRender();
     }
 }

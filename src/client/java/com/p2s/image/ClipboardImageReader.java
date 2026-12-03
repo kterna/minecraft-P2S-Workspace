@@ -1,5 +1,7 @@
 package com.p2s.image;
 
+import com.p2s.P2SMod;
+
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
@@ -16,6 +18,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
@@ -65,50 +68,115 @@ public final class ClipboardImageReader {
         return t;
     });
 
-    // Exit codes returned by the Windows PowerShell STA clipboard helper:
+    // Exit codes returned by the Windows PowerShell STA clipboard helper (passed via -EncodedCommand):
     // 0 = image written to P2S_CLIP_OUT, 2 = no image on clipboard, 3 = file too large
-    private static final String WINDOWS_PS_SCRIPT =
-            "$ErrorActionPreference='Stop';"
-            + "Add-Type -AssemblyName System.Windows.Forms;"
-            + "Add-Type -AssemblyName System.Drawing;"
-            + "$out=$env:P2S_CLIP_OUT;"
-            + "$max=[int64]$env:P2S_CLIP_MAX;"
-            + "function Save-ImgFile([string]$p){"
-            + "  if(-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)){ return $false };"
-            + "  $ext=[System.IO.Path]::GetExtension($p).ToLowerInvariant();"
-            + "  if($ext -notin @('.png','.jpg','.jpeg','.bmp','.gif','.webp')){ return $false };"
-            + "  $len=(Get-Item -LiteralPath $p).Length;"
-            + "  if($len -le 0){ return $false };"
-            + "  if($len -gt $max){ exit 3 };"
-            + "  if($ext -in @('.png','.jpg','.jpeg')){"
-            + "    [System.IO.File]::Copy($p,$out,$true); exit 0;"
-            + "  };"
-            + "  try{"
-            + "    $img=[System.Drawing.Image]::FromFile($p);"
-            + "    try{ $img.Save($out,[System.Drawing.Imaging.ImageFormat]::Png); exit 0 } finally { $img.Dispose() }"
-            + "  } catch {"
-            + "    [System.IO.File]::Copy($p,$out,$true); exit 0;"
-            + "  }"
-            + "};"
-            + "if([System.Windows.Forms.Clipboard]::ContainsImage()){"
-            + "  $img=[System.Windows.Forms.Clipboard]::GetImage();"
-            + "  if($null -ne $img){"
-            + "    try{ $img.Save($out,[System.Drawing.Imaging.ImageFormat]::Png); exit 0 } finally { $img.Dispose() }"
-            + "  }"
-            + "};"
-            + "if([System.Windows.Forms.Clipboard]::ContainsFileDropList()){"
-            + "  foreach($f in [System.Windows.Forms.Clipboard]::GetFileDropList()){"
-            + "    Save-ImgFile $f | Out-Null"
-            + "  }"
-            + "};"
-            + "if([System.Windows.Forms.Clipboard]::ContainsText()){"
-            + "  $txt=([System.Windows.Forms.Clipboard]::GetText()).Trim();"
-            + "  if($txt.Length -ge 4 -and $txt.Length -le 520 -and -not $txt.Contains(\"`n\")){"
-            + "    $p=$txt.Trim('\"',\"'\");"
-            + "    Save-ImgFile $p | Out-Null"
-            + "  }"
-            + "};"
-            + "exit 2;";
+    static final String WINDOWS_PS_SCRIPT =
+            "$ErrorActionPreference='Stop'\n"
+            + "Add-Type -AssemblyName System.Windows.Forms\n"
+            + "Add-Type -AssemblyName System.Drawing\n"
+            + "$out=$env:P2S_CLIP_OUT\n"
+            + "$max=[int64]$env:P2S_CLIP_MAX\n"
+            + "function Save-ImgFile([string]$raw){\n"
+            + "  if([string]::IsNullOrWhiteSpace($raw)){ return $false }\n"
+            + "  $p=$raw.Trim().Trim([char]34,[char]39)\n"
+            + "  if($p.StartsWith('file:///',[System.StringComparison]::OrdinalIgnoreCase)){\n"
+            + "    try{ $p=([Uri]$p).LocalPath } catch {}\n"
+            + "  }\n"
+            + "  if(-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)){ return $false }\n"
+            + "  $ext=[System.IO.Path]::GetExtension($p).ToLowerInvariant()\n"
+            + "  if($ext -notin @('.png','.jpg','.jpeg','.bmp','.gif','.webp')){ return $false }\n"
+            + "  $len=(Get-Item -LiteralPath $p).Length\n"
+            + "  if($len -le 0){ return $false }\n"
+            + "  if($len -gt $max){ exit 3 }\n"
+            + "  if($ext -in @('.png','.jpg','.jpeg')){\n"
+            + "    [System.IO.File]::Copy($p,$out,$true); exit 0\n"
+            + "  }\n"
+            + "  try{\n"
+            + "    $img=[System.Drawing.Image]::FromFile($p)\n"
+            + "    try{ $img.Save($out,[System.Drawing.Imaging.ImageFormat]::Png); exit 0 } finally { $img.Dispose() }\n"
+            + "  } catch {\n"
+            + "    [System.IO.File]::Copy($p,$out,$true); exit 0\n"
+            + "  }\n"
+            + "}\n"
+            + "function Save-RawData($obj){\n"
+            + "  if($null -eq $obj){ return }\n"
+            + "  if($obj -is [byte[]]){\n"
+            + "    if($obj.Length -gt $max){ exit 3 }\n"
+            + "    if($obj.Length -ge 8){ [System.IO.File]::WriteAllBytes($out,$obj); exit 0 }\n"
+            + "  } elseif($obj -is [System.IO.Stream]){\n"
+            + "    try{\n"
+            + "      if($obj.CanSeek){ $obj.Position=0 }\n"
+            + "      $ms=New-Object System.IO.MemoryStream\n"
+            + "      try{\n"
+            + "        $obj.CopyTo($ms)\n"
+            + "        $bytes=$ms.ToArray()\n"
+            + "        if($bytes.Length -gt $max){ exit 3 }\n"
+            + "        if($bytes.Length -ge 8){ [System.IO.File]::WriteAllBytes($out,$bytes); exit 0 }\n"
+            + "      } finally { $ms.Dispose() }\n"
+            + "    } finally { $obj.Dispose() }\n"
+            + "  }\n"
+            + "}\n"
+            + "$data=$null\n"
+            + "try{ $data=[System.Windows.Forms.Clipboard]::GetDataObject() } catch {}\n"
+            + "if($null -ne $data){\n"
+            + "  foreach($fmt in @('PNG','image/png','image/jpeg','JFIF')){\n"
+            + "    try{\n"
+            + "      if($data.GetDataPresent($fmt)){\n"
+            + "        Save-RawData ($data.GetData($fmt))\n"
+            + "      }\n"
+            + "    } catch {}\n"
+            + "  }\n"
+            + "}\n"
+            + "try{\n"
+            + "  if([System.Windows.Forms.Clipboard]::ContainsImage()){\n"
+            + "    $img=[System.Windows.Forms.Clipboard]::GetImage()\n"
+            + "    if($null -ne $img){\n"
+            + "      try{ $img.Save($out,[System.Drawing.Imaging.ImageFormat]::Png); exit 0 } finally { $img.Dispose() }\n"
+            + "    }\n"
+            + "  }\n"
+            + "} catch {}\n"
+            + "try{\n"
+            + "  Add-Type -AssemblyName PresentationCore\n"
+            + "  if([System.Windows.Clipboard]::ContainsImage()){\n"
+            + "    $bmp=[System.Windows.Clipboard]::GetImage()\n"
+            + "    if($null -ne $bmp){\n"
+            + "      $enc=New-Object System.Windows.Media.Imaging.PngBitmapEncoder\n"
+            + "      $enc.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($bmp))\n"
+            + "      $fs=[System.IO.File]::Open($out,[System.IO.FileMode]::Create)\n"
+            + "      try{ $enc.Save($fs) } finally { $fs.Dispose() }\n"
+            + "      if((Get-Item -LiteralPath $out).Length -gt 0){ exit 0 }\n"
+            + "    }\n"
+            + "  }\n"
+            + "} catch {}\n"
+            + "try{\n"
+            + "  if([System.Windows.Forms.Clipboard]::ContainsFileDropList()){\n"
+            + "    foreach($f in [System.Windows.Forms.Clipboard]::GetFileDropList()){\n"
+            + "      Save-ImgFile $f | Out-Null\n"
+            + "    }\n"
+            + "  }\n"
+            + "} catch {}\n"
+            + "if($null -ne $data){\n"
+            + "  try{\n"
+            + "    if($data.GetDataPresent('HTML Format')){\n"
+            + "      $html=[string]$data.GetData('HTML Format')\n"
+            + "      $m=[regex]::Match($html,'src=[\"'']?(file:///[^\"''>\\s]+)',[System.Text.RegularExpressions.RegexOptions]::IgnoreCase)\n"
+            + "      if($m.Success){ Save-ImgFile $m.Groups[1].Value | Out-Null }\n"
+            + "    }\n"
+            + "  } catch {}\n"
+            + "}\n"
+            + "try{\n"
+            + "  if([System.Windows.Forms.Clipboard]::ContainsText()){\n"
+            + "    $txt=([System.Windows.Forms.Clipboard]::GetText()).Trim()\n"
+            + "    if($txt.Length -ge 4 -and $txt.Length -le 520 -and -not $txt.Contains([char]10)){\n"
+            + "      Save-ImgFile $txt | Out-Null\n"
+            + "    }\n"
+            + "  }\n"
+            + "} catch {}\n"
+            + "exit 2\n";
+
+    static String encodePowerShellUtf16Le(String script) {
+        return Base64.getEncoder().encodeToString((script == null ? "" : script).getBytes(StandardCharsets.UTF_16LE));
+    }
 
     private ClipboardImageReader() {
     }
@@ -136,7 +204,7 @@ public final class ClipboardImageReader {
                             if (png != null && png.length > 0) {
                                 return Result.ok(png);
                             }
-                            return Result.error("Failed to encode clipboard image");
+                            // Fall through to OS native clipboard helpers (e.g. async ToolkitImage / DIBv5).
                         }
                     }
                     if (t.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
@@ -203,30 +271,28 @@ public final class ClipboardImageReader {
 
     private static Result readWindowsClipboardImage() {
         Path tmp = null;
+        Path logTmp = null;
         Process proc = null;
         try {
             tmp = Files.createTempFile("p2s-clip-", ".bin");
+            logTmp = Files.createTempFile("p2s-clip-log-", ".txt");
+            String encoded = encodePowerShellUtf16Le(WINDOWS_PS_SCRIPT);
             ProcessBuilder pb = new ProcessBuilder(
                     "powershell.exe",
                     "-NoProfile",
                     "-NonInteractive",
                     "-STA",
                     "-WindowStyle", "Hidden",
-                    "-Command", WINDOWS_PS_SCRIPT
+                    "-EncodedCommand", encoded
             );
             pb.environment().put("P2S_CLIP_OUT", tmp.toAbsolutePath().toString());
             pb.environment().put("P2S_CLIP_MAX", Integer.toString(ClientImageStore.MAX_RAW_BYTES));
             pb.redirectErrorStream(true);
+            pb.redirectOutput(logTmp.toFile());
             proc = pb.start();
-            // Drain output so child never blocks on pipe buffer.
-            try (InputStream in = proc.getInputStream()) {
-                byte[] buf = new byte[1024];
-                while (in.read(buf) >= 0) {
-                    // discard
-                }
-            }
-            if (!proc.waitFor(5000, TimeUnit.MILLISECONDS)) {
+            if (!proc.waitFor(10000, TimeUnit.MILLISECONDS)) {
                 proc.destroyForcibly();
+                P2SMod.LOGGER.warn("Windows clipboard helper timed out after 10s");
                 return null;
             }
             int code = proc.exitValue();
@@ -242,8 +308,16 @@ public final class ClipboardImageReader {
                     return Result.ok(bytes);
                 }
             }
+            if (code != 2 && Files.isRegularFile(logTmp)) {
+                String outText = new String(Files.readAllBytes(logTmp), StandardCharsets.UTF_8).trim();
+                if (!outText.isEmpty()) {
+                    String snippet = outText.length() > 300 ? outText.substring(0, 300) : outText;
+                    P2SMod.LOGGER.warn("Windows clipboard helper exited with code {}: {}", code, snippet);
+                }
+            }
             return null;
         } catch (Throwable ex) {
+            P2SMod.LOGGER.warn("Windows clipboard helper failed: {}", ex.getMessage());
             return null;
         } finally {
             if (proc != null) {
@@ -252,6 +326,12 @@ public final class ClipboardImageReader {
             if (tmp != null) {
                 try {
                     Files.deleteIfExists(tmp);
+                } catch (Throwable ignored) {
+                }
+            }
+            if (logTmp != null) {
+                try {
+                    Files.deleteIfExists(logTmp);
                 } catch (Throwable ignored) {
                 }
             }
@@ -382,8 +462,14 @@ public final class ClipboardImageReader {
             if (image instanceof BufferedImage) {
                 buffered = (BufferedImage) image;
             } else {
-                int w = image.getWidth(null);
-                int h = image.getHeight(null);
+                // Ensure async ToolkitImage loads dimensions/pixels before reading width/height
+                javax.swing.ImageIcon loaded = new javax.swing.ImageIcon(image);
+                int w = loaded.getIconWidth();
+                int h = loaded.getIconHeight();
+                if (w <= 0 || h <= 0) {
+                    w = image.getWidth(null);
+                    h = image.getHeight(null);
+                }
                 if (w <= 0 || h <= 0) {
                     return null;
                 }

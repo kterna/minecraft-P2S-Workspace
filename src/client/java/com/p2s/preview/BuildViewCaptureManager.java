@@ -156,6 +156,15 @@ public final class BuildViewCaptureManager {
         return ACTIVE_JOB.get() != null;
     }
 
+    /**
+     * Returns true while a live 3D capture job is actively framing or reading back pixels,
+     * so Studio screens skip drawing opaque/glass UI overlays onto the capture frame.
+     */
+    public static boolean shouldSuppressScreenOverlay() {
+        ActiveJob job = ACTIVE_JOB.get();
+        return job != null && !job.future.isDone();
+    }
+
     public static boolean showBoundsDuringCapture() {
         ActiveJob job = ACTIVE_JOB.get();
         return job != null && job.request.showBounds();
@@ -296,21 +305,32 @@ public final class BuildViewCaptureManager {
         }
     }
 
-    /** Called at the very start of P2SWorkbenchScreen.p2sRender, before any Studio UI or blur draws. */
-    public static void onPreScreenRender(int guiWidth, int guiHeight) {
-        stepRenderFrame(guiWidth, guiHeight, false);
-    }
-
-    /** Called at the start of HudOverlay when P2SWorkbenchScreen is not open. */
-    public static void onHudRender() {
+    /**
+     * Called directly from GameRendererMixin at the TAIL of world rendering (renderLevel),
+     * right after the 3D scene finishes and strictly BEFORE any HUD, blur, or Screen UI draws.
+     */
+    public static void onPostLevelRender() {
+        ActiveJob job = ACTIVE_JOB.get();
+        if (job == null) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null) {
+        if (mc == null || mc.level == null) {
             return;
         }
         int gw = Math.max(1, P2SGfx.guiScaledWidth(mc));
         int gh = Math.max(1, P2SGfx.guiScaledHeight(mc));
-        boolean trimHud = !P2SClientLifecycleCompat.isHideGui(mc);
-        stepRenderFrame(gw, gh, trimHud);
+        stepRenderFrame(gw, gh, false);
+    }
+
+    /** Legacy hook retained as no-op fallback if called externally; capture now drives from renderLevel TAIL. */
+    public static void onPreScreenRender(int guiWidth, int guiHeight) {
+        // Driven from GameRendererMixin renderLevel TAIL so no HUD/UI can ever contaminate the capture.
+    }
+
+    /** Legacy hook retained as no-op fallback if called externally; capture now drives from renderLevel TAIL. */
+    public static void onHudRender() {
+        // Driven from GameRendererMixin renderLevel TAIL so no HUD/UI can ever contaminate the capture.
     }
 
     private static void stepRenderFrame(int guiWidth, int guiHeight, boolean trimHudMargins) {

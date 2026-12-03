@@ -34,20 +34,40 @@ import java.util.TreeMap;
 public final class WbFilesView {
     private enum PromptMode { NONE, CREATE_FILE, RENAME_FILE }
 
+    private static final class CachedToml {
+        final String text;
+        final String serverRevision;
+        final String requestedRevision;
+
+        CachedToml(String text, String serverRevision, String requestedRevision) {
+            this.text = text;
+            this.serverRevision = serverRevision == null ? "" : serverRevision;
+            this.requestedRevision = requestedRevision == null ? "" : requestedRevision;
+        }
+
+        boolean matchesRevision(String expectedRev) {
+            String rev = expectedRev == null ? "" : expectedRev;
+            return rev.equals(requestedRevision) || rev.equals(serverRevision);
+        }
+    }
+
     private final Font font;
     private final P2SThemedEditBox promptBox;
     private final P2SMultiLineTextEditor inlineEditor;
     private final Set<String> collapsedFolders = new HashSet<>();
-    private final Map<String, String> tomlCache = new HashMap<>();
+    private final Map<String, CachedToml> tomlCache = new HashMap<>();
     private final Set<String> loadingPaths = new HashSet<>();
+    private final Map<String, Long> fetchFailedAtMs = new HashMap<>();
 
     private PromptMode promptMode = PromptMode.NONE;
     private boolean editing;
+    private boolean saving;
     private String editingPath = "";
     private String editingBaseRevision = "";
     private String lastProjectId = "";
     private String statusMsg = "";
     private String statusColorField = "muted";
+    private long lastCodeClickMs;
 
     private int treeScroll;
     private int treeMaxScroll;
@@ -56,6 +76,7 @@ public final class WbFilesView {
 
     private int treeX, treeY, treeW, treeH;
     private int codeX, codeY, codeW, codeH;
+    private int codeBodyY, codeBodyH;
 
     public WbFilesView(Font font) {
         this.font = font;
@@ -102,7 +123,9 @@ public final class WbFilesView {
         if (!currentProjectId.equals(lastProjectId)) {
             tomlCache.clear();
             loadingPaths.clear();
+            fetchFailedAtMs.clear();
             editing = false;
+            saving = false;
             editingPath = "";
             editingBaseRevision = "";
             lastProjectId = currentProjectId;
@@ -276,18 +299,18 @@ public final class WbFilesView {
             rightCursor -= cancelW;
             WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, cancelW, 18,
                     P2SI18n.tr("screen.p2s.wb.cancel").getString(),
-                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
+                    null, WbUi.ButtonStyle.GHOST, !saving, false, null, () -> {
                         editing = false;
                         inlineEditor.setFocused(false);
                     });
             rightCursor -= saveW + 4;
             WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, saveW, 18,
                     P2SI18n.tr("screen.p2s.wb.files.stage_save").getString(),
-                    WbIcons.Icon.CHECK, WbUi.ButtonStyle.PRIMARY, !ClientAgentManager.isAgentRunning(), false, null,
+                    WbIcons.Icon.CHECK, WbUi.ButtonStyle.PRIMARY, !saving && !ClientAgentManager.isAgentRunning(), false, null,
                     () -> saveInlineEdits(selectedPath));
         } else {
-            String loadedText = resolveCachedOrFetch(selectedPath);
-            boolean canEdit = !ClientAgentManager.isAgentRunning() && loadedText != null;
+            CachedToml cached = resolveCachedOrFetch(selectedPath);
+            boolean canEdit = !ClientAgentManager.isAgentRunning() && cached != null;
             int editW = 68;
             rightCursor -= editW;
             WbUi.button(gfx, regions, font, mx, my, rightCursor, codeY + 4, editW, 18,
@@ -303,12 +326,15 @@ public final class WbFilesView {
         int footH = statusMsg.isEmpty() ? 0 : 18;
         int bodyY = codeY + hdrH + 3;
         int bodyH = Math.max(40, codeH - hdrH - 6 - footH);
+        codeBodyY = bodyY;
+        codeBodyH = bodyH;
 
         if (isEditingThis) {
             inlineEditor.setBounds(codeX + 4, bodyY, codeW - 8, bodyH);
             inlineEditor.render(gfx);
         } else {
-            String text = resolveCachedOrFetch(selectedPath);
+            CachedToml cached = resolveCachedOrFetch(selectedPath);
+            String text = cached == null ? null : cached.text;
             if (text == null) {
                 gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.review.loading").getString(), codeX + 10, bodyY + 10, WbUi.c("muted"), false);
             } else {
@@ -321,8 +347,10 @@ public final class WbFilesView {
                 gfx.enableScissor(codeX + 1, bodyY, codeX + codeW - 1, bodyY + bodyH);
                 int ry = bodyY + 2 - codeScroll;
                 int gutterW = 32;
-                WbUi.rect(gfx, codeX + 1, bodyY, gutterW, bodyH, WbUi.c("inset"));
-                gfx.fill(codeX + gutterW + 1, bodyY, codeX + gutterW + 2, bodyY + bodyH, WbUi.c("line"));
+                int gutterBg = WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("inset"), 54, 112) : WbUi.c("inset");
+                WbUi.rect(gfx, codeX + 1, bodyY, gutterW, bodyH, gutterBg);
+                gfx.fill(codeX + gutterW + 1, bodyY, codeX + gutterW + 2, bodyY + bodyH,
+                        WbUi.isLiquidGlass() ? WbUi.glassDividerColor() : WbUi.c("line"));
                 for (int i = 0; i < lines.length; i++) {
                     if (ry + rowH >= bodyY && ry <= bodyY + bodyH) {
                         gfx.drawString(font, Integer.toString(i + 1), codeX + 6, ry + 1, WbUi.c("faint"), false);
@@ -333,6 +361,16 @@ public final class WbFilesView {
                 }
                 gfx.disableScissor();
                 WbUi.drawScrollbar(gfx, codeX + codeW - 4, bodyY, bodyH, bodyH, totalH, codeScroll);
+                final String pathToEdit = selectedPath;
+                regions.addClick(codeX + 2, bodyY, Math.max(0, codeW - 8), bodyH, () -> {
+                    long now = System.currentTimeMillis();
+                    if (now - lastCodeClickMs <= 420L && !ClientAgentManager.isAgentRunning()) {
+                        lastCodeClickMs = 0L;
+                        beginInlineEdit(pathToEdit);
+                    } else {
+                        lastCodeClickMs = now;
+                    }
+                });
             }
         }
 
@@ -352,7 +390,8 @@ public final class WbFilesView {
     }
 
     private void beginInlineEdit(String path) {
-        String initial = resolveCachedOrFetch(path);
+        CachedToml cached = resolveCachedOrFetch(path);
+        String initial = cached == null ? null : cached.text;
         if (initial == null) {
             statusMsg = P2SI18n.tr("screen.p2s.wb.review.loading").getString();
             statusColorField = "warning";
@@ -364,8 +403,11 @@ public final class WbFilesView {
             return;
         }
         editingPath = path;
-        editingBaseRevision = effectiveRevision(path);
+        editingBaseRevision = !P2SBackport.isBlank(cached.serverRevision) ? cached.serverRevision : effectiveRevision(path);
         editing = true;
+        if (codeW > 12 && codeBodyH > 28) {
+            inlineEditor.setBounds(codeX + 4, codeBodyY, codeW - 8, codeBodyH);
+        }
         inlineEditor.setText(initial);
         inlineEditor.setFocused(true);
         statusMsg = P2SI18n.tr("screen.p2s.wb.files.editing_hint").getString();
@@ -373,6 +415,9 @@ public final class WbFilesView {
     }
 
     private void saveInlineEdits(String path) {
+        if (saving) {
+            return;
+        }
         String baseRev = !P2SBackport.isBlank(editingBaseRevision) ? editingBaseRevision : effectiveRevision(path);
         String edited = inlineEditor.getText();
         JsonObject args = new JsonObject();
@@ -382,10 +427,18 @@ public final class WbFilesView {
             args.addProperty("base_revision", baseRev);
         }
         args.addProperty("intent", "Inline edit in Studio Files");
+        saving = true;
         statusMsg = P2SI18n.tr("screen.p2s.chat.context.status.saving_workspace").getString();
         statusColorField = "muted";
 
-        ClientToolBridge.call("stage_workspace_file", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+        ClientToolBridge.call("stage_workspace_file", args).whenComplete((res, ex) -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+            saving = false;
+            if (ex != null) {
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                statusMsg = cause.getMessage() == null ? "Save failed" : cause.getMessage();
+                statusColorField = "danger";
+                return;
+            }
             if (res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
                 String err = res != null && res.has("error") ? res.get("error").getAsString() : "Save failed";
                 statusMsg = err;
@@ -393,15 +446,17 @@ public final class WbFilesView {
                 return;
             }
             evictCacheForPath(path);
-            String nextRev = res.has("revision") && res.get("revision").isJsonPrimitive()
-                    ? res.get("revision").getAsString()
-                    : (res.has("staged_revision") && res.get("staged_revision").isJsonPrimitive()
-                            ? res.get("staged_revision").getAsString()
+            String nextRev = res.has("staged_revision") && res.get("staged_revision").isJsonPrimitive()
+                    && !P2SBackport.isBlank(res.get("staged_revision").getAsString())
+                    ? res.get("staged_revision").getAsString()
+                    : (res.has("revision") && res.get("revision").isJsonPrimitive()
+                            ? res.get("revision").getAsString()
                             : effectiveRevision(path));
-            tomlCache.put(cacheKey(path, nextRev), edited);
+            tomlCache.put(pathKey(path), new CachedToml(edited, nextRev, nextRev));
             ClientSessionState.setWorkspaceFileToml(path, edited);
             editing = false;
             editingBaseRevision = "";
+            inlineEditor.setFocused(false);
             statusMsg = P2SI18n.tr("screen.p2s.wb.files.staged_ok").getString();
             statusColorField = "success";
             ClientServerBridge.sendSessionAction("session_select_workspace", path);
@@ -482,29 +537,33 @@ public final class WbFilesView {
         return !P2SBackport.isBlank(wf.pendingRevision()) ? wf.pendingRevision() : (wf.revision() == null ? "" : wf.revision());
     }
 
-    private String cacheKey(String path, String revision) {
+    private String pathKey(String path) {
         String pid = ClientSessionState.getProjectId() == null ? "" : ClientSessionState.getProjectId();
-        String rev = revision == null ? "" : revision;
-        return pid + "|" + path + "|" + rev;
+        return pid + "|" + (path == null ? "" : path);
     }
 
     private void evictCacheForPath(String path) {
         if (path == null) {
             return;
         }
-        String needle = "|" + path + "|";
-        tomlCache.keySet().removeIf(k -> k != null && k.contains(needle));
-        loadingPaths.removeIf(k -> k != null && k.contains(needle));
+        String pKey = pathKey(path);
+        tomlCache.remove(pKey);
+        loadingPaths.remove(pKey);
+        fetchFailedAtMs.remove(pKey);
     }
 
-    private String resolveCachedOrFetch(String path) {
+    private CachedToml resolveCachedOrFetch(String path) {
         String rev = effectiveRevision(path);
-        String key = cacheKey(path, rev);
-        if (tomlCache.containsKey(key)) {
-            return tomlCache.get(key);
+        String pKey = pathKey(path);
+        CachedToml cached = tomlCache.get(pKey);
+        if (cached != null && cached.matchesRevision(rev)) {
+            return cached;
         }
-        fetchTomlAsync(path, false);
-        return null;
+        Long failedAt = fetchFailedAtMs.get(pKey);
+        if (failedAt == null || (System.currentTimeMillis() - failedAt) > 1500L) {
+            fetchTomlAsync(path, false);
+        }
+        return cached;
     }
 
     private void fetchTomlAsync(String path, boolean force) {
@@ -512,18 +571,33 @@ public final class WbFilesView {
             return;
         }
         String expectedRev = effectiveRevision(path);
-        String key = cacheKey(path, expectedRev);
-        if (!force && loadingPaths.contains(key)) {
+        String pKey = pathKey(path);
+        if (!force && loadingPaths.contains(pKey)) {
             return;
         }
-        loadingPaths.add(key);
+        loadingPaths.add(pKey);
+        fetchFailedAtMs.remove(pKey);
         JsonObject args = new JsonObject();
         args.addProperty("path", path);
         args.addProperty("committed", false);
         // Use workspace_text (full untruncated TOML + exact staged_revision) instead of read_workspace_file's 12k preview.
-        ClientToolBridge.call("workspace_text", args).thenAccept(res -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
-            loadingPaths.remove(key);
-            if (res == null || (res.has("ok") && !res.get("ok").getAsBoolean())) return;
+        ClientToolBridge.call("workspace_text", args).whenComplete((res, ex) -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+            loadingPaths.remove(pKey);
+            if (ex != null) {
+                fetchFailedAtMs.put(pKey, System.currentTimeMillis());
+                Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                statusMsg = cause.getMessage() == null ? "Failed loading workspace file" : cause.getMessage();
+                statusColorField = "danger";
+                return;
+            }
+            if (res == null || (res.has("ok") && !res.get("ok").getAsBoolean())) {
+                fetchFailedAtMs.put(pKey, System.currentTimeMillis());
+                if (res != null && res.has("error") && res.get("error").isJsonPrimitive()) {
+                    statusMsg = res.get("error").getAsString();
+                    statusColorField = "danger";
+                }
+                return;
+            }
             String toml = res.has("workspace_toml") && res.get("workspace_toml").isJsonPrimitive()
                     ? res.get("workspace_toml").getAsString()
                     : null;
@@ -541,8 +615,7 @@ public final class WbFilesView {
                 } else {
                     returnedRev = expectedRev;
                 }
-                // Cache strictly under the returned revision so pending TOML never pollutes the committed revision key.
-                tomlCache.put(cacheKey(path, returnedRev), toml);
+                tomlCache.put(pKey, new CachedToml(toml, returnedRev, expectedRev));
                 ClientSessionState.setWorkspaceFileToml(path, toml);
             }
         }));
@@ -599,6 +672,12 @@ public final class WbFilesView {
             }
         }
         if (editing && inlineEditor.isFocused()) {
+            if (P2SInputCompat.hasControlDown() && keyCode == 83) { // GLFW_KEY_S
+                if (!saving && !ClientAgentManager.isAgentRunning() && !P2SBackport.isBlank(editingPath)) {
+                    saveInlineEdits(editingPath);
+                }
+                return true;
+            }
             if (keyCode == P2SInputCompat.KEY_ESCAPE) {
                 editing = false;
                 inlineEditor.setFocused(false);

@@ -3,6 +3,7 @@ package com.p2s.mixin.client;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.p2s.P2SWorkbenchScreen;
 import com.p2s.compat.P2SWorldRenderCompat;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
@@ -31,6 +32,11 @@ public abstract class GameRendererMixin {
     )
     private void p2s$afterTranslucent(float partialTick, long finishNanoTime, CallbackInfo info) {
         P2SWorldRenderCompat.fireAfterTranslucent(this.mainCamera);
+    }
+
+    @Inject(method = "render(FJ)V", at = @At("TAIL"))
+    private void p2s$postLevelRenderCapture(float partialTick, long finishNanoTime, CallbackInfo info) {
+        BuildViewCaptureManager.onPostLevelRender();
     }
 
     @Inject(method = "renderItemInHand(Lnet/minecraft/client/Camera;F)V", at = @At("HEAD"), cancellable = true)

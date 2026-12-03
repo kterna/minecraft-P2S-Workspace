@@ -1015,7 +1015,7 @@ public final class SessionManager {
     private static JsonObject handleStageWorkspaceFile(ServerPlayer player, JsonObject args) {
         Session session = sessions.get(player.getUUID());
         ProjectPersistence.ProjectRecord project = currentProject(player, session);
-        if (project == null || session == null) {
+        if (project == null) {
             return buildToolErrorKey("stage_workspace_file", "message.p2s.session.no_active_project");
         }
         String dimError = verifyProjectDimension(player, project);
@@ -1087,7 +1087,9 @@ public final class SessionManager {
             if (creating) {
                 workspace.createdByStage = false;
                 project.workspaceFiles.put(path, workspace);
-                session.selectedWorkspacePath = workspace.path;
+                if (session != null) {
+                    session.selectedWorkspacePath = workspace.path;
+                }
                 saveProject(project);
             }
             JsonObject unchanged = buildToolSuccess("stage_workspace_file");
@@ -1217,8 +1219,10 @@ public final class SessionManager {
         workspace.pendingPatch = null;
         workspace.createdByStage = false;
         addCheckpoint(workspace, "apply:" + commit.summary, revAfter);
-        session.runtimeState = RuntimeState.IDLE;
-        session.selectedWorkspacePath = workspace.path;
+        if (session != null) {
+            session.runtimeState = RuntimeState.IDLE;
+            session.selectedWorkspacePath = workspace.path;
+        }
         try {
             saveProject(project);
         } catch (RuntimeException e) {

@@ -210,8 +210,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
-        // Capture pure 3D world frames before any Studio blur or UI overlays are drawn.
-        BuildViewCaptureManager.onPreScreenRender(this.width, this.height);
+        // While BuildViewCaptureManager is capturing pure 3D world frames at renderLevel TAIL,
+        // skip drawing Studio overlays so no async GPU readback, shader pass, or mod hook can ever
+        // leak Workbench UI pixels into the captured architectural views.
+        if (BuildViewCaptureManager.shouldSuppressScreenOverlay()) {
+            return;
+        }
         if (!resizingPreview) {
             LiquidGlassBackdropBlur.requestCaptureIfNeeded(false);
         }

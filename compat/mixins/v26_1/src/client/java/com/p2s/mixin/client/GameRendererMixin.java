@@ -1,6 +1,8 @@
 package com.p2s.mixin.client;
 
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Matrix4fc;
@@ -18,5 +20,10 @@ public abstract class GameRendererMixin {
         if (OrbitCamera.active()) {
             ci.cancel();
         }
+    }
+
+    @Inject(method = "renderLevel", at = @At("TAIL"))
+    private void p2s$postLevelRenderCapture(DeltaTracker deltaTracker, CallbackInfo ci) {
+        BuildViewCaptureManager.onPostLevelRender();
     }
 }
