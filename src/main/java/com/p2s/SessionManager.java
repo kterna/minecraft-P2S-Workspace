@@ -40,7 +40,7 @@ public final class SessionManager {
     private static final int MAX_PREVIEW_OPERATION_LINES = 40;
     private static final int MAX_PREVIEW_WARNING_LINES = 20;
     private static final int MAX_CHECKPOINTS = 24;
-    private static final int MAX_WORKSPACE_FILES = 128;
+    private static final int MAX_WORKSPACE_FILES = 512;
     private static final String DEFAULT_PROJECT_NAME = "Current Project";
 
     private SessionManager() {

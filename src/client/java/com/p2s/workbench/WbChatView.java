@@ -14,6 +14,8 @@ import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.image.ClientImageStore;
 import com.p2s.image.ClipboardImageReader;
 import com.p2s.screen.widget.P2SThemedEditBox;
+import com.p2s.store.MemoryStore;
+import com.p2s.store.SkillStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 
@@ -36,7 +38,23 @@ public final class WbChatView {
         void openProjects();
         void openLightbox(String imageId);
         void openInImageStudio(String imageId);
+        void openKnowledgeSkills();
+        void openKnowledgeMemory();
         void toast(String message);
+    }
+
+    private static final class SlashOption {
+        final String command;
+        final String subtitle;
+        final boolean fillOnly;
+        final String skillId;
+
+        SlashOption(String command, String subtitle, boolean fillOnly, String skillId) {
+            this.command = command;
+            this.subtitle = subtitle;
+            this.fillOnly = fillOnly;
+            this.skillId = skillId;
+        }
     }
 
     private final Font font;
@@ -49,6 +67,8 @@ public final class WbChatView {
 
     private boolean thinkingExpanded;
     private boolean atPickerOpen;
+    private int slashSelectedIdx;
+    private String slashDismissedText = "";
     private int scrollOffset;
     private int maxScroll;
     private boolean stickToBottom = true;
@@ -193,6 +213,11 @@ public final class WbChatView {
             // Clicking anywhere outside the picker dismisses it before underlying controls fire.
             regions.addClick(x, y, w, h, () -> atPickerOpen = false);
             renderAtPickerPopup(gfx, regions, x + 8, cursorY - 2, Math.min(260, w - 24), mx, my);
+        } else if (isSlashPickerActive()) {
+            List<SlashOption> slashOptions = buildSlashOptions(inputBox.getValue());
+            if (!slashOptions.isEmpty()) {
+                renderSlashPickerPopup(gfx, regions, x + 8, cursorY - 2, Math.min(340, w - 24), slashOptions, mx, my, callbacks);
+            }
         }
     }
 
@@ -972,7 +997,7 @@ public final class WbChatView {
         WbUi.button(gfx, regions, font, mx, my, boxX + boxW + 4, curY + 1, sendW, 20,
                 sendLabel, WbIcons.Icon.SEND,
                 running ? WbUi.ButtonStyle.ACCENT_OUTLINE : WbUi.ButtonStyle.PRIMARY,
-                canSend, false, null, this::submitComposer);
+                canSend, false, null, () -> submitComposer(callbacks));
 
         // Context usage mini bar at bottom of composer
         int footY = curY + 25;
@@ -1023,10 +1048,182 @@ public final class WbChatView {
         }
     }
 
-    private void submitComposer() {
+    private boolean isSlashPickerActive() {
+        if (!P2SWidgetCompat.isVisible(inputBox) || !P2SWidgetCompat.isFocused(inputBox)) {
+            return false;
+        }
+        String raw = inputBox.getValue();
+        if (raw == null || !raw.startsWith("/") || raw.contains(" ")) {
+            return false;
+        }
+        return !raw.equals(slashDismissedText);
+    }
+
+    private List<SlashOption> buildSlashOptions(String rawInput) {
+        String q = rawInput == null ? "/" : rawInput.trim().toLowerCase(Locale.ROOT);
+        List<SlashOption> all = new ArrayList<>();
+        all.add(new SlashOption("/skills", P2SI18n.tr("screen.p2s.wb.chat.slash.skills").getString(), false, ""));
+        all.add(new SlashOption("/memory", P2SI18n.tr("screen.p2s.wb.chat.slash.memory").getString(), false, ""));
+        all.add(new SlashOption("/remember ", P2SI18n.tr("screen.p2s.wb.chat.slash.remember").getString(), true, ""));
+        String activeSkill = SkillStore.activeSkillId();
+        for (SkillStore.SkillMeta meta : SkillStore.listSkills()) {
+            if (meta == null || P2SBackport.isBlank(meta.id())) continue;
+            boolean active = meta.id().equals(activeSkill);
+            String desc = !P2SBackport.isBlank(meta.description()) ? meta.description() : meta.name();
+            String sub = (active ? "★ " : "") + desc;
+            all.add(new SlashOption("/skill:" + meta.id(), sub, false, meta.id()));
+        }
+        List<SlashOption> filtered = new ArrayList<>();
+        for (SlashOption opt : all) {
+            if (q.equals("/") || opt.command.toLowerCase(Locale.ROOT).startsWith(q)
+                    || opt.command.toLowerCase(Locale.ROOT).contains(q.substring(1))) {
+                filtered.add(opt);
+            }
+        }
+        return filtered;
+    }
+
+    private void renderSlashPickerPopup(
+            P2SGfx gfx,
+            WbUi.Regions regions,
+            int x,
+            int bottomY,
+            int w,
+            List<SlashOption> options,
+            double mx,
+            double my,
+            Callbacks callbacks
+    ) {
+        int count = Math.min(8, options.size());
+        if (slashSelectedIdx >= count) slashSelectedIdx = Math.max(0, count - 1);
+        if (slashSelectedIdx < 0) slashSelectedIdx = 0;
+        int rowH = 19;
+        int popH = Math.max(28, count * rowH + 22);
+        int topY = Math.max(40, bottomY - popH);
+        WbUi.popupCard(gfx, x, topY, w, popH, "panel", "accent");
+        regions.addClick(x, topY, w, popH, () -> {});
+        gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.chat.slash.header").getString(), x + 8, topY + 5, WbUi.c("accent"), false);
+
+        int ry = topY + 20;
+        for (int i = 0; i < count; i++) {
+            SlashOption opt = options.get(i);
+            boolean sel = (i == slashSelectedIdx);
+            boolean hov = WbUi.isHovered(mx, my, x + 4, ry, w - 8, rowH - 1);
+            WbUi.box(gfx, x + 4, ry, w - 8, rowH - 2,
+                    sel ? WbUi.c("selected") : (hov ? WbUi.c("hover") : WbUi.c("inset")),
+                    sel ? WbUi.c("accent") : WbUi.c("line"));
+            int cmdW = font.width(opt.command.trim());
+            gfx.drawString(font, opt.command.trim(), x + 9, ry + 5, sel ? WbUi.c("accent") : WbUi.c("text"), false);
+            int subX = x + 16 + cmdW;
+            int subAvail = x + w - 10 - subX;
+            if (subAvail > 24) {
+                gfx.drawString(font, WbUi.clip(font, opt.subtitle, subAvail), subX, ry + 5, WbUi.c("muted"), false);
+            }
+            final SlashOption picked = opt;
+            regions.addClick(x + 4, ry, w - 8, rowH - 2, () -> applySlashOption(picked, callbacks));
+            ry += rowH;
+        }
+    }
+
+    private void applySlashOption(SlashOption opt, Callbacks callbacks) {
+        if (opt == null) {
+            return;
+        }
+        slashDismissedText = "";
+        slashSelectedIdx = 0;
+        if (opt.fillOnly) {
+            inputBox.setValue(opt.command);
+            P2SWidgetCompat.moveCursorToEnd(inputBox, false);
+            P2SWidgetCompat.setFocused(inputBox, true);
+            return;
+        }
+        inputBox.setValue("");
+        executeSlashCommand(opt.command, callbacks);
+    }
+
+    /** Handles client-side pi-style slash commands; returns true if fully consumed without sending to LLM. */
+    private boolean executeSlashCommand(String rawText, Callbacks callbacks) {
+        String trimmed = rawText == null ? "" : rawText.trim();
+        if (!trimmed.startsWith("/")) {
+            return false;
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if ("/skills".equals(lower) || "/skill".equals(lower)) {
+            if (callbacks != null) callbacks.openKnowledgeSkills();
+            return true;
+        }
+        if ("/memory".equals(lower) || "/memories".equals(lower) || "/mem".equals(lower)) {
+            if (callbacks != null) callbacks.openKnowledgeMemory();
+            return true;
+        }
+        if (lower.startsWith("/remember")) {
+            String body = trimmed.substring("/remember".length()).trim();
+            if (body.isEmpty()) {
+                if (callbacks != null) callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.slash.remember_usage").getString());
+                return true;
+            }
+            boolean forceGlobal = false;
+            if (body.toLowerCase(Locale.ROOT).startsWith("global:")) {
+                forceGlobal = true;
+                body = body.substring("global:".length()).trim();
+            }
+            String projId = ClientSessionState.getProjectId();
+            boolean useGlobal = forceGlobal || P2SBackport.isBlank(projId);
+            MemoryStore.UpsertResult res = useGlobal
+                    ? MemoryStore.upsertGlobal(null, "", body, P2SClientConfig.getPersistentMemoryMaxGlobalEntries())
+                    : MemoryStore.upsertProject(null, projId, "", body, P2SClientConfig.getPersistentMemoryMaxProjectEntries());
+            if (callbacks != null) {
+                if (res != null && res.ok()) {
+                    callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.slash.remembered",
+                            useGlobal ? "G" : "P", res.key()).getString());
+                } else {
+                    callbacks.toast(res != null && !P2SBackport.isBlank(res.error()) ? res.error() : "Failed saving memory");
+                }
+            }
+            return true;
+        }
+        if (lower.startsWith("/skill:")) {
+            String rest = trimmed.substring("/skill:".length()).trim();
+            int sp = rest.indexOf(' ');
+            String targetId = (sp >= 0 ? rest.substring(0, sp) : rest).trim();
+            String trailingPrompt = sp >= 0 ? rest.substring(sp + 1).trim() : "";
+            if (targetId.isEmpty()) {
+                if (callbacks != null) callbacks.openKnowledgeSkills();
+                return true;
+            }
+            if (!SkillStore.setActiveSkill(targetId)) {
+                if (callbacks != null) {
+                    callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.slash.skill_missing", targetId).getString());
+                }
+                return true;
+            }
+            if (callbacks != null) {
+                callbacks.toast(P2SI18n.tr("screen.p2s.config.skills.status.active_set", targetId).getString());
+            }
+            if (!trailingPrompt.isEmpty()) {
+                inputBox.setValue(trailingPrompt);
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void submitComposer(Callbacks callbacks) {
         String text = inputBox.getValue().trim();
         if (text.isEmpty() && attachedImageIds.isEmpty()) {
             return;
+        }
+        if (text.startsWith("/") && attachedImageIds.isEmpty()) {
+            if (executeSlashCommand(text, callbacks)) {
+                inputBox.setValue("");
+                slashDismissedText = "";
+                return;
+            }
+            text = inputBox.getValue().trim();
+            if (text.isEmpty()) {
+                return;
+            }
         }
         StringBuilder fullPrompt = new StringBuilder();
         StringBuilder visible = new StringBuilder();
@@ -1124,8 +1321,37 @@ public final class WbChatView {
             return true;
         }
         if (P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox)) {
+            if (isSlashPickerActive()) {
+                List<SlashOption> opts = buildSlashOptions(inputBox.getValue());
+                int count = Math.min(8, opts.size());
+                if (count > 0) {
+                    if (keyCode == P2SInputCompat.KEY_ESCAPE) {
+                        slashDismissedText = inputBox.getValue();
+                        return true;
+                    }
+                    if (keyCode == P2SInputCompat.KEY_UP) {
+                        slashSelectedIdx = (slashSelectedIdx - 1 + count) % count;
+                        return true;
+                    }
+                    if (keyCode == P2SInputCompat.KEY_DOWN) {
+                        slashSelectedIdx = (slashSelectedIdx + 1) % count;
+                        return true;
+                    }
+                    if (keyCode == P2SInputCompat.KEY_TAB) {
+                        SlashOption pick = opts.get(Math.max(0, Math.min(slashSelectedIdx, count - 1)));
+                        inputBox.setValue(pick.command);
+                        P2SWidgetCompat.moveCursorToEnd(inputBox, false);
+                        return true;
+                    }
+                    if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
+                        SlashOption pick = opts.get(Math.max(0, Math.min(slashSelectedIdx, count - 1)));
+                        applySlashOption(pick, callbacks);
+                        return true;
+                    }
+                }
+            }
             if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
-                submitComposer();
+                submitComposer(callbacks);
                 return true;
             }
             return P2SWidgetCompat.keyPressed(inputBox, keyCode, scanCode, modifiers);

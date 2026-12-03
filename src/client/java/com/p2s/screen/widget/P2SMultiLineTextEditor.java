@@ -586,7 +586,17 @@ public class P2SMultiLineTextEditor {
     }
 
     private int currentLength() {
-        return getText().length();
+        if (lines.isEmpty()) {
+            return 0;
+        }
+        int total = lines.size() - 1;
+        for (int i = 0; i < lines.size(); i++) {
+            String l = lines.get(i);
+            if (l != null) {
+                total += l.length();
+            }
+        }
+        return total;
     }
 
     private String limitInsertedText(String text) {

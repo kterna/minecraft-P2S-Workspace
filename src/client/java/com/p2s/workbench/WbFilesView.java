@@ -78,12 +78,14 @@ public final class WbFilesView {
     private int codeX, codeY, codeW, codeH;
     private int codeBodyY, codeBodyH;
 
+    private static final int MAX_INLINE_EDITOR_CHARS = 1_048_576;
+
     public WbFilesView(Font font) {
         this.font = font;
         this.promptBox = new P2SThemedEditBox(font, 0, 0, 120, 18, P2SI18n.tr("screen.p2s.workspace.path"));
         this.promptBox.setMaxLength(160);
         this.inlineEditor = new P2SMultiLineTextEditor(font);
-        this.inlineEditor.setMaxLength(131072);
+        this.inlineEditor.setMaxLength(MAX_INLINE_EDITOR_CHARS);
     }
 
     public List<P2SThemedEditBox> widgets() {
@@ -397,8 +399,8 @@ public final class WbFilesView {
             statusColorField = "warning";
             return;
         }
-        if (initial.length() > 131072) {
-            statusMsg = "File exceeds inline editor size limit (131072 chars)";
+        if (initial.length() > MAX_INLINE_EDITOR_CHARS) {
+            statusMsg = P2SI18n.tr("screen.p2s.wb.files.too_large", initial.length(), MAX_INLINE_EDITOR_CHARS).getString();
             statusColorField = "danger";
             return;
         }

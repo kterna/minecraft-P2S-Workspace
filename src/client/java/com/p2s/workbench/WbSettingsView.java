@@ -17,7 +17,6 @@ import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SMultiLineTextEditor;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.MemoryStore;
-import com.p2s.store.SkillStore;
 import com.p2s.theme.P2STheme;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -28,27 +27,20 @@ import net.minecraft.world.item.ItemStack;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Studio Stage 6: Unified Settings Hub.
- * 3 inline sub-tabs without popup jumps:
- *   1. General & Appearance (selection wand item + visual item picker, themes directory reload, 8-theme visual grid)
- *   2. LLM Protocol & Safety Limits (standard OpenAI/Responses/Anthropic/Gemini protocols, key reveal, custom instructions)
- *   3. Skills Manager (hierarchical skill & subdocs/ directory tree + inline Markdown editor)
+ * Studio Unified Settings Hub (pure configuration):
+ *   1. General & Appearance (selection wand item + visual item picker, liquid glass toggle, themes grid)
+ *   2. LLM Protocol & Safety Limits (standard OpenAI/Responses/Anthropic/Gemini protocols, image gen, quotas, instructions)
+ * Skills & Memory management live in the dedicated Knowledge Hub stage.
  */
 public final class WbSettingsView {
     public enum SubTab {
         GENERAL,
-        LLM,
-        SKILLS
+        LLM
     }
 
     private static final List<LlmApi> DISPLAYED_PROTOCOLS = P2SBackport.listOf(
@@ -91,49 +83,6 @@ public final class WbSettingsView {
             }
         }
         return out;
-    }
-
-    private enum SkillTreeKind {
-        SKILL_DIR,
-        MAIN_DOC,
-        SUBFOLDER,
-        SUBDOC
-    }
-
-    private static final class SkillTreeRow {
-        private final SkillTreeKind kind;
-        private final String skillId;
-        private final String folderKey;
-        private final String pathOrLabel;
-        private final int indent;
-        private final int badgeCount;
-        private final boolean expanded;
-
-        private SkillTreeRow(
-                SkillTreeKind kind,
-                String skillId,
-                String folderKey,
-                String pathOrLabel,
-                int indent,
-                int badgeCount,
-                boolean expanded
-        ) {
-            this.kind = kind;
-            this.skillId = skillId;
-            this.folderKey = folderKey;
-            this.pathOrLabel = pathOrLabel;
-            this.indent = indent;
-            this.badgeCount = badgeCount;
-            this.expanded = expanded;
-        }
-
-        public SkillTreeKind kind() { return kind; }
-        public String skillId() { return skillId; }
-        public String folderKey() { return folderKey; }
-        public String pathOrLabel() { return pathOrLabel; }
-        public int indent() { return indent; }
-        public int badgeCount() { return badgeCount; }
-        public boolean expanded() { return expanded; }
     }
 
     private final Font font;
@@ -198,25 +147,6 @@ public final class WbSettingsView {
     private int llmMaxScroll;
     private int llmX, llmY, llmW, llmH;
 
-    // Skills Directory Tree & Inline Markdown Editor
-    private final P2SThemedEditBox skillNameBox;
-    private final P2SThemedEditBox skillDescBox;
-    private final P2SThemedEditBox subdocPathBox;
-    private final P2SMultiLineTextEditor skillBodyEditor;
-    private List<SkillStore.SkillMeta> skills = new ArrayList<>();
-    private final Map<String, List<SkillStore.SubdocMeta>> subdocCache = new HashMap<>();
-    private final Set<String> expandedSkills = new HashSet<>();
-    private final Set<String> expandedFolders = new HashSet<>();
-    private String selectedSkillId = "";
-    private String selectedSubdocPath = "";
-    private boolean creatingSkill;
-    private boolean creatingSubdoc;
-    private int skillScroll;
-    private int skillMaxScroll;
-    private int skillListX, skillListY, skillListW, skillListH;
-    private int skillEdX, skillEdY, skillEdW, skillEdH;
-    private boolean skillBodyVisible;
-
     public WbSettingsView(Font font) {
         this.font = font;
 
@@ -247,14 +177,7 @@ public final class WbSettingsView {
         this.extraInstructionsEditor.setMaxLength(16384);
         this.extraInstructionsEditor.setShowLineNumbers(false);
 
-        this.skillNameBox = box(80, P2SI18n.tr("screen.p2s.skill_editor.name").getString());
-        this.skillDescBox = box(256, P2SI18n.tr("screen.p2s.skill_editor.description").getString());
-        this.subdocPathBox = box(128, "subdocs/template.md");
-        this.skillBodyEditor = new P2SMultiLineTextEditor(font);
-        this.skillBodyEditor.setMaxLength(65536);
-
         syncFromConfig();
-        reloadSkills(true);
     }
 
     private P2SThemedEditBox box(int maxLen, String hint) {
@@ -269,8 +192,7 @@ public final class WbSettingsView {
                 selectionItemBox, itemFilterBox,
                 apiUrlBox, apiKeyBox, modelBox, tempBox,
                 imgApiUrlBox, imgApiKeyBox, imgModelBox, imgSizeBox, imgMaxEdgeBox, modelFilterBox,
-                httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, ctxWindowBox, keepRecentBox, memGlobalBox, memProjectBox,
-                skillNameBox, skillDescBox, subdocPathBox
+                httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, ctxWindowBox, keepRecentBox, memGlobalBox, memProjectBox
         );
     }
 
@@ -278,8 +200,7 @@ public final class WbSettingsView {
         for (P2SThemedEditBox b : widgets()) {
             if (P2SWidgetCompat.isVisible(b) && P2SWidgetCompat.isFocused(b)) return true;
         }
-        return (activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.isFocused())
-                || (activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.isFocused());
+        return activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.isFocused();
     }
 
     public void setActiveTab(SubTab tab) {
@@ -346,12 +267,11 @@ public final class WbSettingsView {
         }
     }
 
-    public void render(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my) {
+    public void render(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my, Runnable openKnowledgeMemory) {
         hideAllWidgets();
         extraInstructionsVisible = false;
-        skillBodyVisible = false;
 
-        // Top sub-tabs strip
+        // Top sub-tabs strip (2 clean settings tabs; Skills & Memory live in Knowledge Hub)
         int tabBarH = 30;
         if (WbUi.isLiquidGlass()) {
             WbUi.hline(gfx, x + 8, y + tabBarH - 1, Math.max(0, w - 16), WbUi.glassDividerColor());
@@ -362,10 +282,9 @@ public final class WbSettingsView {
 
         List<String> tabLabels = P2SBackport.listOf(
                 P2SI18n.tr("screen.p2s.wb.settings.tab_general").getString(),
-                P2SI18n.tr("screen.p2s.wb.settings.tab_llm").getString(),
-                P2SI18n.tr("screen.p2s.wb.settings.tab_skills").getString()
+                P2SI18n.tr("screen.p2s.wb.settings.tab_llm").getString()
         );
-        int segW = Math.min(460, w - 20);
+        int segW = Math.min(340, w - 20);
         WbUi.drawSegmented(gfx, regions, font, mx, my, x + 10, y + 5, segW, 20, tabLabels, activeTab.ordinal(), idx -> {
             activeTab = SubTab.values()[idx];
             statusMsg = "";
@@ -381,10 +300,7 @@ public final class WbSettingsView {
                 renderGeneralTab(gfx, regions, x + 10, bodyY, w - 20, bodyH, mx, my);
                 break;
             case LLM:
-                renderLlmTab(gfx, regions, x + 10, bodyY, w - 20, bodyH, mx, my);
-                break;
-            case SKILLS:
-                renderSkillsTab(gfx, regions, x + 10, bodyY, w - 20, bodyH, mx, my);
+                renderLlmTab(gfx, regions, x + 10, bodyY, w - 20, bodyH, mx, my, openKnowledgeMemory);
                 break;
         }
 
@@ -666,7 +582,7 @@ public final class WbSettingsView {
 
     // ========================================================================= LLM & Safety Tab
 
-    private void renderLlmTab(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my) {
+    private void renderLlmTab(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my, Runnable openKnowledgeMemory) {
         int footH = 28;
         llmX = x;
         llmY = y;
@@ -677,9 +593,7 @@ public final class WbSettingsView {
         int pickerExtraH = modelPickerTarget == ModelPickerTarget.NONE ? 0 : 124;
         String activeProjId = ClientSessionState.getProjectId();
         MemoryStore.MemorySnapshot memSnap = MemoryStore.load(activeProjId);
-        int memRowCount = Math.min(8, memSnap.globalEntries().size() + memSnap.projectEntries().size());
-        int memListH = memRowCount == 0 ? 18 : (memRowCount * 18 + 6);
-        int totalH = 684 + pickerExtraH + memListH + 14;
+        int totalH = 684 + pickerExtraH;
         llmMaxScroll = Math.max(0, totalH - llmH);
         if (llmScroll > llmMaxScroll) llmScroll = llmMaxScroll;
         modelPickerX = modelPickerY = modelPickerW = modelPickerH = 0;
@@ -872,23 +786,16 @@ public final class WbSettingsView {
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens").getString(), keepRecentBox, x + 18 + halfW, curY + 82, halfW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         curY += s2H + 7;
 
-        // Section 3: Durable Persistent Memory (L2 Index & Project Facts)
-        int s3MemH = 74 + memListH + 10;
+        // Section 3: Durable Persistent Memory Quotas (entries managed in Knowledge Hub)
+        int s3MemH = 74;
         WbUi.card(gfx, x, curY, contentW, s3MemH, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.persistent_memory_section").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
         int totalMemEntries = memSnap.globalEntries().size() + memSnap.projectEntries().size();
-        if (totalMemEntries > 0 && curY + 24 > llmY && curY + 4 < llmY + llmH) {
-            int clrW = 54;
-            WbUi.button(gfx, regions, font, mx, my, x + contentW - clrW - 10, curY + 4, clrW, 15,
-                    P2SI18n.tr("screen.p2s.wb.settings.mem_clear_all").getString(),
-                    null, WbUi.ButtonStyle.DANGER, true, false, null, () -> {
-                        MemoryStore.replaceGlobal(P2SBackport.listOf());
-                        if (!P2SBackport.isBlank(activeProjId)) {
-                            MemoryStore.replaceProject(activeProjId, P2SBackport.listOf());
-                        }
-                        statusMsg = P2SI18n.tr("screen.p2s.wb.settings.mem_cleared").getString();
-                        statusField = "success";
-                    });
+        if (openKnowledgeMemory != null && curY + 24 > llmY && curY + 4 < llmY + llmH) {
+            String manageLbl = P2SI18n.tr("screen.p2s.wb.settings.open_knowledge_mem", totalMemEntries).getString();
+            int manageW = Math.min(148, font.width(manageLbl) + 14);
+            WbUi.button(gfx, regions, font, mx, my, x + contentW - manageW - 10, curY + 4, manageW, 15,
+                    manageLbl, null, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false, null, openKnowledgeMemory);
         }
         if (curY + 50 > llmY && curY + 31 < llmY + llmH) {
             WbUi.drawToggle(gfx, regions, font, mx, my, x + 10, curY + 31, thirdW, 18,
@@ -899,28 +806,6 @@ public final class WbSettingsView {
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_project_memories").getString(), memProjectBox, x + 26 + thirdW * 2, curY + 19, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.config.llm.persistent_memory_hint").getString(), contentW - 20),
                 x + 10, curY + 55, WbUi.c("faint"), false);
-
-        int myY = curY + 70;
-        WbUi.hline(gfx, x + 10, myY, contentW - 20, WbUi.isLiquidGlass() ? WbUi.glassDividerColor() : WbUi.c("line"));
-        myY += 5;
-        if (totalMemEntries == 0) {
-            gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.mem_empty").getString(), contentW - 20),
-                    x + 10, myY + 3, WbUi.c("faint"), false);
-        } else {
-            int drawn = 0;
-            for (MemoryStore.MemoryEntry entry : memSnap.globalEntries()) {
-                if (drawn >= 8) break;
-                renderMemoryRow(gfx, regions, x + 10, myY, contentW - 20, true, activeProjId, entry, mx, my);
-                myY += 18;
-                drawn++;
-            }
-            for (MemoryStore.MemoryEntry entry : memSnap.projectEntries()) {
-                if (drawn >= 8) break;
-                renderMemoryRow(gfx, regions, x + 10, myY, contentW - 20, false, activeProjId, entry, mx, my);
-                myY += 18;
-                drawn++;
-            }
-        }
         curY += s3MemH + 7;
 
         // Section 4: Custom System Instructions
@@ -949,33 +834,6 @@ public final class WbSettingsView {
         WbUi.button(gfx, regions, font, mx, my, x + 116, fy, 110, 20,
                 P2SI18n.tr("screen.p2s.common.reset_default").getString(),
                 WbIcons.Icon.UNDO, WbUi.ButtonStyle.SECONDARY, true, false, null, this::resetLlmConfig);
-    }
-
-    private void renderMemoryRow(
-            P2SGfx gfx, WbUi.Regions regions, int rx, int ry, int rw,
-            boolean isGlobal, String projectId, MemoryStore.MemoryEntry entry, double mx, double my
-    ) {
-        if (ry + 16 <= llmY || ry >= llmY + llmH || entry == null) {
-            return;
-        }
-        String tag = isGlobal ? "G" : "P";
-        int tagCol = WbUi.c(isGlobal ? "accent" : "info");
-        int tagW = WbUi.pill(gfx, font, rx, ry + 1, tag, tagCol, WbUi.c("inset"), tagCol);
-        String line = !P2SBackport.isBlank(entry.key()) ? ("[" + entry.key() + "] " + entry.text()) : entry.text();
-        int delW = 16;
-        gfx.drawString(font, WbUi.clip(font, line, Math.max(40, rw - tagW - delW - 12)),
-                rx + tagW + 6, ry + 4, WbUi.c("text"), false);
-        String keyOrText = !P2SBackport.isBlank(entry.key()) ? entry.key() : entry.text();
-        WbUi.button(gfx, regions, font, mx, my, rx + rw - delW, ry + 1, delW, 14,
-                "×", null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
-                    boolean removed = isGlobal
-                            ? MemoryStore.removeGlobal(null, keyOrText)
-                            : MemoryStore.removeProject(null, projectId, keyOrText);
-                    if (removed) {
-                        statusMsg = P2SI18n.tr("screen.p2s.wb.settings.mem_removed").getString();
-                        statusField = "success";
-                    }
-                });
     }
 
     private void labeledBox(
@@ -1197,414 +1055,6 @@ public final class WbSettingsView {
         WbUi.drawScrollbar(gfx, listX + listW - 4, listY, listH, listH, contentH, modelPickerScroll);
     }
 
-    // ========================================================================= Skills Directory Tree & Inline Editor
-
-    private void renderSkillsTab(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my) {
-        int listColW = Math.min(246, Math.max(150, (int) (w * 0.36)));
-        int edX = x + listColW + 8;
-        int edW = Math.max(120, w - listColW - 8);
-
-        // Left: Hierarchical Skill & Subdocs Tree
-        WbUi.card(gfx, x, y, listColW, h, "panel", "line");
-        int hdrH = 24;
-        WbUi.cardHeader(gfx, x, y, listColW, hdrH);
-
-        boolean canCreateSubdoc = !P2SBackport.isBlank(selectedSkillId) && !creatingSkill;
-        int subBtnW = 46;
-        int skillBtnW = 40;
-        int titleMaxW = Math.max(36, listColW - subBtnW - skillBtnW - 20);
-        gfx.drawString(font, WbUi.clip(font,
-                P2SI18n.tr("screen.p2s.wb.settings.skills_list", skills.size()).getString(), titleMaxW),
-                x + 7, y + 8, WbUi.c("text"), false);
-        WbUi.button(gfx, regions, font, mx, my, x + listColW - subBtnW - 5, y + 4, subBtnW, 16,
-                P2SI18n.tr("screen.p2s.wb.settings.new_subdoc_short").getString(), null, WbUi.ButtonStyle.SECONDARY,
-                canCreateSubdoc, creatingSubdoc, P2SI18n.tr("screen.p2s.wb.settings.new_subdoc_tip"), this::beginCreateSubdoc);
-        WbUi.button(gfx, regions, font, mx, my, x + listColW - subBtnW - skillBtnW - 8, y + 4, skillBtnW, 16,
-                P2SI18n.tr("screen.p2s.common.new").getString(), WbIcons.Icon.PLUS, WbUi.ButtonStyle.PRIMARY,
-                true, creatingSkill, P2SI18n.tr("screen.p2s.wb.settings.new_skill_tip"), this::beginCreateSkill);
-
-        skillListX = x + 4;
-        skillListY = y + hdrH + 4;
-        skillListW = listColW - 8;
-        int listFootH = 26;
-        skillListH = Math.max(40, h - hdrH - listFootH - 10);
-
-        List<SkillTreeRow> rows = buildSkillTreeRows();
-        String activeSkillId = SkillStore.activeSkillId();
-        int rowH = 20;
-        int gap = 2;
-        int totalH = Math.max(1, rows.size()) * (rowH + gap);
-        skillMaxScroll = Math.max(0, totalH - skillListH);
-        if (skillScroll > skillMaxScroll) skillScroll = skillMaxScroll;
-
-        gfx.enableScissor(skillListX, skillListY, skillListX + skillListW, skillListY + skillListH);
-        regions.pushClip(skillListX, skillListY, skillListW, skillListH);
-        int ry = skillListY - skillScroll;
-        for (SkillTreeRow r : rows) {
-            if (ry + rowH >= skillListY && ry <= skillListY + skillListH) {
-                int indentPx = r.indent() * 10;
-                int rx = skillListX + indentPx;
-                int rw = Math.max(30, skillListW - 5 - indentPx);
-                boolean hov = WbUi.isHovered(mx, my, skillListX, ry, skillListW - 5, rowH);
-                boolean isSel;
-                switch (r.kind()) {
-                    case MAIN_DOC:
-                        isSel = !creatingSkill && !creatingSubdoc
-                                && r.skillId().equals(selectedSkillId) && selectedSubdocPath.isEmpty();
-                        break;
-                    case SUBDOC:
-                        isSel = !creatingSkill && !creatingSubdoc
-                                && r.skillId().equals(selectedSkillId) && r.pathOrLabel().equals(selectedSubdocPath);
-                        break;
-                    default:
-                        isSel = false;
-                        break;
-                }
-                boolean isParentSkillActive = r.skillId().equals(activeSkillId);
-
-                if (isSel) {
-                    WbUi.accentCard(gfx, skillListX, ry, skillListW - 5, rowH, "selected", "accent");
-                } else if (r.kind() == SkillTreeKind.SKILL_DIR) {
-                    WbUi.box(gfx, skillListX, ry, skillListW - 5, rowH,
-                            hov ? WbUi.c("raised") : WbUi.c("inset"),
-                            isParentSkillActive ? WbUi.c("accent") : (hov ? WbUi.c("focus") : WbUi.c("line")));
-                } else if (hov) {
-                    WbUi.rect(gfx, skillListX, ry, skillListW - 5, rowH, WbUi.c("raised"));
-                }
-
-                switch (r.kind()) {
-                    case SKILL_DIR: {
-                        String chev = r.expanded() ? "▾" : "▸";
-                        gfx.drawString(font, chev, rx + 4, ry + 6, WbUi.c("muted"), false);
-                        WbIcons.draw(gfx, WbIcons.Icon.FOLDER, rx + 13, ry + 5,
-                                isParentSkillActive ? WbUi.c("accent") : WbUi.c("text"));
-                        String cntTxt = "(" + r.badgeCount() + ")";
-                        int cntW = font.width(cntTxt) + 4;
-                        String title = (isParentSkillActive ? "★ " : "") + r.pathOrLabel();
-                        gfx.drawString(font, WbUi.clip(font, title, Math.max(20, rw - 27 - cntW)),
-                                rx + 25, ry + 6, isParentSkillActive ? WbUi.c("accent") : WbUi.c("text"), false);
-                        if (r.badgeCount() > 0) {
-                            gfx.drawString(font, cntTxt, skillListX + skillListW - 6 - cntW, ry + 6, WbUi.c("faint"), false);
-                        }
-                        regions.addClick(skillListX, ry, skillListW - 5, rowH, () -> toggleSkillDir(r.skillId()));
-                        break;
-                    }
-                    case MAIN_DOC: {
-                        WbIcons.draw(gfx, WbIcons.Icon.FILE, rx + 4, ry + 5, isSel ? WbUi.c("accent") : WbUi.c("muted"));
-                        gfx.drawString(font, "SKILL.md", rx + 16, ry + 6,
-                                isSel ? WbUi.c("accent") : WbUi.c("text"), false);
-                        regions.addClick(skillListX, ry, skillListW - 5, rowH, () -> selectSkillDoc(r.skillId(), ""));
-                        break;
-                    }
-                    case SUBFOLDER: {
-                        String chev = r.expanded() ? "▾" : "▸";
-                        gfx.drawString(font, chev, rx + 4, ry + 6, WbUi.c("muted"), false);
-                        WbIcons.draw(gfx, WbIcons.Icon.FOLDER, rx + 13, ry + 5, WbUi.c("muted"));
-                        String cntTxt = r.badgeCount() > 0 ? " (" + r.badgeCount() + ")" : "";
-                        gfx.drawString(font, WbUi.clip(font, r.pathOrLabel() + cntTxt, Math.max(20, rw - 28)),
-                                rx + 25, ry + 6, WbUi.c("muted"), false);
-                        regions.addClick(skillListX, ry, skillListW - 5, rowH, () -> toggleFolder(r.folderKey()));
-                        break;
-                    }
-                    case SUBDOC: {
-                        WbIcons.draw(gfx, WbIcons.Icon.FILE, rx + 4, ry + 5, isSel ? WbUi.c("accent") : WbUi.c("faint"));
-                        String leaf = r.pathOrLabel().contains("/")
-                                ? r.pathOrLabel().substring(r.pathOrLabel().lastIndexOf('/') + 1)
-                                : r.pathOrLabel();
-                        gfx.drawString(font, WbUi.clip(font, leaf, Math.max(20, rw - 20)),
-                                rx + 16, ry + 6, isSel ? WbUi.c("accent") : WbUi.c("text"), false);
-                        regions.addTooltip(skillListX, ry, skillListW - 5, rowH,
-                                P2SGameCompat.literal(r.skillId() + "/" + r.pathOrLabel()));
-                        regions.addClick(skillListX, ry, skillListW - 5, rowH, () -> selectSkillDoc(r.skillId(), r.pathOrLabel()));
-                        break;
-                    }
-                }
-            }
-            ry += rowH + gap;
-        }
-        regions.popClip();
-        gfx.disableScissor();
-        WbUi.drawScrollbar(gfx, skillListX + skillListW - 3, skillListY, skillListH, skillListH, totalH, skillScroll);
-
-        // List footer buttons: Set Active, Delete (skill or subdoc)
-        int lfy = y + h - listFootH + 2;
-        boolean hasSkillSel = !creatingSkill && !P2SBackport.isBlank(selectedSkillId);
-        boolean editingSubdoc = !creatingSkill && !creatingSubdoc && !P2SBackport.isBlank(selectedSubdocPath);
-        int halfBtn = (listColW - 14) / 2;
-        WbUi.button(gfx, regions, font, mx, my, x + 5, lfy, halfBtn, 19,
-                P2SI18n.tr("screen.p2s.wb.settings.skill_activate").getString(),
-                WbIcons.Icon.CHECK, WbUi.ButtonStyle.ACCENT_OUTLINE, hasSkillSel && !selectedSkillId.equals(activeSkillId), false, null, () -> {
-                    if (SkillStore.setActiveSkill(selectedSkillId)) {
-                        statusMsg = P2SI18n.tr("screen.p2s.config.skills.status.active_set", selectedSkillId).getString();
-                        statusField = "success";
-                    }
-                });
-        WbUi.button(gfx, regions, font, mx, my, x + 9 + halfBtn, lfy, halfBtn, 19,
-                P2SI18n.tr(editingSubdoc ? "screen.p2s.wb.settings.delete_subdoc_short" : "screen.p2s.wb.settings.delete_skill_short").getString(),
-                WbIcons.Icon.CROSS, WbUi.ButtonStyle.DANGER, hasSkillSel, false, null, () -> {
-                    if (editingSubdoc) {
-                        String removed = selectedSubdocPath;
-                        if (SkillStore.deleteSubdoc(selectedSkillId, removed)) {
-                            selectedSubdocPath = "";
-                            reloadSkills(false);
-                            selectSkillDoc(selectedSkillId, "");
-                            statusMsg = P2SI18n.tr("screen.p2s.wb.settings.subdoc_deleted", removed).getString();
-                            statusField = "success";
-                        }
-                    } else {
-                        String removedId = selectedSkillId;
-                        if (SkillStore.deleteSkill(removedId)) {
-                            selectedSkillId = "";
-                            selectedSubdocPath = "";
-                            reloadSkills(true);
-                            statusMsg = P2SI18n.tr("screen.p2s.config.skills.status.deleted", removedId).getString();
-                            statusField = "success";
-                        }
-                    }
-                });
-
-        // Right: Inline Markdown Editor (SKILL.md or subdoc)
-        WbUi.card(gfx, edX, y, edW, h, "panel", "line");
-        WbUi.cardHeader(gfx, edX, y, edW, hdrH);
-
-        String edTitle;
-        if (creatingSkill) {
-            edTitle = P2SI18n.tr("screen.p2s.wb.settings.skill_new_title").getString();
-        } else if (creatingSubdoc) {
-            edTitle = selectedSkillId + " / " + P2SI18n.tr("screen.p2s.wb.settings.new_subdoc_title").getString();
-        } else if (!P2SBackport.isBlank(selectedSubdocPath)) {
-            edTitle = selectedSkillId + " / " + selectedSubdocPath;
-        } else {
-            edTitle = selectedSkillId + " / SKILL.md";
-        }
-        gfx.drawString(font, WbUi.clip(font, edTitle, edW - 84), edX + 8, y + 8, WbUi.c("text"), false);
-        boolean canSave = creatingSubdoc
-                ? !subdocPathBox.getValue().trim().isEmpty()
-                : (!P2SBackport.isBlank(selectedSubdocPath) || !skillNameBox.getValue().trim().isEmpty());
-        WbUi.button(gfx, regions, font, mx, my, edX + edW - 68, y + 4, 62, 16,
-                P2SI18n.tr("screen.p2s.common.save").getString(),
-                WbIcons.Icon.CHECK, WbUi.ButtonStyle.PRIMARY, canSave, false, null, this::saveInlineSkill);
-
-        int bodyTop = y + hdrH + 6;
-        if (creatingSkill || (!creatingSubdoc && P2SBackport.isBlank(selectedSubdocPath))) {
-            int nHalf = (edW - 22) / 2;
-            P2SWidgetCompat.setVisible(skillNameBox, true);
-            P2SWidgetCompat.setX(skillNameBox, edX + 8);
-            P2SWidgetCompat.setY(skillNameBox, bodyTop);
-            P2SWidgetCompat.setWidth(skillNameBox, Math.max(40, nHalf));
-            skillNameBox.renderBox(gfx, (int) mx, (int) my, 0f);
-
-            P2SWidgetCompat.setVisible(skillDescBox, true);
-            P2SWidgetCompat.setX(skillDescBox, edX + 14 + nHalf);
-            P2SWidgetCompat.setY(skillDescBox, bodyTop);
-            P2SWidgetCompat.setWidth(skillDescBox, Math.max(40, nHalf));
-            skillDescBox.renderBox(gfx, (int) mx, (int) my, 0f);
-            bodyTop += 24;
-        } else if (creatingSubdoc) {
-            gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.subdoc_path_label").getString(),
-                    edX + 8, bodyTop + 5, WbUi.c("faint"), false);
-            int lblW = font.width(P2SI18n.tr("screen.p2s.wb.settings.subdoc_path_label").getString()) + 8;
-            P2SWidgetCompat.setVisible(subdocPathBox, true);
-            P2SWidgetCompat.setX(subdocPathBox, edX + 8 + lblW);
-            P2SWidgetCompat.setY(subdocPathBox, bodyTop);
-            P2SWidgetCompat.setWidth(subdocPathBox, Math.max(80, edW - 16 - lblW));
-            subdocPathBox.renderBox(gfx, (int) mx, (int) my, 0f);
-            bodyTop += 24;
-        }
-
-        int bodyHeight = Math.max(40, y + h - bodyTop - 6);
-        skillEdX = edX + 8;
-        skillEdY = bodyTop;
-        skillEdW = edW - 16;
-        skillEdH = bodyHeight;
-        skillBodyVisible = true;
-        skillBodyEditor.setBounds(skillEdX, skillEdY, skillEdW, skillEdH);
-        skillBodyEditor.render(gfx);
-    }
-
-    private List<SkillTreeRow> buildSkillTreeRows() {
-        List<SkillTreeRow> rows = new ArrayList<>();
-        for (SkillStore.SkillMeta s : skills) {
-            List<SkillStore.SubdocMeta> docs = subdocCache.getOrDefault(s.id(), Collections.emptyList());
-            boolean skillExp = expandedSkills.contains(s.id());
-            rows.add(new SkillTreeRow(SkillTreeKind.SKILL_DIR, s.id(), "", s.name(), 0, docs.size(), skillExp));
-            if (!skillExp) {
-                continue;
-            }
-            rows.add(new SkillTreeRow(SkillTreeKind.MAIN_DOC, s.id(), "", "SKILL.md", 1, 0, false));
-            if (docs.isEmpty()) {
-                continue;
-            }
-            TreeMap<String, List<SkillStore.SubdocMeta>> grouped = new TreeMap<>();
-            for (SkillStore.SubdocMeta sd : docs) {
-                String p = sd.path();
-                int slash = p.lastIndexOf('/');
-                String folder = slash >= 0 ? p.substring(0, slash) : "";
-                grouped.computeIfAbsent(folder, k -> new ArrayList<>()).add(sd);
-            }
-            for (Map.Entry<String, List<SkillStore.SubdocMeta>> entry : grouped.entrySet()) {
-                String folder = entry.getKey();
-                if (folder.isEmpty()) {
-                    for (SkillStore.SubdocMeta sd : entry.getValue()) {
-                        rows.add(new SkillTreeRow(SkillTreeKind.SUBDOC, s.id(), "", sd.path(), 1, 0, false));
-                    }
-                } else {
-                    String folderKey = s.id() + "/" + folder;
-                    boolean fExp = expandedFolders.contains(folderKey);
-                    rows.add(new SkillTreeRow(SkillTreeKind.SUBFOLDER, s.id(), folderKey, folder + "/", 1, entry.getValue().size(), fExp));
-                    if (fExp) {
-                        for (SkillStore.SubdocMeta sd : entry.getValue()) {
-                            rows.add(new SkillTreeRow(SkillTreeKind.SUBDOC, s.id(), folderKey, sd.path(), 2, 0, false));
-                        }
-                    }
-                }
-            }
-        }
-        return rows;
-    }
-
-    private void toggleSkillDir(String skillId) {
-        if (expandedSkills.contains(skillId)) {
-            expandedSkills.remove(skillId);
-        } else {
-            expandedSkills.add(skillId);
-            expandedFolders.add(skillId + "/subdocs");
-            if (!skillId.equals(selectedSkillId)) {
-                selectSkillDoc(skillId, "");
-            }
-        }
-    }
-
-    private void toggleFolder(String folderKey) {
-        if (expandedFolders.contains(folderKey)) {
-            expandedFolders.remove(folderKey);
-        } else {
-            expandedFolders.add(folderKey);
-        }
-    }
-
-    private void reloadSkills(boolean selectFirstIfEmpty) {
-        skills = SkillStore.listSkills();
-        subdocCache.clear();
-        for (SkillStore.SkillMeta meta : skills) {
-            subdocCache.put(meta.id(), SkillStore.listSubdocs(meta.id()));
-        }
-        if (creatingSkill || creatingSubdoc) return;
-        if ((P2SBackport.isBlank(selectedSkillId) || skills.stream().noneMatch(s -> s.id().equals(selectedSkillId)))
-                && (selectFirstIfEmpty || P2SBackport.isBlank(selectedSkillId)) && !skills.isEmpty()) {
-            String active = SkillStore.activeSkillId();
-            String pick = (active != null && !P2SBackport.isBlank(active)) ? active : skills.get(0).id();
-            selectSkillDoc(pick, "");
-        } else if (!P2SBackport.isBlank(selectedSkillId)) {
-            selectSkillDoc(selectedSkillId, selectedSubdocPath);
-        }
-    }
-
-    private void selectSkillDoc(String id, String subdocPath) {
-        creatingSkill = false;
-        creatingSubdoc = false;
-        selectedSkillId = id == null ? "" : id;
-        selectedSubdocPath = subdocPath == null ? "" : subdocPath;
-        if (!P2SBackport.isBlank(selectedSkillId)) {
-            expandedSkills.add(selectedSkillId);
-            expandedFolders.add(selectedSkillId + "/subdocs");
-        }
-        if (P2SBackport.isBlank(selectedSubdocPath)) {
-            SkillStore.SkillDocument doc = SkillStore.readSkill(selectedSkillId);
-            if (doc != null) {
-                skillNameBox.setValue(doc.meta().name());
-                skillDescBox.setValue(doc.meta().description());
-                skillBodyEditor.setText(doc.body() == null ? "" : doc.body());
-            }
-        } else {
-            SkillStore.SubdocDocument sub = SkillStore.readSubdoc(selectedSkillId, selectedSubdocPath);
-            if (sub != null) {
-                skillBodyEditor.setText(sub.body() == null ? "" : sub.body());
-            } else {
-                selectedSubdocPath = "";
-                selectSkillDoc(selectedSkillId, "");
-            }
-        }
-    }
-
-    private void beginCreateSkill() {
-        creatingSkill = true;
-        creatingSubdoc = false;
-        selectedSkillId = "";
-        selectedSubdocPath = "";
-        skillNameBox.setValue("");
-        skillDescBox.setValue("");
-        skillBodyEditor.setText("# New Building Skill\n\n");
-        P2SWidgetCompat.setFocused(skillNameBox, true);
-    }
-
-    private void beginCreateSubdoc() {
-        if (P2SBackport.isBlank(selectedSkillId)) {
-            return;
-        }
-        creatingSkill = false;
-        creatingSubdoc = true;
-        selectedSubdocPath = "";
-        subdocPathBox.setValue("subdocs/custom.md");
-        skillBodyEditor.setText("---\nname: \"New Subdoc\"\ndescription: \"\"\n---\n\n# Subdoc Template\n");
-        P2SWidgetCompat.setFocused(subdocPathBox, true);
-    }
-
-    private void saveInlineSkill() {
-        String body = skillBodyEditor.getText();
-        if (creatingSubdoc) {
-            String path = subdocPathBox.getValue().trim();
-            SkillStore.SubdocDocument saved = SkillStore.saveSubdoc(selectedSkillId, path, body);
-            if (saved == null) {
-                statusMsg = P2SI18n.tr("screen.p2s.skill_editor.status.save_failed").getString();
-                statusField = "danger";
-                return;
-            }
-            creatingSubdoc = false;
-            selectedSubdocPath = saved.path();
-            expandedSkills.add(selectedSkillId);
-            expandedFolders.add(selectedSkillId + "/subdocs");
-            reloadSkills(false);
-            statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString() + ": " + saved.path();
-            statusField = "success";
-            return;
-        }
-        if (!P2SBackport.isBlank(selectedSubdocPath)) {
-            SkillStore.SubdocDocument saved = SkillStore.saveSubdoc(selectedSkillId, selectedSubdocPath, body);
-            if (saved == null) {
-                statusMsg = P2SI18n.tr("screen.p2s.skill_editor.status.save_failed").getString();
-                statusField = "danger";
-                return;
-            }
-            reloadSkills(false);
-            statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString() + ": " + saved.path();
-            statusField = "success";
-            return;
-        }
-        String name = skillNameBox.getValue().trim();
-        String desc = skillDescBox.getValue().trim();
-        if (name.isEmpty()) {
-            statusMsg = P2SI18n.tr("screen.p2s.skill_editor.status.name_required").getString();
-            statusField = "danger";
-            return;
-        }
-        SkillStore.SkillDocument saved = creatingSkill || P2SBackport.isBlank(selectedSkillId)
-                ? SkillStore.createSkill(name, desc, body)
-                : SkillStore.updateSkill(selectedSkillId, name, desc, body);
-        if (saved == null) {
-            statusMsg = P2SI18n.tr("screen.p2s.skill_editor.status.save_failed").getString();
-            statusField = "danger";
-            return;
-        }
-        creatingSkill = false;
-        selectedSkillId = saved.meta().id();
-        selectedSubdocPath = "";
-        expandedSkills.add(selectedSkillId);
-        reloadSkills(false);
-        statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString();
-        statusField = "success";
-    }
-
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (activeTab == SubTab.LLM && modelPickerTarget != ModelPickerTarget.NONE && keyCode == P2SInputCompat.KEY_ESCAPE) {
             modelPickerTarget = ModelPickerTarget.NONE;
@@ -1617,13 +1067,6 @@ public final class WbSettingsView {
             }
             return extraInstructionsEditor.keyPressed(keyCode, modifiers);
         }
-        if (activeTab == SubTab.SKILLS && skillBodyEditor.isFocused()) {
-            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
-                skillBodyEditor.setFocused(false);
-                return true;
-            }
-            return skillBodyEditor.keyPressed(keyCode, modifiers);
-        }
         for (P2SThemedEditBox b : widgets()) {
             if (P2SWidgetCompat.isVisible(b) && P2SWidgetCompat.isFocused(b)) {
                 return P2SWidgetCompat.keyPressed(b, keyCode, scanCode, modifiers);
@@ -1635,9 +1078,6 @@ public final class WbSettingsView {
     public boolean charTyped(char ch, int modifiers) {
         if (activeTab == SubTab.LLM && extraInstructionsEditor.isFocused()) {
             return extraInstructionsEditor.charTyped(ch, modifiers);
-        }
-        if (activeTab == SubTab.SKILLS && skillBodyEditor.isFocused()) {
-            return skillBodyEditor.charTyped(ch, modifiers);
         }
         for (P2SThemedEditBox b : widgets()) {
             if (P2SWidgetCompat.isVisible(b) && P2SWidgetCompat.isFocused(b)) {
@@ -1654,29 +1094,18 @@ public final class WbSettingsView {
             unfocusBoxes();
             return true;
         }
-        boolean inSkillViewport = mx >= skillEdX && mx < skillEdX + skillEdW && my >= skillEdY && my < skillEdY + skillEdH;
-        if (activeTab == SubTab.SKILLS && skillBodyVisible && inSkillViewport
-                && skillBodyEditor.mouseClicked(mx, my, button)) {
-            unfocusBoxes();
-            return true;
-        }
         if (button == P2SInputCompat.MOUSE_LEFT) {
             extraInstructionsEditor.setFocused(false);
-            skillBodyEditor.setFocused(false);
         }
         return false;
     }
 
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.mouseDragged(mx, my, button)) return true;
-        if (activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.mouseDragged(mx, my, button)) return true;
-        return false;
+        return activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.mouseDragged(mx, my, button);
     }
 
     public boolean mouseReleased(double mx, double my, int button) {
-        if (activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.mouseReleased(mx, my, button)) return true;
-        if (activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.mouseReleased(mx, my, button)) return true;
-        return false;
+        return activeTab == SubTab.LLM && extraInstructionsVisible && extraInstructionsEditor.mouseReleased(mx, my, button);
     }
 
     public boolean mouseScrolled(double mx, double my, double deltaY) {
@@ -1698,16 +1127,6 @@ public final class WbSettingsView {
             }
             if (inLlmViewport) {
                 llmScroll = Math.max(0, Math.min(llmMaxScroll, llmScroll - (int) Math.round(deltaY * 22)));
-                return true;
-            }
-        }
-        if (activeTab == SubTab.SKILLS) {
-            if (skillBodyVisible && mx >= skillEdX && mx < skillEdX + skillEdW && my >= skillEdY && my < skillEdY + skillEdH
-                    && skillBodyEditor.contains(mx, my) && skillBodyEditor.mouseScrolled(mx, my, deltaY)) {
-                return true;
-            }
-            if (mx >= skillListX && mx < skillListX + skillListW && my >= skillListY && my < skillListY + skillListH) {
-                skillScroll = Math.max(0, Math.min(skillMaxScroll, skillScroll - (int) Math.round(deltaY * 20)));
                 return true;
             }
         }

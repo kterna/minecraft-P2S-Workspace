@@ -19,6 +19,7 @@ import com.p2s.workbench.WbChatView;
 import com.p2s.workbench.WbFilesView;
 import com.p2s.workbench.WbIcons;
 import com.p2s.workbench.WbImageStudioView;
+import com.p2s.workbench.WbKnowledgeView;
 import com.p2s.workbench.WbPreviewWindow;
 import com.p2s.workbench.WbProjectsView;
 import com.p2s.workbench.WbSessionsView;
@@ -42,6 +43,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         CHAT("screen.p2s.wb.nav.chat", WbIcons.Icon.CHAT, true),
         IMAGES("screen.p2s.wb.nav.images", WbIcons.Icon.IMAGE, false),
         FILES("screen.p2s.wb.nav.files", WbIcons.Icon.FILES, true),
+        KNOWLEDGE("screen.p2s.wb.nav.knowledge", WbIcons.Icon.KNOWLEDGE, false),
         PROJECTS("screen.p2s.wb.nav.projects", WbIcons.Icon.PROJECTS, false),
         SESSIONS("screen.p2s.wb.nav.sessions", WbIcons.Icon.SESSIONS, false),
         SETTINGS("screen.p2s.wb.nav.settings", WbIcons.Icon.SETTINGS, false);
@@ -83,6 +85,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private WbChatView chatView;
     private WbImageStudioView imageStudioView;
     private WbFilesView filesView;
+    private WbKnowledgeView knowledgeView;
     private WbProjectsView projectsView;
     private WbSessionsView sessionsView;
     private WbSettingsView settingsView;
@@ -108,6 +111,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             chatView = new WbChatView(this.font);
             imageStudioView = new WbImageStudioView(this.font);
             filesView = new WbFilesView(this.font);
+            knowledgeView = new WbKnowledgeView(this.font);
             projectsView = new WbProjectsView(this.font);
             sessionsView = new WbSessionsView(this.font);
             settingsView = new WbSettingsView(this.font);
@@ -115,6 +119,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             allEditBoxes.addAll(chatView.widgets());
             allEditBoxes.addAll(imageStudioView.widgets());
             allEditBoxes.addAll(filesView.widgets());
+            allEditBoxes.addAll(knowledgeView.widgets());
             allEditBoxes.addAll(projectsView.widgets());
             allEditBoxes.addAll(sessionsView.widgets());
             allEditBoxes.addAll(settingsView.widgets());
@@ -193,6 +198,8 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             projectsView.onActivated();
         } else if (next == Stage.IMAGES && imageStudioView != null) {
             imageStudioView.onActivated();
+        } else if (next == Stage.KNOWLEDGE && knowledgeView != null) {
+            knowledgeView.onActivated();
         } else if (next == Stage.SESSIONS && sessionsView != null) {
             sessionsView.onActivated();
         } else if (next == Stage.SETTINGS && settingsView != null) {
@@ -293,6 +300,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                     case FILES:
                         filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
                         break;
+                    case KNOWLEDGE:
+                        knowledgeView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+                        break;
                     case PROJECTS:
                         projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
                                 () -> switchStage(Stage.CHAT));
@@ -302,7 +312,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                                 () -> switchStage(Stage.CHAT));
                         break;
                     case SETTINGS:
-                        settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+                        settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, () -> {
+                            knowledgeView.openTab(WbKnowledgeView.SubTab.MEMORY);
+                            switchStage(Stage.KNOWLEDGE);
+                        });
                         break;
                 }
 
@@ -568,7 +581,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 glass ? WbUi.c("muted") : WbUi.c("faint"), false);
         y += 13;
 
-        for (Stage s : new Stage[]{Stage.CHAT, Stage.IMAGES, Stage.FILES}) {
+        for (Stage s : new Stage[]{Stage.CHAT, Stage.IMAGES, Stage.FILES, Stage.KNOWLEDGE}) {
             String badge = null;
             int badgeCol = WbUi.c("accent");
             if (s == Stage.CHAT && ClientAgentManager.isAgentRunning()) {
@@ -582,12 +595,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 badgeCol = WbUi.c("muted");
             }
             renderNavItem(gfx, itemX, y, itemW, s, badge, badgeCol, mx, my);
-            y += 25;
+            y += 24;
         }
 
-        y += 4;
+        y += 3;
         WbUi.hline(gfx, itemX, y, Math.max(0, itemW), glass ? WbUi.glassDividerColor() : WbUi.c("line"));
-        y += 8;
+        y += 7;
 
         gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.rail.group_manage").getString(), itemX + 2, y,
                 glass ? WbUi.c("muted") : WbUi.c("faint"), false);
@@ -595,12 +608,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
         for (Stage s : new Stage[]{Stage.PROJECTS, Stage.SESSIONS, Stage.SETTINGS}) {
             renderNavItem(gfx, itemX, y, itemW, s, null, 0, mx, my);
-            y += 25;
+            y += 24;
         }
 
-        // Rail Footer: Model & Active Skill telemetry summary
+        // Rail Footer: Model & Active Skill telemetry summary (top -> LLM settings, ★ skill -> Knowledge Hub)
         int footH = 44;
-        if (bodyY + bodyH - y >= footH + 12) {
+        if (bodyY + bodyH - y >= footH + 10) {
             int fy = bodyY + bodyH - footH - (glass ? 10 : 6);
             WbUi.card(gfx, itemX, fy, itemW, footH, "panel", "line");
             String model = P2SClientConfig.getModel();
@@ -616,9 +629,13 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             gfx.drawString(this.font, WbUi.clip(this.font, model, itemW - 10), itemX + 5, fy + 6, WbUi.c("text"), false);
             gfx.drawString(this.font, WbUi.clip(this.font, proto, itemW - 10), itemX + 5, fy + 18, WbUi.c("faint"), false);
             gfx.drawString(this.font, WbUi.clip(this.font, "★ " + skill, itemW - 10), itemX + 5, fy + 30, WbUi.c("accent"), false);
-            regions.addClick(itemX, fy, itemW, footH, () -> {
+            regions.addClick(itemX, fy, itemW, 28, () -> {
                 settingsView.setActiveTab(WbSettingsView.SubTab.LLM);
                 switchStage(Stage.SETTINGS);
+            });
+            regions.addClick(itemX, fy + 28, itemW, footH - 28, () -> {
+                knowledgeView.openTab(WbKnowledgeView.SubTab.SKILLS);
+                switchStage(Stage.KNOWLEDGE);
             });
         }
     }
@@ -856,6 +873,18 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             }
 
             @Override
+            public void openKnowledgeSkills() {
+                knowledgeView.openTab(WbKnowledgeView.SubTab.SKILLS);
+                switchStage(Stage.KNOWLEDGE);
+            }
+
+            @Override
+            public void openKnowledgeMemory() {
+                knowledgeView.openTab(WbKnowledgeView.SubTab.MEMORY);
+                switchStage(Stage.KNOWLEDGE);
+            }
+
+            @Override
             public void toast(String message) {
                 setToast(message);
             }
@@ -920,6 +949,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (imageStudioView != null) {
             imageStudioView.blurEditor();
         }
+        if (knowledgeView != null) {
+            knowledgeView.blurEditors();
+        }
         setFocused(null);
     }
 
@@ -931,6 +963,8 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 return imageStudioView != null && imageStudioView.isPromptFocused();
             case FILES:
                 return filesView != null && filesView.hasFocusedInput();
+            case KNOWLEDGE:
+                return knowledgeView != null && knowledgeView.hasFocusedInput();
             case PROJECTS:
                 return projectsView != null && projectsView.hasFocusedInput();
             case SESSIONS:
@@ -984,6 +1018,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             blurAllEditBoxes();
             return true;
         }
+        if (stage == Stage.KNOWLEDGE && !previewFullscreen && knowledgeView.mouseClicked(mx, my, button)) {
+            setFocused(null);
+            return true;
+        }
         if (stage == Stage.SETTINGS && !previewFullscreen && settingsView.mouseClicked(mx, my, button)) {
             setFocused(null);
             return true;
@@ -1034,6 +1072,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (stage == Stage.FILES && !previewFullscreen && filesView.mouseDragged(mx, my, button, dx, dy)) {
             return true;
         }
+        if (stage == Stage.KNOWLEDGE && !previewFullscreen && knowledgeView.mouseDragged(mx, my, button, dx, dy)) {
+            return true;
+        }
         if (stage == Stage.SETTINGS && !previewFullscreen && settingsView.mouseDragged(mx, my, button, dx, dy)) {
             return true;
         }
@@ -1053,6 +1094,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             return true;
         }
         if (stage == Stage.FILES && filesView.mouseReleased(mx, my, button)) {
+            return true;
+        }
+        if (stage == Stage.KNOWLEDGE && knowledgeView.mouseReleased(mx, my, button)) {
             return true;
         }
         if (stage == Stage.SETTINGS && settingsView.mouseReleased(mx, my, button)) {
@@ -1085,6 +1129,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 break;
             case FILES:
                 handled = filesView.mouseScrolled(mx, my, scrollY);
+                break;
+            case KNOWLEDGE:
+                handled = knowledgeView.mouseScrolled(mx, my, scrollY);
                 break;
             case PROJECTS:
                 handled = projectsView.mouseScrolled(mx, my, scrollY);
@@ -1145,6 +1192,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 case FILES:
                     viewHandled = filesView.keyPressed(keyCode, scanCode, modifiers);
                     break;
+                case KNOWLEDGE:
+                    viewHandled = knowledgeView.keyPressed(keyCode, scanCode, modifiers);
+                    break;
                 case PROJECTS:
                     viewHandled = projectsView.keyPressed(keyCode, scanCode, modifiers);
                     break;
@@ -1201,6 +1251,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 break;
             case FILES:
                 viewHandled = filesView.charTyped(codePoint, modifiers);
+                break;
+            case KNOWLEDGE:
+                viewHandled = knowledgeView.charTyped(codePoint, modifiers);
                 break;
             case PROJECTS:
                 viewHandled = projectsView.charTyped(codePoint, modifiers);
