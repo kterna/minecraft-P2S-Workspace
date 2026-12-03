@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -148,12 +149,188 @@ public final class SkillStore {
             if (!content.endsWith("\n")) {
                 content = content + "\n";
             }
-            P2SBackport.writeString(resolved, content);
+            writeFileAtomic(resolved, content);
             long updatedAt = Files.getLastModifiedTime(resolved).toMillis();
             return new SubdocDocument(skillId, rel, content, updatedAt);
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed saving subdoc {} for skill {}: {}", path, skillId, e.getMessage());
             return null;
+        }
+    }
+
+    public static final class AgentSubdocWriteResult {
+        private final boolean ok;
+        private final String status; // applied | unchanged | error
+        private final String skillId;
+        private final String relativePath;
+        private final boolean createdSkill;
+        private final int sizeChars;
+        private final String error;
+
+        public AgentSubdocWriteResult(
+                boolean ok, String status, String skillId, String relativePath,
+                boolean createdSkill, int sizeChars, String error
+        ) {
+            this.ok = ok;
+            this.status = status == null ? "" : status;
+            this.skillId = skillId == null ? "" : skillId;
+            this.relativePath = relativePath == null ? "" : relativePath;
+            this.createdSkill = createdSkill;
+            this.sizeChars = Math.max(0, sizeChars);
+            this.error = error == null ? "" : error;
+        }
+
+        public boolean ok() { return ok; }
+        public String status() { return status; }
+        public String skillId() { return skillId; }
+        public String relativePath() { return relativePath; }
+        public boolean createdSkill() { return createdSkill; }
+        public int sizeChars() { return sizeChars; }
+        public String error() { return error; }
+    }
+
+    private static final Pattern SAFE_SKILL_ID = Pattern.compile("^[a-z0-9][a-z0-9_-]{0,47}$");
+    private static final int MAX_AGENT_SUBDOC_CHARS = 32_768;
+
+    /**
+     * Controlled write entry for the main agent to create or update a topic subdoc
+     * under {@code skills/<skillId>/subdocs/<topic>.md} following Skills frontmatter rules.
+     */
+    public static synchronized AgentSubdocWriteResult upsertSubdocFromAgent(
+            String rawSkillId,
+            String rawSubdocPath,
+            String title,
+            String description,
+            String rawContent,
+            boolean append,
+            String skillName,
+            String skillDescription
+    ) {
+        ensureBootstrap();
+        String skillId = rawSkillId == null ? "" : rawSkillId.trim().toLowerCase(Locale.ROOT);
+        if (!SAFE_SKILL_ID.matcher(skillId).matches()) {
+            return new AgentSubdocWriteResult(false, "error", skillId, "", false, 0,
+                    "Invalid skill_id (use lowercase letters, digits, '-' or '_')");
+        }
+        String contentBody = rawContent == null ? "" : rawContent.replace("\r\n", "\n").replace('\r', '\n').trim();
+        if (P2SBackport.isBlank(contentBody)) {
+            return new AgentSubdocWriteResult(false, "error", skillId, "", false, 0, "Subdoc content must not be empty");
+        }
+        String normalizedPath = normalizeSubdocWritePath(rawSubdocPath);
+        if (normalizedPath == null || !normalizedPath.startsWith("subdocs/")) {
+            return new AgentSubdocWriteResult(false, "error", skillId, "", false, 0,
+                    "Subdoc path must resolve under subdocs/<topic>.md");
+        }
+
+        boolean createdSkill = false;
+        if (!existsSkill(skillId)) {
+            Path dir = skillDir(skillId);
+            ensureDir(dir);
+            String finalSkillName = normalizeLabel(skillName, skillId);
+            String finalSkillDesc = normalizeLabel(skillDescription, "Custom Minecraft knowledge skill");
+            String initialBody = "# " + finalSkillName + "\n\n"
+                    + "## Usage\n"
+                    + "- Query topic subdocs under `subdocs/` via `ls`, `find`, `grep`, and `read` before applying rules.\n";
+            writeSkillFile(dir.resolve(SKILL_FILE_NAME), finalSkillName, finalSkillDesc, initialBody);
+            createdSkill = true;
+        }
+
+        Path root = skillDir(skillId);
+        Path resolved = resolveSubdocPath(root, normalizedPath);
+        if (resolved == null) {
+            return new AgentSubdocWriteResult(false, "error", skillId, normalizedPath, createdSkill, 0,
+                    "Invalid subdoc path outside skill directory");
+        }
+        String rel = normalizeRelativePath(root, resolved);
+        if (!isSubdocPath(rel)) {
+            return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, 0,
+                    "Target must be a .md subdoc (cannot overwrite SKILL.md)");
+        }
+        try {
+            Path realRoot = root.toRealPath();
+            ensureDir(resolved.getParent());
+            Path realParent = resolved.getParent().toRealPath();
+            if (!realParent.startsWith(realRoot)) {
+                return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, 0,
+                        "Subdoc path escapes skill root via symlink");
+            }
+            String existing = Files.isRegularFile(resolved)
+                    ? P2SBackport.readString(resolved).replace("\r\n", "\n")
+                    : "";
+            String finalText;
+            if (append && !P2SBackport.isBlank(existing)) {
+                if (existing.contains(contentBody)) {
+                    return new AgentSubdocWriteResult(true, "unchanged", skillId, rel, createdSkill, existing.length(), "");
+                }
+                String base = existing.endsWith("\n") ? existing : (existing + "\n");
+                if (!base.endsWith("\n\n")) {
+                    base = base + "\n";
+                }
+                finalText = base + contentBody + "\n";
+            } else {
+                finalText = formatSubdocWithFrontmatter(title, description, rel, contentBody);
+                if (finalText.equals(existing)) {
+                    return new AgentSubdocWriteResult(true, "unchanged", skillId, rel, createdSkill, existing.length(), "");
+                }
+            }
+            if (finalText.length() > MAX_AGENT_SUBDOC_CHARS) {
+                return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, finalText.length(),
+                        "Subdoc exceeds 32768 character limit; split into separate topic subdocs");
+            }
+            writeFileAtomic(resolved, finalText);
+            return new AgentSubdocWriteResult(true, "applied", skillId, rel, createdSkill, finalText.length(), "");
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed agent upsert subdoc {} for skill {}: {}", rel, skillId, e.getMessage());
+            return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, 0, e.getMessage());
+        }
+    }
+
+    private static String formatSubdocWithFrontmatter(String title, String description, String relPath, String body) {
+        if (FRONTMATTER_PATTERN.matcher(body).matches()) {
+            return body.endsWith("\n") ? body : (body + "\n");
+        }
+        String fallbackName = relPath.substring(relPath.lastIndexOf('/') + 1);
+        if (fallbackName.endsWith(".md")) {
+            fallbackName = fallbackName.substring(0, fallbackName.length() - 3);
+        }
+        String finalTitle = normalizeLabel(title, fallbackName);
+        String finalDesc = normalizeLabel(description, finalTitle);
+        StringBuilder sb = new StringBuilder();
+        sb.append("---\n");
+        sb.append("name: ").append(yamlQuote(finalTitle)).append('\n');
+        sb.append("description: ").append(yamlQuote(finalDesc)).append('\n');
+        sb.append("---\n\n");
+        if (!body.startsWith("#")) {
+            sb.append("# ").append(finalTitle).append("\n\n");
+        }
+        sb.append(body);
+        if (!body.endsWith("\n")) {
+            sb.append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String yamlQuote(String raw) {
+        String s = raw == null ? "" : raw.replace("\r", " ").replace("\n", " ").trim();
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    private static void writeFileAtomic(Path target, String content) throws Exception {
+        ensureDir(target.getParent());
+        Path tmp = target.resolveSibling(target.getFileName().toString() + ".tmp");
+        try {
+            P2SBackport.writeString(tmp, content);
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (Exception atomicFallback) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (Exception e) {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (Exception ignored) {
+            }
+            throw e;
         }
     }
 
@@ -655,6 +832,11 @@ public final class SkillStore {
         } catch (InvalidPathException e) {
             return null;
         }
+    }
+
+    public static synchronized void setRootForTests(Path customRoot) {
+        cachedRoot = customRoot;
+        cachedSkillsRoot = customRoot == null ? null : customRoot.resolve("skills");
     }
 
     private static Path rootDir() {

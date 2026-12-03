@@ -23,7 +23,11 @@ import com.p2s.agent.vfs.VfsPaths;
 import com.p2s.agent.vfs.VirtualFs;
 import com.p2s.agent.vfs.WorkspaceDocs;
 import com.p2s.image.ClientImageStore;
+import com.p2s.store.MemoryStore;
+import com.p2s.store.SkillStore;
 import net.minecraft.core.BlockPos;
+
+import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -77,6 +81,33 @@ final class AgentToolsV2 {
         /** Whether generate_reference_image should be exposed to this agent. */
         boolean allowImageGeneration() {
             return true;
+        }
+
+        /** Active project ID for project-scoped persistent memory writes. */
+        String projectId() {
+            return "";
+        }
+
+        /** Optional isolated root for persistent memory store (null uses default config dir). */
+        Path memoryRoot() {
+            return null;
+        }
+
+        /** Whether persistent memory & skill subdoc write tools are enabled for this agent. */
+        boolean allowPersistentKnowledgeWrites() {
+            return true;
+        }
+
+        int maxGlobalMemoryEntries() {
+            return P2SClientConfig.getPersistentMemoryMaxGlobalEntries();
+        }
+
+        int maxProjectMemoryEntries() {
+            return P2SClientConfig.getPersistentMemoryMaxProjectEntries();
+        }
+
+        /** Called after memory_upsert / memory_remove so the live system prompt refreshes immediately. */
+        void onPersistentMemoryChanged() {
         }
     }
 
@@ -155,6 +186,11 @@ final class AgentToolsV2 {
                     .register("task_cancel", call -> SubagentManager.deleteSubagent(host.sessionId(), str(args(call), "id")));
             if (host.allowImageGeneration()) {
                 builder.register("generate_reference_image", call -> generateReferenceImage(host, args(call), call.signal()));
+            }
+            if (host.allowPersistentKnowledgeWrites()) {
+                builder.register("memory_upsert", call -> memoryUpsert(host, args(call)))
+                        .register("memory_remove", call -> memoryRemove(host, args(call)))
+                        .register("skill_upsert_subdoc", call -> skillUpsertSubdoc(host, args(call)));
             }
         }
         for (ToolDefinition extension : ToolExtensions.definitions()) {
@@ -654,6 +690,94 @@ final class AgentToolsV2 {
         }
         return text.substring(0, limit * 2 / 3) + "\n...[" + (text.length() - limit) + " characters omitted]...\n"
                 + text.substring(text.length() - limit / 3);
+    }
+
+    // --------------------------------------------------- persistent memory & skill knowledge
+
+    private static JsonObject memoryUpsert(Host host, JsonObject args) {
+        String scope = str(args, "scope").trim().toLowerCase(Locale.ROOT);
+        if (scope.isEmpty()) {
+            scope = "global";
+        }
+        String key = str(args, "key");
+        String value = str(args, "value");
+        if (P2SBackport.isBlank(key) || P2SBackport.isBlank(value)) {
+            return error("memory_upsert", "Both key and value are required");
+        }
+        MemoryStore.UpsertResult res;
+        if ("project".equals(scope)) {
+            res = MemoryStore.upsertProject(host.memoryRoot(), host.projectId(), key, value, host.maxProjectMemoryEntries());
+        } else if ("global".equals(scope)) {
+            res = MemoryStore.upsertGlobal(host.memoryRoot(), key, value, host.maxGlobalMemoryEntries());
+        } else {
+            return error("memory_upsert", "scope must be 'global' or 'project'");
+        }
+        if (!res.ok()) {
+            return error("memory_upsert", res.error());
+        }
+        if ("applied".equals(res.status())) {
+            host.onPersistentMemoryChanged();
+        }
+        JsonObject payload = ok("memory_upsert");
+        payload.addProperty("status", res.status());
+        payload.addProperty("scope", res.scope());
+        payload.addProperty("key", res.key());
+        payload.addProperty("value", res.text());
+        payload.addProperty("total_entries", res.totalEntries());
+        return payload;
+    }
+
+    private static JsonObject memoryRemove(Host host, JsonObject args) {
+        String scope = str(args, "scope").trim().toLowerCase(Locale.ROOT);
+        if (scope.isEmpty()) {
+            scope = "global";
+        }
+        String key = str(args, "key");
+        if (P2SBackport.isBlank(key)) {
+            return error("memory_remove", "key is required");
+        }
+        boolean removed;
+        if ("project".equals(scope)) {
+            removed = MemoryStore.removeProject(host.memoryRoot(), host.projectId(), key);
+        } else if ("global".equals(scope)) {
+            removed = MemoryStore.removeGlobal(host.memoryRoot(), key);
+        } else {
+            return error("memory_remove", "scope must be 'global' or 'project'");
+        }
+        if (removed) {
+            host.onPersistentMemoryChanged();
+        }
+        JsonObject payload = ok("memory_remove");
+        payload.addProperty("status", removed ? "removed" : "not_found");
+        payload.addProperty("scope", scope);
+        payload.addProperty("key", key.trim());
+        return payload;
+    }
+
+    private static JsonObject skillUpsertSubdoc(Host host, JsonObject args) {
+        String skillId = str(args, "skill_id");
+        String path = str(args, "path");
+        String name = str(args, "name");
+        String description = str(args, "description");
+        String content = str(args, "content");
+        String mode = str(args, "mode").trim().toLowerCase(Locale.ROOT);
+        boolean append = !"replace".equals(mode);
+        String skillName = str(args, "skill_name");
+        String skillDesc = str(args, "skill_description");
+
+        SkillStore.AgentSubdocWriteResult res = SkillStore.upsertSubdocFromAgent(
+                skillId, path, name, description, content, append, skillName, skillDesc);
+        if (!res.ok()) {
+            return error("skill_upsert_subdoc", res.error());
+        }
+        JsonObject payload = ok("skill_upsert_subdoc");
+        payload.addProperty("status", res.status());
+        payload.addProperty("skill_id", res.skillId());
+        payload.addProperty("path", "skills/" + res.skillId() + "/" + res.relativePath());
+        payload.addProperty("mode", append ? "append" : "replace");
+        payload.addProperty("created_skill", res.createdSkill());
+        payload.addProperty("size_chars", res.sizeChars());
+        return payload;
     }
 
     static JsonObject ok(String tool) {

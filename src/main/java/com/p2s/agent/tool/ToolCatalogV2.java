@@ -16,8 +16,11 @@ import java.util.Set;
  * {@code sh}. Extension tools registered through {@link ToolExtensions} follow the built-ins.
  */
 public final class ToolCatalogV2 {
-    /** Tools a script may not call: nested scripts, shells and anything that waits for the player. */
-    public static final Set<String> NOT_CALLABLE_FROM_SCRIPTS = com.p2s.P2SBackport.setOf("script", "sh", "ask_user", "generate_reference_image");
+    /** Tools a script may not call: nested scripts, shells, player-blocking prompts, and persistent knowledge mutations. */
+    public static final Set<String> NOT_CALLABLE_FROM_SCRIPTS = com.p2s.P2SBackport.setOf(
+            "script", "sh", "ask_user", "generate_reference_image",
+            "memory_upsert", "memory_remove", "skill_upsert_subdoc"
+    );
 
     private static final List<ToolDefinition> BUILTIN = build();
 
@@ -246,6 +249,36 @@ public final class ToolCatalogV2 {
                         + "  \"reference_image_ids\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Required for mode=i2i: 1-4 image IDs from user attachments or earlier generated images.\"},\n"
                         + "  \"strength\":{\"type\":\"number\",\"minimum\":0.05,\"maximum\":1.0,\"description\":\"Optional i2i redraw strength (0.05-1.0, default 0.55).\"}},\n"
                         + " \"required\":[\"prompt\"],\"additionalProperties\":false}");
+        add(tools, "memory_upsert", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
+                "Create or update one concise persistent memory entry injected into the system prompt across sessions and compaction. "
+                        + "Use primarily for knowledge-base index pointers (e.g. 'roof-stairs -> skills/component-library/subdocs/roofs.md'), "
+                        + "skill usage notes, stable player preferences, or durable cross-session project decisions. "
+                        + "Do NOT store long Minecraft mechanics, raw tool output, transient progress, or attempt to edit player-only global rules.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"scope\":{\"type\":\"string\",\"enum\":[\"global\",\"project\"],\"description\":\"global (cross-project index, skill usage, or player preference) or project (durable fact for this project only). Default global.\"},\n"
+                        + "  \"key\":{\"type\":\"string\",\"description\":\"Short stable slug key, e.g. idx-roof-stairs, idx-agriculture, pref-roof-style.\"},\n"
+                        + "  \"value\":{\"type\":\"string\",\"description\":\"Single concise sentence (<= 240 chars) including skill subdoc path when indexing knowledge.\"}},\n"
+                        + " \"required\":[\"key\",\"value\"],\"additionalProperties\":false}");
+        add(tools, "memory_remove", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
+                "Remove an obsolete or incorrect persistent memory entry by key (or exact text).",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"scope\":{\"type\":\"string\",\"enum\":[\"global\",\"project\"],\"description\":\"Memory bucket scope. Default global.\"},\n"
+                        + "  \"key\":{\"type\":\"string\",\"description\":\"The memory key (or exact text) to remove.\"}},\n"
+                        + " \"required\":[\"key\"],\"additionalProperties\":false}");
+        add(tools, "skill_upsert_subdoc", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
+                "Create or update a categorized skill knowledge subdoc under skills/<skill_id>/subdocs/<topic>.md following Skills YAML frontmatter + Markdown format. "
+                        + "Use after verifying a building correction (e.g. roof stair facing -> component-library/subdocs/roofs.md) or when recording reusable Minecraft mechanics (e.g. sugar cane placement -> mc-mechanics/subdocs/agriculture.md). "
+                        + "Prefer mode='append' to preserve existing notes, or read the existing subdoc first before mode='replace'. Creates skills/<skill_id>/SKILL.md if skill_id is a new custom skill. Never modifies SKILL.md of existing skills or player-only global rules.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"skill_id\":{\"type\":\"string\",\"description\":\"Target skill directory slug (lowercase a-z, 0-9, '-', '_'), e.g. component-library or mc-mechanics.\"},\n"
+                        + "  \"path\":{\"type\":\"string\",\"description\":\"Subdoc path under subdocs/, e.g. subdocs/roofs.md or subdocs/agriculture.md.\"},\n"
+                        + "  \"name\":{\"type\":\"string\",\"description\":\"Short human-readable subdoc title.\"},\n"
+                        + "  \"description\":{\"type\":\"string\",\"description\":\"One-line summary of when to consult this subdoc.\"},\n"
+                        + "  \"content\":{\"type\":\"string\",\"description\":\"Concise, reusable Markdown rules/examples to store.\"},\n"
+                        + "  \"mode\":{\"type\":\"string\",\"enum\":[\"append\",\"replace\"],\"description\":\"append (default, safe additive update) or replace (after reading existing file).\"},\n"
+                        + "  \"skill_name\":{\"type\":\"string\",\"description\":\"Optional display name when creating a brand-new custom skill.\"},\n"
+                        + "  \"skill_description\":{\"type\":\"string\",\"description\":\"Optional description when creating a brand-new custom skill.\"}},\n"
+                        + " \"required\":[\"skill_id\",\"path\",\"content\"],\"additionalProperties\":false}");
         return com.p2s.P2SBackport.listCopyOf(tools.values());
     }
 

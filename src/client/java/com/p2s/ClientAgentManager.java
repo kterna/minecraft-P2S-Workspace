@@ -101,7 +101,14 @@ public final class ClientAgentManager {
             + "- BlockStates are strictly validated with ZERO silent fallback: invalid block IDs, invalid [prop=val] properties/values in this Minecraft version, or unsupported action.facing will fail immediately without changing the world. Call describe_block_state before guessing properties across versions.\n"
             + "- Change only the parts the task needs; keep unrelated parts untouched and give new parts clear names.\n"
             + "- For curved or repetitive shapes use script with geo.* instead of writing hundreds of points by hand. When you would otherwise make many small tool calls, use script with batch(...) or sh.\n"
-            + "- Read skills as files under skills/ (SKILL.md and subdocs/*.md) and apply their building rules with the v2 tools above. If any custom skill mentions legacy tools (propose_patch, patch_toml, read_skill, read_workspace_file), map those actions to write/edit/set_part/script and [[part]] TOML.\n"
+            + "- Read skills as files under skills/ (SKILL.md and subdocs/*.md) via ls/find/grep/read and apply their building rules with the v2 tools above. If any custom skill mentions legacy tools (propose_patch, patch_toml, read_skill, read_workspace_file), map those actions to write/edit/set_part/script and [[part]] TOML.\n"
+            + "- Persistent Memory & Evolvable Skills Knowledge Base (3-layer discipline):\n"
+            + "  1) Global rules (player Settings -> extra instructions) are PLAYER-ONLY; never attempt to alter them.\n"
+            + "  2) Persistent Memory ([P2S_PERSISTENT_MEMORY] injected into the system prompt) is maintained by you via memory_upsert / memory_remove. Keep it compact and high-signal: primarily knowledge-base index pointers (e.g. 'idx-roof-stairs: roof stair facing rules -> skills/component-library/subdocs/roofs.md'), custom skill usage notes, stable player preferences, and durable cross-session project decisions. NEVER dump long Minecraft mechanics or building procedures into persistent memory.\n"
+            + "  3) Skills Knowledge Base (skills/<skill_id>/SKILL.md & subdocs/*.md) follows Skills progressive-disclosure rules:\n"
+            + "     - Query BEFORE acting: consult the persistent memory index AND proactively use ls / find / grep / read on skills/ before building or fixing roofs/stairs, crops/farms/block mechanics, or styled structures.\n"
+            + "     - Update AFTER verifying: when the player corrects a building error (e.g. wrong roof stair facing) — AFTER fixing and verifying the build — or teaches a reusable Minecraft rule (e.g. sugar cane must sit on sand/dirt horizontally adjacent to water), file the concise reusable rule into the matching categorized subdoc with skill_upsert_subdoc (prefer mode='append' or read first before mode='replace'; create a custom skill such as 'mc-mechanics' when no existing skill fits), then register a short pointer in persistent memory via memory_upsert if not already indexed.\n"
+            + "     - Never save transient progress, one-off requests, guesses, secrets, or raw tool output.\n"
             + "- Use inspect_world to see what is actually built before modifying an existing structure.\n"
             + "- World import refactor workflow (ONLY when the player asks to refactor captured/imported blocks or requests world capture; NEVER trigger refactoring automatically on import):\n"
             + "  1) Check project_info / inspect_world / captured.toml (or call capture_world if no baseline exists yet; air blocks are never written).\n"
@@ -668,7 +675,8 @@ public final class ClientAgentManager {
                     startRun(session, next, () -> promptAgent(session, next, queued));
                     return;
                 }
-                if (reason != AgentEvent.EndReason.ABORTED && reason != AgentEvent.EndReason.PAUSED
+                if (!P2SClientConfig.isToolsetV2()
+                        && reason != AgentEvent.EndReason.ABORTED && reason != AgentEvent.EndReason.PAUSED
                         && reason != AgentEvent.EndReason.ERROR && !waitingForUser) {
                     schedulePersistentMemoryUpdate(session);
                 }
@@ -791,6 +799,24 @@ public final class ClientAgentManager {
             @Override
             boolean allowImageGeneration() {
                 return P2SClientConfig.isAgentImageGenAvailable();
+            }
+
+            @Override
+            String projectId() {
+                if (session != null && session.projectId != null && !P2SBackport.isBlank(session.projectId)) {
+                    return session.projectId;
+                }
+                return ClientSessionState.getProjectId();
+            }
+
+            @Override
+            boolean allowPersistentKnowledgeWrites() {
+                return P2SClientConfig.isPersistentMemoryEnabled();
+            }
+
+            @Override
+            void onPersistentMemoryChanged() {
+                refreshPersistentMemoryPrompt(session);
             }
         };
     }

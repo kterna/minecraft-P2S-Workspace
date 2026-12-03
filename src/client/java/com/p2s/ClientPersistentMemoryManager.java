@@ -20,7 +20,7 @@ import java.util.Objects;
 final class ClientPersistentMemoryManager {
     static final String MEMORY_SYSTEM_MARKER = "[P2S_PERSISTENT_MEMORY]";
 
-    private static final String MEMORY_SYSTEM_PREFIX = "These durable memories persist across session restore and context compaction. Treat them as stable preferences and long-lived project facts unless the current user request overrides them.";
+    private static final String MEMORY_SYSTEM_PREFIX = "These durable memories are injected into the system prompt across session restore and context compaction. They primarily hold knowledge-base index pointers (topic -> skills/...), custom skill usage notes, stable player preferences, and durable project facts. Global rules in player settings are player-only; detailed Minecraft mechanics and building procedures belong in skills/<id>/subdocs/*.md and should be queried on demand via ls/find/grep/read.";
     private static final int MAX_MEMORY_TEXT_LENGTH = 240;
     private static final int MAX_TURN_TEXT_LENGTH = 4_000;
 
@@ -358,7 +358,11 @@ final class ClientPersistentMemoryManager {
             if (entry == null || P2SBackport.isBlank(entry.text())) {
                 continue;
             }
-            values.add(entry.text());
+            if (!P2SBackport.isBlank(entry.key())) {
+                values.add("[" + entry.key() + "] " + entry.text());
+            } else {
+                values.add(entry.text());
+            }
         }
         return values;
     }
