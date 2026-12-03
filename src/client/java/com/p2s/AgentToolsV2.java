@@ -187,6 +187,7 @@ final class AgentToolsV2 {
                 .register("delete", call -> fileOp(host, "delete", fs -> fs.delete(str(args(call), "path"))))
                 .register("project_info", call -> projectInfo(host))
                 .register("inspect_world", call -> host.server("inspect_world", args(call)))
+                .register("audit_build", call -> host.server("audit_build", args(call)))
                 .register("capture_world", call -> host.server("capture_world", args(call)))
                 .register("verify_capture_equivalence", call -> host.server("verify_capture_equivalence", args(call)))
                 .register("commit_capture_refactor", call -> host.server("commit_capture_refactor", args(call)))

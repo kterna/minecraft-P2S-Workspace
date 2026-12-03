@@ -1,7 +1,11 @@
 package com.p2s.workbench;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.p2s.ClientAgentManager;
 import com.p2s.ClientSessionState;
+import com.p2s.ClientToolBridge;
 import com.p2s.P2SBackport;
 import com.p2s.P2SClientConfig;
 import com.p2s.P2SI18n;
@@ -1065,6 +1069,8 @@ public final class WbChatView {
         all.add(new SlashOption("/skills", P2SI18n.tr("screen.p2s.wb.chat.slash.skills").getString(), false, ""));
         all.add(new SlashOption("/memory", P2SI18n.tr("screen.p2s.wb.chat.slash.memory").getString(), false, ""));
         all.add(new SlashOption("/remember ", P2SI18n.tr("screen.p2s.wb.chat.slash.remember").getString(), true, ""));
+        all.add(new SlashOption("/audit", P2SI18n.tr("screen.p2s.wb.chat.slash.audit").getString(), false, ""));
+        all.add(new SlashOption("/audit light", P2SI18n.tr("screen.p2s.wb.chat.slash.audit_light").getString(), false, ""));
         String activeSkill = SkillStore.activeSkillId();
         for (SkillStore.SkillMeta meta : SkillStore.listSkills()) {
             if (meta == null || P2SBackport.isBlank(meta.id())) continue;
@@ -1156,6 +1162,12 @@ public final class WbChatView {
             if (callbacks != null) callbacks.openKnowledgeMemory();
             return true;
         }
+        if ("/audit".equals(lower) || lower.startsWith("/audit ")) {
+            String rest = trimmed.length() > "/audit".length() ? trimmed.substring("/audit".length()).trim().toLowerCase(Locale.ROOT) : "";
+            boolean checkLight = rest.contains("light") || rest.contains("dark");
+            runInstantBuildAudit(checkLight, callbacks);
+            return true;
+        }
         if (lower.startsWith("/remember")) {
             String body = trimmed.substring("/remember".length()).trim();
             if (body.isEmpty()) {
@@ -1207,6 +1219,88 @@ public final class WbChatView {
             return true;
         }
         return false;
+    }
+
+    private void runInstantBuildAudit(boolean checkLighting, Callbacks callbacks) {
+        if (!ClientSessionState.hasProject()) {
+            if (callbacks != null) {
+                callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.slash.audit_no_project").getString());
+            }
+            return;
+        }
+        if (callbacks != null) {
+            callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.slash.audit_running").getString());
+        }
+        JsonObject args = new JsonObject();
+        args.addProperty("check_lighting", checkLighting);
+        ClientToolBridge.call("audit_build", args).whenComplete((res, ex) -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+            if (ex != null || res == null) {
+                String msg = ex != null && ex.getMessage() != null ? ex.getMessage() : "Audit failed";
+                ClientSessionState.addSystemMessage("[audit_build] " + msg);
+                if (callbacks != null) callbacks.toast(msg);
+                return;
+            }
+            if (!res.has("ok") || !res.get("ok").getAsBoolean()) {
+                String err = res.has("error") ? res.get("error").getAsString() : "Audit failed";
+                ClientSessionState.addSystemMessage("[audit_build] " + err);
+                if (callbacks != null) callbacks.toast(err);
+                return;
+            }
+            String report = formatAuditReport(res);
+            ClientSessionState.addSystemMessage(report);
+            stickToBottom = true;
+            if (callbacks != null) {
+                int issues = res.has("issue_count") ? res.get("issue_count").getAsInt() : 0;
+                callbacks.toast(issues == 0
+                        ? P2SI18n.tr("screen.p2s.wb.chat.slash.audit_clean").getString()
+                        : P2SI18n.tr("screen.p2s.wb.chat.slash.audit_found", issues).getString());
+            }
+        }));
+    }
+
+    private static String formatAuditReport(JsonObject res) {
+        StringBuilder sb = new StringBuilder();
+        String summary = res.has("summary") ? res.get("summary").getAsString() : "Audit complete";
+        sb.append("[audit_build] ").append(summary);
+        appendBlockIssueSamples(sb, "\n- Unsupported: ", res.getAsJsonArray("unsupported_blocks"));
+        appendBlockIssueSamples(sb, "\n- Broken multiblocks: ", res.getAsJsonArray("broken_multiblocks"));
+        JsonArray islands = res.getAsJsonArray("floating_islands");
+        if (islands != null && islands.size() > 0) {
+            sb.append("\n- Floating islands: ");
+            int n = Math.min(4, islands.size());
+            for (int i = 0; i < n; i++) {
+                JsonObject c = islands.get(i).getAsJsonObject();
+                if (i > 0) sb.append("; ");
+                sb.append(c.get("size").getAsInt()).append(" blk @ ").append(c.get("sample"));
+            }
+        }
+        JsonArray dark = res.getAsJsonArray("dark_interiors");
+        if (dark != null && dark.size() > 0) {
+            sb.append("\n- Dark interiors: ");
+            int n = Math.min(4, dark.size());
+            for (int i = 0; i < n; i++) {
+                JsonObject z = dark.get(i).getAsJsonObject();
+                if (i > 0) sb.append("; ");
+                sb.append(z.get("cells").getAsInt()).append(" cells @ ").append(z.get("sample"));
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void appendBlockIssueSamples(StringBuilder sb, String prefix, JsonArray items) {
+        if (items == null || items.size() == 0) {
+            return;
+        }
+        sb.append(prefix);
+        int n = Math.min(4, items.size());
+        for (int i = 0; i < n; i++) {
+            JsonElement el = items.get(i);
+            if (!el.isJsonObject()) continue;
+            JsonObject obj = el.getAsJsonObject();
+            if (i > 0) sb.append("; ");
+            sb.append(obj.has("block") ? obj.get("block").getAsString() : "?")
+                    .append(" @ ").append(obj.get("pos"));
+        }
     }
 
     private void submitComposer(Callbacks callbacks) {

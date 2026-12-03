@@ -737,5 +737,11 @@
   "screen.p2s.wb.chat.slash.remember": "写入一条持久记忆（加 global: 存全局）",
   "screen.p2s.wb.chat.slash.remember_usage": "用法：/remember <内容> 或 /remember global: <内容>",
   "screen.p2s.wb.chat.slash.remembered": "已写入 [%s] 记忆：%s",
-  "screen.p2s.wb.chat.slash.skill_missing": "未找到技能：%s"
+  "screen.p2s.wb.chat.slash.skill_missing": "未找到技能：%s",
+  "screen.p2s.wb.chat.slash.audit": "立即执行当前建筑结构健康体检",
+  "screen.p2s.wb.chat.slash.audit_light": "建筑体检（含室内暗处刷怪检测）",
+  "screen.p2s.wb.chat.slash.audit_no_project": "请先打开或创建一个项目再执行体检",
+  "screen.p2s.wb.chat.slash.audit_running": "正在执行建筑结构体检…",
+  "screen.p2s.wb.chat.slash.audit_clean": "建筑体检通过，未发现结构缺陷",
+  "screen.p2s.wb.chat.slash.audit_found": "建筑体检发现 %s 处待修复问题（详见聊天记录）"
 }

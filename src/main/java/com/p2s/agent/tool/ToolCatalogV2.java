@@ -169,6 +169,18 @@ public final class ToolCatalogV2 {
                         + "  \"to\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"World [x, y, z].\"},\n"
                         + "  \"stats_only\":{\"type\":\"boolean\"}},\n"
                         + " \"additionalProperties\":false}");
+        add(tools, "audit_build", false, com.p2s.P2SBackport.setOf(),
+                "Run a deterministic server-side structural health check on the built world blocks (no hardcoded block lists): "
+                        + "checks native BlockState attachment validity (canSurvive), multi-block pair integrity (doors/beds/tall plants), "
+                        + "disconnected floating islands, and optionally dark mob-spawnable interior zones (check_lighting=true). "
+                        + "Defaults to the current project bounds when path and from/to are omitted.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"path\":{\"type\":\"string\",\"description\":\"Optional workspace file whose box is audited.\"},\n"
+                        + "  \"from\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional world [x, y, z] start.\"},\n"
+                        + "  \"to\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional world [x, y, z] end.\"},\n"
+                        + "  \"check_lighting\":{\"type\":\"boolean\",\"description\":\"Also detect dark walkable roofed interior zones (blockLight == 0). Default false.\"},\n"
+                        + "  \"max_issues_per_category\":{\"type\":\"integer\",\"description\":\"Max sample entries per category (1..50, default 12).\"}},\n"
+                        + " \"additionalProperties\":false}");
         tools.put("search_block_ids", ToolCatalog.find("search_block_ids"));
         add(tools, "describe_block_state", true, com.p2s.P2SBackport.setOf(),
                 "Inspect exact BlockState properties, allowed values, defaults, and parse validity for one or more blocks in the running Minecraft version. Always query before guessing unfamiliar blockstate properties (e.g. wall connections, stair half/shape, door hinge, log axis, waterlogged). Supports single 'block' or array 'blocks'.",

@@ -402,4 +402,29 @@ public final class P2SGameCompat {
     public static String itemDisplayName(ItemStack stack) {
         return stack == null ? "" : stack.getName().getString();
     }
+
+    public static boolean canSurvive(BlockState state, ServerLevel level, net.minecraft.core.BlockPos pos) {
+        if (state == null || level == null || pos == null) {
+            return true;
+        }
+        try {
+            return state.method_0_14569(level, pos);
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    public static int blockLight(ServerLevel level, net.minecraft.core.BlockPos pos) {
+        if (level == null || pos == null) {
+            return 15;
+        }
+        return level.method_0_508(net.minecraft.world.LightType.BLOCK, pos);
+    }
+
+    public static boolean isFullCollisionBlock(BlockState state, ServerLevel level, net.minecraft.core.BlockPos pos) {
+        if (state == null || level == null || pos == null) {
+            return false;
+        }
+        return state.method_0_14578(level, pos);
+    }
 }

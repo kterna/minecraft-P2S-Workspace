@@ -243,6 +243,10 @@ public final class SessionManager {
                     payload = WorldInspector.inspect(player, currentProject(player, sessions.get(player.getUUID())),
                         normalizeArgsObject(arguments));
                     break;
+                case "audit_build":
+                    payload = BuildAuditor.audit(player, currentProject(player, sessions.get(player.getUUID())),
+                        normalizeArgsObject(arguments));
+                    break;
                 case "capture_world":
                     payload = handleCaptureWorld(player, normalizeArgsObject(arguments));
                     break;
@@ -257,6 +261,7 @@ public final class SessionManager {
                     break;
             }
             if (!"workspace_text".equals(normalizedTool) && !"inspect_world".equals(normalizedTool)
+                    && !"audit_build".equals(normalizedTool)
                     && !"export_workspace_manifest".equals(normalizedTool) && !"preview_blocks".equals(normalizedTool)
                     && !"search_block_ids".equals(normalizedTool) && !"describe_block_state".equals(normalizedTool)
                     && !"verify_capture_equivalence".equals(normalizedTool)) {

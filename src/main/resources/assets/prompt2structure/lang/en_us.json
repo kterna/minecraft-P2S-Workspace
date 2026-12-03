@@ -737,5 +737,11 @@
   "screen.p2s.wb.chat.slash.remember": "Save a persistent memory (prefix global: for global)",
   "screen.p2s.wb.chat.slash.remember_usage": "Usage: /remember <text> or /remember global: <text>",
   "screen.p2s.wb.chat.slash.remembered": "Saved [%s] memory: %s",
-  "screen.p2s.wb.chat.slash.skill_missing": "Skill not found: %s"
+  "screen.p2s.wb.chat.slash.skill_missing": "Skill not found: %s",
+  "screen.p2s.wb.chat.slash.audit": "Run deterministic structural health audit on current build",
+  "screen.p2s.wb.chat.slash.audit_light": "Run structural audit + dark interior mob-spawn check",
+  "screen.p2s.wb.chat.slash.audit_no_project": "Open or create a project first to run an audit",
+  "screen.p2s.wb.chat.slash.audit_running": "Running building health audit...",
+  "screen.p2s.wb.chat.slash.audit_clean": "Build audit passed: no structural defects found",
+  "screen.p2s.wb.chat.slash.audit_found": "Build audit found %s issue(s) (see chat timeline)"
 }
