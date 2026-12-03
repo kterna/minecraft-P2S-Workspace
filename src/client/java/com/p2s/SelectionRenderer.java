@@ -2,6 +2,7 @@ package com.p2s;
 
 import com.p2s.compat.P2SClientLifecycleCompat;
 import com.p2s.compat.P2SWorldRenderCompat;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
 import com.p2s.workbench.WbPalette;
 import net.minecraft.client.Minecraft;
@@ -14,6 +15,9 @@ public final class SelectionRenderer {
 
     public static void register() {
         P2SWorldRenderCompat.registerAfterTranslucent(context -> {
+            if (BuildViewCaptureManager.isCapturing() && !BuildViewCaptureManager.showBoundsDuringCapture()) {
+                return;
+            }
             BlockPos p1 = ClientSelectionManager.getPos1();
             BlockPos p2 = ClientSelectionManager.getPos2();
             boolean studioOpen = P2SClientLifecycleCompat.currentScreen(Minecraft.getInstance()) instanceof P2SWorkbenchScreen;

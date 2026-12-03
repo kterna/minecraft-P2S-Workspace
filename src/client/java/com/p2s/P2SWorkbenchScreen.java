@@ -8,6 +8,7 @@ import com.p2s.compat.P2SScreenBase;
 import com.p2s.compat.P2STextLine;
 import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.image.ClientImageStore;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.preview.OrbitCamera;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.SkillStore;
@@ -196,6 +197,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
+        // Capture pure 3D world frames before any Studio blur or UI overlays are drawn.
+        BuildViewCaptureManager.onPreScreenRender(this.width, this.height);
+
         regions.clear();
         for (P2SThemedEditBox box : allEditBoxes) {
             P2SWidgetCompat.setVisible(box, false);
@@ -225,7 +229,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 splitterTop = bodyY;
                 splitterBot = bodyY + bodyH;
             }
-            syncPreviewCameraMetrics();
+            if (!BuildViewCaptureManager.isCapturing()) {
+                syncPreviewCameraMetrics();
+            }
         }
         // Apply native GPU Gaussian blur behind translucent glass on non-preview stages so the 3D preview stays razor-sharp.
         if (WbUi.isLiquidGlass() && (!showPreviewCol || !previewWindow.hasViewport())) {
@@ -386,7 +392,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             gfx.drawString(this.font, WbUi.clip(this.font, themeLabel, themeW - 24), rx + 22, 11, WbUi.c("text"), false);
         }
         regions.addClick(rx, 6, themeW, 18, () -> themePopoverOpen = !themePopoverOpen);
-        regions.addTooltip(rx, 6, themeW, 18, P2SI18n.tr("screen.p2s.wb.menu.appearance"));
+        if (!themePopoverOpen) {
+            regions.addTooltip(rx, 6, themeW, 18, P2SI18n.tr("screen.p2s.wb.menu.appearance"));
+        }
         rx -= 5;
 
         // Expand preview button when collapsed on previewable stage
@@ -1177,6 +1185,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     }
 
     public static double[] activePreviewViewportParams() {
+        if (BuildViewCaptureManager.isCapturing()) {
+            return new double[]{0.0, 0.0, BuildViewCaptureManager.activeCaptureAspect(), OrbitCamera.PREVIEW_FOV_DEG};
+        }
         Minecraft mc = Minecraft.getInstance();
         Screen current = P2SClientLifecycleCompat.currentScreen(mc);
         if (current instanceof P2SWorkbenchScreen) {

@@ -1,9 +1,11 @@
 package com.p2s.compat;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -17,6 +19,7 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** 2D UI graphics facade for MC 1.15.2 (direct GuiComponent static fill, Font draw, GL11 scissor, RenderSystem matrix). */
 public final class P2SGfx {
@@ -191,5 +194,32 @@ public final class P2SGfx {
 
     public static int guiScaledHeight(Minecraft client) {
         return client == null || client.getWindow() == null ? 0 : client.getWindow().getGuiScaledHeight();
+    }
+
+    public static void captureFramebuffer(Consumer<P2SCapturedFrame> onReady) {
+        if (onReady == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getMainRenderTarget() == null) {
+            onReady.accept(null);
+            return;
+        }
+        RenderTarget rt = mc.getMainRenderTarget();
+        try (NativeImage img = Screenshot.takeScreenshot(rt.width, rt.height, rt)) {
+            int w = img.getWidth();
+            int h = img.getHeight();
+            int[] argb = new int[w * h];
+            for (int y = 0; y < h; y++) {
+                int row = y * w;
+                for (int x = 0; x < w; x++) {
+                    int abgr = img.getPixelRGBA(x, y);
+                    argb[row + x] = 0xFF000000 | ((abgr & 0x000000FF) << 16) | (abgr & 0x0000FF00) | ((abgr & 0x00FF0000) >>> 16);
+                }
+            }
+            onReady.accept(new P2SCapturedFrame(w, h, argb));
+        } catch (Throwable t) {
+            onReady.accept(null);
+        }
     }
 }

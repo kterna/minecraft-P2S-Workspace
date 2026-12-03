@@ -169,6 +169,7 @@ public final class ClientImageStore {
         entries.clear();
         pixelCache.clear();
         initialized = false;
+        ImagePayloadResolver.setLoader(ClientImageStore::loadBase64);
     }
 
     private static Path rootDir() {
@@ -236,6 +237,7 @@ public final class ClientImageStore {
 
     /** Ensures the gallery index and ImagePayloadResolver loader are initialized. */
     public static synchronized void ensureInitialized() {
+        ImagePayloadResolver.setLoader(ClientImageStore::loadBase64);
         ensureLoaded();
     }
 

@@ -23,6 +23,7 @@ import com.p2s.agent.vfs.VfsPaths;
 import com.p2s.agent.vfs.VirtualFs;
 import com.p2s.agent.vfs.WorkspaceDocs;
 import com.p2s.image.ClientImageStore;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.store.MemoryStore;
 import com.p2s.store.SkillStore;
 import net.minecraft.core.BlockPos;
@@ -51,6 +52,7 @@ final class AgentToolsV2 {
     static final int GREP_DEFAULT_LIMIT = 100;
     static final int SHELL_MAX_OUTPUT = 40_000;
     static final int MAX_GENERATED_IMAGES_PER_RUN = 2;
+    static final int MAX_BUILD_VIEW_CAPTURES_PER_RUN = 3;
 
     private AgentToolsV2() {
     }
@@ -60,6 +62,7 @@ final class AgentToolsV2 {
         // One host per agent run; separate file tool calls share observations within that run.
         final Map<String, String> readRevisions = new java.util.concurrent.ConcurrentHashMap<>();
         final AtomicInteger generatedImageCalls = new AtomicInteger(0);
+        final AtomicInteger buildViewCaptureCalls = new AtomicInteger(0);
 
         /** Server bridge call fenced by the current run; failures come back as ok=false payloads. */
         abstract JsonObject server(String tool, JsonObject args);
@@ -81,6 +84,19 @@ final class AgentToolsV2 {
         /** Whether generate_reference_image should be exposed to this agent. */
         boolean allowImageGeneration() {
             return true;
+        }
+
+        /** Whether capture_build_view should be exposed to this agent. */
+        boolean allowBuildViewCapture() {
+            return true;
+        }
+
+        /** Captures live 3D views of the current structure; overridable in unit tests without OpenGL. */
+        BuildViewCaptureManager.CaptureResult captureBuildView(
+                BuildViewCaptureManager.CaptureRequest request,
+                AbortSignal signal
+        ) {
+            return BuildViewCaptureManager.captureBlocking(request, signal);
         }
 
         /** Active project ID for project-scoped persistent memory writes. */
@@ -186,6 +202,9 @@ final class AgentToolsV2 {
                     .register("task_cancel", call -> SubagentManager.deleteSubagent(host.sessionId(), str(args(call), "id")));
             if (host.allowImageGeneration()) {
                 builder.register("generate_reference_image", call -> generateReferenceImage(host, args(call), call.signal()));
+            }
+            if (host.allowBuildViewCapture()) {
+                builder.register("capture_build_view", call -> captureBuildView(host, args(call), call.signal()));
             }
             if (host.allowPersistentKnowledgeWrites()) {
                 builder.register("memory_upsert", call -> memoryUpsert(host, args(call)))
@@ -610,6 +629,105 @@ final class AgentToolsV2 {
             return payload;
         } catch (Exception ex) {
             return error("generate_reference_image", "Failed saving generated image: " + ex.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------ live 3D build view capture
+
+    private static JsonObject captureBuildView(Host host, JsonObject args, AbortSignal signal) {
+        if (host.buildViewCaptureCalls.get() >= MAX_BUILD_VIEW_CAPTURES_PER_RUN) {
+            return error("capture_build_view", "Limit reached: at most " + MAX_BUILD_VIEW_CAPTURES_PER_RUN + " build view captures per run");
+        }
+        List<String> rawViews = new ArrayList<>();
+        if (args.has("views") && args.get("views").isJsonArray()) {
+            for (JsonElement el : args.getAsJsonArray("views")) {
+                if (el != null && el.isJsonPrimitive()) {
+                    rawViews.add(el.getAsString());
+                }
+            }
+        }
+        Float customYaw = null;
+        Float customPitch = null;
+        if (args.has("yaw") && args.get("yaw").isJsonPrimitive()) {
+            try { customYaw = args.get("yaw").getAsFloat(); } catch (RuntimeException ignored) {}
+        }
+        if (args.has("pitch") && args.get("pitch").isJsonPrimitive()) {
+            try { customPitch = args.get("pitch").getAsFloat(); } catch (RuntimeException ignored) {}
+        }
+        double zoom = 1.0;
+        if (args.has("zoom") && args.get("zoom").isJsonPrimitive()) {
+            try { zoom = args.get("zoom").getAsDouble(); } catch (RuntimeException ignored) {}
+        }
+        boolean showBounds = bool(args, "show_bounds");
+        String label = str(args, "label").trim();
+
+        List<BuildViewCaptureManager.ViewSpec> specs = BuildViewCaptureManager.resolveViewSpecs(rawViews, customYaw, customPitch);
+        BuildViewCaptureManager.CaptureRequest request = new BuildViewCaptureManager.CaptureRequest(
+                specs, zoom, showBounds, null, 1024
+        );
+        BuildViewCaptureManager.CaptureResult res = host.captureBuildView(request, signal);
+        if (res == null || !res.ok() || res.pngBytes() == null || res.pngBytes().length == 0) {
+            return error("capture_build_view", res == null ? "Build capture failed" : res.error());
+        }
+
+        try {
+            String title = P2SBackport.isBlank(label)
+                    ? ("Build View (" + String.join(", ", res.capturedViews()) + ")")
+                    : label;
+            String aspectTag = res.capturedViews().size() > 1 ? "4:3" : "16:9";
+            ClientImageStore.Entry saved = ClientImageStore.saveImageBytes(
+                    res.pngBytes(),
+                    "image/png",
+                    "agent",
+                    title,
+                    aspectTag,
+                    "capture",
+                    P2SBackport.listOf(),
+                    0.0,
+                    "capture_build_view",
+                    1024,
+                    true
+            );
+            host.buildViewCaptureCalls.incrementAndGet();
+            AgentMessage.ImageRef ref = saved.toImageRef();
+
+            JsonObject payload = ok("capture_build_view");
+            payload.addProperty("image_id", saved.id());
+            payload.addProperty("width", saved.width());
+            payload.addProperty("height", saved.height());
+            payload.addProperty("size_bytes", saved.sizeBytes());
+            payload.addProperty("mime_type", saved.mimeType());
+            JsonArray viewArr = new JsonArray();
+            for (String v : res.capturedViews()) {
+                viewArr.add(v);
+            }
+            payload.add("views", viewArr);
+            if (res.targetBox() != null) {
+                JsonObject bounds = new JsonObject();
+                bounds.addProperty("min_x", Math.floor(res.targetBox().minX));
+                bounds.addProperty("min_y", Math.floor(res.targetBox().minY));
+                bounds.addProperty("min_z", Math.floor(res.targetBox().minZ));
+                bounds.addProperty("max_x", Math.ceil(res.targetBox().maxX));
+                bounds.addProperty("max_y", Math.ceil(res.targetBox().maxY));
+                bounds.addProperty("max_z", Math.ceil(res.targetBox().maxZ));
+                payload.add("target_bounds", bounds);
+            }
+            payload.addProperty("note", "Live 3D build screenshot captured and attached visually. Compare carefully against the player's goal and any reference image; fix visual defects before finishing.");
+
+            JsonArray internalRefs = new JsonArray();
+            JsonObject refObj = new JsonObject();
+            refObj.addProperty("id", ref.id());
+            refObj.addProperty("mimeType", ref.mimeType());
+            refObj.addProperty("width", ref.width());
+            refObj.addProperty("height", ref.height());
+            refObj.addProperty("sizeBytes", ref.sizeBytes());
+            refObj.addProperty("source", ref.source());
+            refObj.addProperty("label", ref.label());
+            internalRefs.add(refObj);
+            payload.add(RegistryTools.INTERNAL_IMAGE_REFS_KEY, internalRefs);
+            return payload;
+        } catch (Exception ex) {
+            return error("capture_build_view", "Failed saving captured build view: " + ex.getMessage());
         }
     }
 

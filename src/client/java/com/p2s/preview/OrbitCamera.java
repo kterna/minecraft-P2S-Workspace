@@ -125,6 +125,129 @@ public final class OrbitCamera {
         }
     }
 
+    /** Immutable snapshot of OrbitCamera state so temporary capture poses restore seamlessly. */
+    public static final class Snapshot {
+        final boolean active;
+        final boolean dragging;
+        final boolean customZoom;
+        final Vec3 center;
+        final float yaw;
+        final float pitch;
+        final double distance;
+        final Preset preset;
+        final int isoCornerIndex;
+        final int cardinalIndex;
+        final TargetKind targetKind;
+        final AABB activeTargetBox;
+        final String lastSyncedSignature;
+        final boolean explicitFocusActive;
+        final String explicitBaseSignature;
+        final double lastVpWFrac;
+        final double lastVpHFrac;
+        final double lastAspect;
+        final double lastFovDeg;
+
+        private Snapshot(
+                boolean active, boolean dragging, boolean customZoom,
+                Vec3 center, float yaw, float pitch, double distance,
+                Preset preset, int isoCornerIndex, int cardinalIndex,
+                TargetKind targetKind, AABB activeTargetBox, String lastSyncedSignature,
+                boolean explicitFocusActive, String explicitBaseSignature,
+                double lastVpWFrac, double lastVpHFrac, double lastAspect, double lastFovDeg
+        ) {
+            this.active = active;
+            this.dragging = dragging;
+            this.customZoom = customZoom;
+            this.center = center;
+            this.yaw = yaw;
+            this.pitch = pitch;
+            this.distance = distance;
+            this.preset = preset;
+            this.isoCornerIndex = isoCornerIndex;
+            this.cardinalIndex = cardinalIndex;
+            this.targetKind = targetKind;
+            this.activeTargetBox = activeTargetBox;
+            this.lastSyncedSignature = lastSyncedSignature;
+            this.explicitFocusActive = explicitFocusActive;
+            this.explicitBaseSignature = explicitBaseSignature;
+            this.lastVpWFrac = lastVpWFrac;
+            this.lastVpHFrac = lastVpHFrac;
+            this.lastAspect = lastAspect;
+            this.lastFovDeg = lastFovDeg;
+        }
+    }
+
+    public static Snapshot captureSnapshot() {
+        return new Snapshot(
+                active, dragging, customZoom,
+                center, yaw, pitch, distance,
+                preset, isoCornerIndex, cardinalIndex,
+                targetKind, activeTargetBox, lastSyncedSignature,
+                explicitFocusActive, explicitBaseSignature,
+                lastVpWFrac, lastVpHFrac, lastAspect, lastFovDeg
+        );
+    }
+
+    public static void restoreSnapshot(Snapshot snap) {
+        if (snap == null) {
+            stop();
+            return;
+        }
+        active = snap.active;
+        dragging = snap.dragging;
+        customZoom = snap.customZoom;
+        center = snap.center == null ? Vec3.ZERO : snap.center;
+        yaw = snap.yaw;
+        pitch = snap.pitch;
+        distance = snap.distance;
+        preset = snap.preset == null ? Preset.ISO : snap.preset;
+        isoCornerIndex = snap.isoCornerIndex;
+        cardinalIndex = snap.cardinalIndex;
+        targetKind = snap.targetKind == null ? TargetKind.NONE : snap.targetKind;
+        activeTargetBox = snap.activeTargetBox;
+        lastSyncedSignature = snap.lastSyncedSignature == null ? "" : snap.lastSyncedSignature;
+        explicitFocusActive = snap.explicitFocusActive;
+        explicitBaseSignature = snap.explicitBaseSignature == null ? "" : snap.explicitBaseSignature;
+        lastVpWFrac = snap.lastVpWFrac;
+        lastVpHFrac = snap.lastVpHFrac;
+        lastAspect = snap.lastAspect;
+        lastFovDeg = snap.lastFovDeg;
+    }
+
+    /** Resolves the best world bounding box to photograph (explicit override > project/selection > nearby player). */
+    public static AABB resolveCaptureBox(AABB overrideBox) {
+        if (overrideBox != null) {
+            return overrideBox;
+        }
+        TargetResolution res = resolveTarget(false);
+        return res != null ? res.box() : null;
+    }
+
+    /** Aims OrbitCamera at {@code box} full-screen centered for an automated architectural build capture. */
+    public static void applyCapturePose(AABB box, float targetYaw, float targetPitch, double zoomMultiplier, double aspect) {
+        if (box == null) {
+            return;
+        }
+        lastVpWFrac = 1.0;
+        lastVpHFrac = 1.0;
+        if (aspect > 0.2) {
+            lastAspect = aspect;
+        }
+        lastFovDeg = PREVIEW_FOV_DEG;
+        center = box.getCenter();
+        yaw = Mth.wrapDegrees(targetYaw);
+        pitch = Mth.clamp(targetPitch, -15f, 89f);
+        preset = Preset.CUSTOM;
+        double safeZoom = Mth.clamp(zoomMultiplier <= 0 ? 1.0 : zoomMultiplier, 0.4, 3.0);
+        // Slightly tighter architectural framing (0.86x of preview margin) since full viewport is unobstructed
+        double raw = computeRawFitDistance(box, yaw, pitch) * 0.86 / safeZoom;
+        distance = Mth.clamp(raw, MIN_DISTANCE, HARD_MAX_DISTANCE);
+        activeTargetBox = box;
+        customZoom = true;
+        active = true;
+        dragging = false;
+    }
+
     /** Back to the player's own view. */
     public static void stop() {
         active = false;

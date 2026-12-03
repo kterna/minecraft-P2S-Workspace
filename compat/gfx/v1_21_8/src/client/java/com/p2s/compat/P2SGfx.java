@@ -2,6 +2,7 @@ package com.p2s.compat;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -14,6 +15,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** 2D UI graphics facade for MC 1.21.6-1.21.8 (RenderPipelines.GUI_TEXTURED + ResourceLocation). */
 public final class P2SGfx {
@@ -159,5 +161,40 @@ public final class P2SGfx {
 
     public static int guiScaledHeight(Minecraft client) {
         return client == null || client.getWindow() == null ? 0 : client.getWindow().getGuiScaledHeight();
+    }
+
+    public static void captureFramebuffer(Consumer<P2SCapturedFrame> onReady) {
+        if (onReady == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getMainRenderTarget() == null) {
+            onReady.accept(null);
+            return;
+        }
+        try {
+            Screenshot.takeScreenshot(mc.getMainRenderTarget(), img -> {
+                if (img == null) {
+                    onReady.accept(null);
+                    return;
+                }
+                try (NativeImage autoClose = img) {
+                    int w = autoClose.getWidth();
+                    int h = autoClose.getHeight();
+                    int[] argb = new int[w * h];
+                    for (int y = 0; y < h; y++) {
+                        int row = y * w;
+                        for (int x = 0; x < w; x++) {
+                            argb[row + x] = autoClose.getPixel(x, y) | 0xFF000000;
+                        }
+                    }
+                    onReady.accept(new P2SCapturedFrame(w, h, argb));
+                } catch (Throwable t) {
+                    onReady.accept(null);
+                }
+            });
+        } catch (Throwable t) {
+            onReady.accept(null);
+        }
     }
 }

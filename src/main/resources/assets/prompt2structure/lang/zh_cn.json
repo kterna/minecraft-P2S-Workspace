@@ -404,6 +404,7 @@
   "message.p2s.agent.tool.summary.verify_capture_equivalence": "校验重构一致性",
   "message.p2s.agent.tool.summary.commit_capture_refactor": "提交重构工作区",
   "message.p2s.agent.tool.summary.generate_reference_image": "生成建筑参考图",
+  "message.p2s.agent.tool.summary.capture_build_view": "拍摄建筑实景自检图",
   "screen.p2s.wb.title": "P2S 工作台",
   "screen.p2s.wb.input": "消息",
   "screen.p2s.wb.no_project": "未选择项目",

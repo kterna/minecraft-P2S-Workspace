@@ -18,7 +18,7 @@ import java.util.Set;
 public final class ToolCatalogV2 {
     /** Tools a script may not call: nested scripts, shells, player-blocking prompts, and persistent knowledge mutations. */
     public static final Set<String> NOT_CALLABLE_FROM_SCRIPTS = com.p2s.P2SBackport.setOf(
-            "script", "sh", "ask_user", "generate_reference_image",
+            "script", "sh", "ask_user", "generate_reference_image", "capture_build_view",
             "memory_upsert", "memory_remove", "skill_upsert_subdoc"
     );
 
@@ -249,6 +249,17 @@ public final class ToolCatalogV2 {
                         + "  \"reference_image_ids\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Required for mode=i2i: 1-4 image IDs from user attachments or earlier generated images.\"},\n"
                         + "  \"strength\":{\"type\":\"number\",\"minimum\":0.05,\"maximum\":1.0,\"description\":\"Optional i2i redraw strength (0.05-1.0, default 0.55).\"}},\n"
                         + " \"required\":[\"prompt\"],\"additionalProperties\":false}");
+        add(tools, "capture_build_view", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
+                "Capture live 3D in-game screenshots of the currently built structure from one or more camera angles (default: a 2x2 annotated quad grid of ISO SE, ISO NW, FRONT, and TOP PLAN) and return the rendered image visually. "
+                        + "Use after building or modifying structures to visually inspect your work, compare against any reference image, and catch defects like inverted roof stairs, asymmetric facades, floating blocks, or poor proportions before finishing. Maximum 3 calls per run.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"views\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"quad\",\"iso\",\"iso_se\",\"iso_sw\",\"iso_nw\",\"iso_ne\",\"front\",\"back\",\"left\",\"right\",\"top\"]},\"description\":\"1-4 camera presets to capture. Omit or pass [\\\"quad\\\"] for the default 2x2 contact sheet (ISO SE, ISO NW, FRONT, TOP).\"},\n"
+                        + "  \"yaw\":{\"type\":\"number\",\"description\":\"Optional custom camera yaw in degrees (overrides views presets for a single custom angle).\"},\n"
+                        + "  \"pitch\":{\"type\":\"number\",\"minimum\":-15,\"maximum\":89,\"description\":\"Optional custom camera pitch in degrees (-15 to 89).\"},\n"
+                        + "  \"zoom\":{\"type\":\"number\",\"minimum\":0.4,\"maximum\":3.0,\"description\":\"Optional framing zoom multiplier (default 1.0; >1 zooms closer, <1 zooms wider).\"},\n"
+                        + "  \"show_bounds\":{\"type\":\"boolean\",\"description\":\"Whether to keep selection/project bounding box lines visible in the photo. Default false.\"},\n"
+                        + "  \"label\":{\"type\":\"string\",\"description\":\"Optional short note describing what you are inspecting (e.g. 'After roof & facade pass').\"}},\n"
+                        + " \"additionalProperties\":false}");
         add(tools, "memory_upsert", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
                 "Create or update one concise persistent memory entry injected into the system prompt across sessions and compaction. "
                         + "Use primarily for knowledge-base index pointers (e.g. 'roof-stairs -> skills/component-library/subdocs/roofs.md'), "

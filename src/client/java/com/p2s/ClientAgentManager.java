@@ -110,6 +110,7 @@ public final class ClientAgentManager {
             + "     - Update AFTER verifying: when the player corrects a building error (e.g. wrong roof stair facing) — AFTER fixing and verifying the build — or teaches a reusable Minecraft rule (e.g. sugar cane must sit on sand/dirt horizontally adjacent to water), file the concise reusable rule into the matching categorized subdoc with skill_upsert_subdoc (prefer mode='append' or read first before mode='replace'; create a custom skill such as 'mc-mechanics' when no existing skill fits), then register a short pointer in persistent memory via memory_upsert if not already indexed.\n"
             + "     - Never save transient progress, one-off requests, guesses, secrets, or raw tool output.\n"
             + "- Use inspect_world to see what is actually built before modifying an existing structure.\n"
+            + "- Visual self-verification (capture_build_view): after building or modifying significant structures (especially roofs, facades, proportions, or builds guided by a reference image), call capture_build_view (default 2x2 quad: ISO SE, ISO NW, FRONT, TOP PLAN) to visually inspect the actual rendered Minecraft build, compare it with the request/reference image, and fix any visible defects (inverted roof stairs, asymmetric openings, flat walls, awkward proportions) before concluding. Max 3 captures per run.\n"
             + "- World import refactor workflow (ONLY when the player asks to refactor captured/imported blocks or requests world capture; NEVER trigger refactoring automatically on import):\n"
             + "  1) Check project_info / inspect_world / captured.toml (or call capture_world if no baseline exists yet; air blocks are never written).\n"
             + "  2) Organize and write modular semantic files SEPARATELY across multiple tool calls/steps (e.g. terrain.toml, structure.toml, roof.toml, interior.toml with clear [[part]] priorities) rather than dumping everything in one giant tool call.\n"
@@ -603,7 +604,8 @@ public final class ClientAgentManager {
                         call.name(), call.rawArguments(), GSON.toJson(resultPayload));
             }
             List<String> nestedLines = extractNestedToolLines(call, resultPayload);
-            String generatedImageId = "generate_reference_image".equals(rawToolName(call))
+            String toolRaw = rawToolName(call);
+            String generatedImageId = ("generate_reference_image".equals(toolRaw) || "capture_build_view".equals(toolRaw))
                     && resultPayload != null && asBoolean(resultPayload, "ok", false)
                     ? asString(resultPayload, "image_id")
                     : "";
@@ -1455,6 +1457,8 @@ public final class ClientAgentManager {
                 return "message.p2s.agent.tool.summary.commit_capture_refactor";
             case "generate_reference_image":
                 return "message.p2s.agent.tool.summary.generate_reference_image";
+            case "capture_build_view":
+                return "message.p2s.agent.tool.summary.capture_build_view";
             default:
                 return "";
         }

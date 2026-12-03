@@ -404,6 +404,7 @@
   "message.p2s.agent.tool.summary.verify_capture_equivalence": "Verify capture equivalence",
   "message.p2s.agent.tool.summary.commit_capture_refactor": "Commit capture refactor",
   "message.p2s.agent.tool.summary.generate_reference_image": "Generate reference image",
+  "message.p2s.agent.tool.summary.capture_build_view": "Capture build preview",
   "screen.p2s.wb.title": "P2S Workbench",
   "screen.p2s.wb.input": "Message",
   "screen.p2s.wb.no_project": "No project",

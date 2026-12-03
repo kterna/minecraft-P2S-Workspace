@@ -12,11 +12,13 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** 2D UI graphics facade for MC 1.13.2 (DrawableHelper, GlStateManager, Minecraft.window, GL11 scissor & textures). */
 public final class P2SGfx {
@@ -198,5 +200,39 @@ public final class P2SGfx {
 
     public static int guiScaledHeight(Minecraft client) {
         return client == null || client.window == null ? 0 : client.window.getScaledHeight();
+    }
+
+    public static void captureFramebuffer(Consumer<P2SCapturedFrame> onReady) {
+        if (onReady == null) {
+            return;
+        }
+        try {
+            IntBuffer vp = BufferUtils.createIntBuffer(16);
+            GL11.glGetIntegerv(GL11.GL_VIEWPORT, vp);
+            int w = vp.get(2);
+            int h = vp.get(3);
+            if (w <= 0 || h <= 0) {
+                onReady.accept(null);
+                return;
+            }
+            ByteBuffer buf = BufferUtils.createByteBuffer(w * h * 4);
+            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+            GL11.glReadPixels(0, 0, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, buf);
+            int[] argb = new int[w * h];
+            for (int y = 0; y < h; y++) {
+                int srcRow = (h - 1 - y) * w * 4;
+                int dstRow = y * w;
+                for (int x = 0; x < w; x++) {
+                    int idx = srcRow + x * 4;
+                    int r = buf.get(idx) & 0xFF;
+                    int g = buf.get(idx + 1) & 0xFF;
+                    int b = buf.get(idx + 2) & 0xFF;
+                    argb[dstRow + x] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+            onReady.accept(new P2SCapturedFrame(w, h, argb));
+        } catch (Throwable t) {
+            onReady.accept(null);
+        }
     }
 }

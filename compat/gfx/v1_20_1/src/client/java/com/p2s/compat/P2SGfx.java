@@ -3,6 +3,7 @@ package com.p2s.compat;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -13,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** 2D UI graphics facade for MC 1.20.1 (GuiGraphics without post-chain menu blur). */
 public final class P2SGfx {
@@ -157,5 +159,31 @@ public final class P2SGfx {
 
     public static int guiScaledHeight(Minecraft client) {
         return client == null || client.getWindow() == null ? 0 : client.getWindow().getGuiScaledHeight();
+    }
+
+    public static void captureFramebuffer(Consumer<P2SCapturedFrame> onReady) {
+        if (onReady == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getMainRenderTarget() == null) {
+            onReady.accept(null);
+            return;
+        }
+        try (NativeImage img = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            int w = img.getWidth();
+            int h = img.getHeight();
+            int[] argb = new int[w * h];
+            for (int y = 0; y < h; y++) {
+                int row = y * w;
+                for (int x = 0; x < w; x++) {
+                    int abgr = img.getPixelRGBA(x, y);
+                    argb[row + x] = 0xFF000000 | ((abgr & 0x000000FF) << 16) | (abgr & 0x0000FF00) | ((abgr & 0x00FF0000) >>> 16);
+                }
+            }
+            onReady.accept(new P2SCapturedFrame(w, h, argb));
+        } catch (Throwable t) {
+            onReady.accept(null);
+        }
     }
 }

@@ -1,8 +1,10 @@
 package com.p2s;
 
+import com.p2s.compat.P2SClientLifecycleCompat;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SHudCompat;
 import com.p2s.compat.P2STextLine;
+import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.workbench.WbIcons;
 import com.p2s.workbench.WbUi;
 import net.minecraft.client.Minecraft;
@@ -21,6 +23,13 @@ public final class HudOverlay {
         P2SHudCompat.register(gfx -> {
             Minecraft client = Minecraft.getInstance();
             if (client.player == null) {
+                return;
+            }
+            boolean workbenchOpen = P2SClientLifecycleCompat.currentScreen(client) instanceof P2SWorkbenchScreen;
+            if (!workbenchOpen) {
+                BuildViewCaptureManager.onHudRender();
+            }
+            if (workbenchOpen || BuildViewCaptureManager.isCapturing()) {
                 return;
             }
             boolean hasProject = ClientSessionState.hasProject();
