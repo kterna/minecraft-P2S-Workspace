@@ -149,7 +149,7 @@ public final class WbPreviewWindow {
         int botStripY = vy2;
         int botStripH = (cardY + cardH) - botStripY;
         boolean glass = WbUi.isLiquidGlass();
-        int panelCol = glass ? WbUi.glassFill(WbUi.c("panel"), 198, 220) : WbUi.c("panel");
+        int panelCol = glass ? WbUi.glassFill(WbUi.c("panel"), 48, 108) : WbUi.c("panel");
         int lineCol = glass ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line");
 
         WbUi.rect(gfx, cardX, cardY, cardW, topStripH, panelCol);
@@ -158,16 +158,19 @@ public final class WbPreviewWindow {
         WbUi.rect(gfx, vx2, vy1, (cardX + cardW) - vx2, vy2 - vy1, panelCol);
         WbUi.border(gfx, cardX, cardY, cardW, cardH, lineCol);
         if (glass) {
-            // Subtle Fresnel top-edge caustic highlight
+            // Subtle Fresnel top-edge hairline
             gfx.fill(cardX + 1, cardY, cardX + cardW - 1, cardY + 1,
-                    WbUi.withAlpha(0xFFFFFFFF, WbUi.isCurrentLightTheme() ? 180 : 105));
+                    WbUi.withAlpha(0xFFFFFFFF, WbUi.isCurrentLightTheme() ? 165 : 85));
         }
 
         // Card Header (24px)
         int hy = cardY + 1;
-        WbUi.rect(gfx, cardX + 1, hy, cardW - 2, 23,
-                glass ? WbUi.glassFill(WbUi.c("inset"), 172, 206) : WbUi.c("inset"));
-        gfx.fill(cardX + 1, cardY + 24, cardX + cardW - 1, cardY + 25, lineCol);
+        if (glass) {
+            WbUi.hline(gfx, cardX + 6, cardY + 24, Math.max(0, cardW - 12), WbUi.glassDividerColor());
+        } else {
+            WbUi.rect(gfx, cardX + 1, hy, cardW - 2, 23, WbUi.c("inset"));
+            gfx.fill(cardX + 1, cardY + 24, cardX + cardW - 1, cardY + 25, lineCol);
+        }
 
         int hx = cardX + 7;
         WbIcons.draw(gfx, WbIcons.Icon.PREVIEW, hx, hy + 7, WbUi.c("accent"));

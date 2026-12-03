@@ -18,7 +18,8 @@ public final class LiquidGlassPainter {
         INSET,
         CAPSULE,
         ACCENT,
-        GHOST
+        GHOST,
+        RIM_ONLY
     }
 
     private static final int MAX_CACHED_SURFACES = 160;
@@ -86,6 +87,11 @@ public final class LiquidGlassPainter {
         if (!gfx.drawImage(key, surface.pixels, surface.texW, surface.texH, x, y, w, h)) {
             gfx.fill(x, y, x + w, y + h, fillArgb);
         }
+    }
+
+    /** Convenience helper for drawing a razor-sharp 1px Fresnel outer rim around a blurred glass shell. */
+    public static void drawShellRim(P2SGfx gfx, int x, int y, int w, int h, int radius, int rimArgb, boolean lightTheme) {
+        drawGlass(gfx, x, y, w, h, radius, 0, rimArgb, SurfaceKind.RIM_ONLY, lightTheme);
     }
 
     /** Convenience helper for drawing an anti-aliased circular glass knob (e.g. toggle thumb). */
@@ -172,41 +178,47 @@ public final class LiquidGlassPainter {
         float specRimBoost;
         float gradRange;
         switch (kind) {
+            case RIM_ONLY:
+                sheenStrength = 0f;
+                specRimBoost = lightTheme ? 0.80f : 0.72f;
+                gradRange = 0f;
+                break;
             case SHELL:
-                sheenStrength = lightTheme ? 0.24f : 0.13f;
-                specRimBoost = lightTheme ? 0.72f : 0.44f;
-                gradRange = lightTheme ? 0.06f : 0.08f;
+                sheenStrength = lightTheme ? 0.06f : 0.035f;
+                specRimBoost = lightTheme ? 0.68f : 0.56f;
+                gradRange = lightTheme ? 0.025f : 0.025f;
                 break;
             case ACCENT:
-                sheenStrength = lightTheme ? 0.26f : 0.22f;
-                specRimBoost = lightTheme ? 0.60f : 0.52f;
-                gradRange = 0.10f;
+                sheenStrength = lightTheme ? 0.09f : 0.075f;
+                specRimBoost = lightTheme ? 0.45f : 0.38f;
+                gradRange = 0.04f;
                 break;
             case CAPSULE:
-                sheenStrength = lightTheme ? 0.22f : 0.14f;
-                specRimBoost = lightTheme ? 0.68f : 0.42f;
-                gradRange = 0.06f;
+                sheenStrength = lightTheme ? 0.06f : 0.035f;
+                specRimBoost = lightTheme ? 0.62f : 0.50f;
+                gradRange = 0.02f;
                 break;
             case INSET:
-                sheenStrength = lightTheme ? 0.12f : 0.06f;
-                specRimBoost = lightTheme ? 0.45f : 0.24f;
-                gradRange = -0.04f;
+                sheenStrength = lightTheme ? 0.03f : 0.015f;
+                specRimBoost = lightTheme ? 0.48f : 0.36f;
+                gradRange = -0.015f;
                 break;
             case GHOST:
-                sheenStrength = lightTheme ? 0.14f : 0.08f;
-                specRimBoost = lightTheme ? 0.40f : 0.28f;
-                gradRange = 0.03f;
+                sheenStrength = lightTheme ? 0.04f : 0.02f;
+                specRimBoost = lightTheme ? 0.42f : 0.34f;
+                gradRange = 0.01f;
                 break;
             default: // CARD
-                sheenStrength = lightTheme ? 0.20f : 0.11f;
-                specRimBoost = lightTheme ? 0.62f : 0.36f;
-                gradRange = 0.05f;
+                sheenStrength = lightTheme ? 0.055f : 0.03f;
+                specRimBoost = lightTheme ? 0.62f : 0.48f;
+                gradRange = 0.02f;
                 break;
         }
 
         float invW = 1f / Math.max(1f, w - 1f);
         float invH = 1f / Math.max(1f, h - 1f);
         boolean hasRim = rimA > 0.01f;
+        boolean rimOnly = kind == SurfaceKind.RIM_ONLY;
 
         for (int py = 0; py < h; py++) {
             float v = py * invH;
@@ -222,66 +234,69 @@ public final class LiquidGlassPainter {
                 float insideDist = Math.min(Math.max(dx, dy), 0f);
                 float sdf = outsideDist + insideDist - r;
 
-                if (sdf > 0.75f) {
+                if (sdf > 0.70f || (rimOnly && sdf < -1.35f)) {
                     out[row + px] = 0;
                     continue;
                 }
 
-                float cov = clamp01(0.5f - sdf / 1.15f);
+                float cov = clamp01(0.5f - sdf / 1.10f);
                 if (cov <= 0.002f) {
                     out[row + px] = 0;
                     continue;
                 }
 
                 float u = px * invW;
+                float br = fillR;
+                float bg = fillG;
+                float bb = fillB;
+                float ba = rimOnly ? 0f : fillA;
 
-                // Subtle vertical optical depth gradient
-                float gradLift = (0.5f - v) * gradRange;
-                float br = clamp01(fillR + gradLift);
-                float bg = clamp01(fillG + gradLift);
-                float bb = clamp01(fillB + gradLift);
-                float ba = fillA;
+                if (!rimOnly) {
+                    // Subtle optical depth gradient (clean satin glass, never glossy plastic)
+                    float gradLift = (0.5f - v) * gradRange;
+                    br = clamp01(br + gradLift);
+                    bg = clamp01(bg + gradLift);
+                    bb = clamp01(bb + gradLift);
 
-                // Curved internal top-left specular sheen (liquid refraction feel)
-                float sheenFalloff = clamp01(1f - (v * 1.48f + u * 0.32f));
-                float sheen = sheenFalloff * sheenFalloff * sheenStrength;
-                if (sheen > 0.001f) {
-                    br = clamp01(br + (1f - br) * sheen);
-                    bg = clamp01(bg + (1f - bg) * sheen);
-                    bb = clamp01(bb + (1f - bb) * sheen);
-                    ba = clamp01(ba + sheen * 0.25f);
+                    // Whisper-light top-left internal ambient sheen
+                    if (sheenStrength > 0.001f) {
+                        float sheenFalloff = clamp01(1f - (v * 1.65f + u * 0.35f));
+                        float sheen = sheenFalloff * sheenFalloff * sheenStrength;
+                        if (sheen > 0.001f) {
+                            br = clamp01(br + (1f - br) * sheen);
+                            bg = clamp01(bg + (1f - bg) * sheen);
+                            bb = clamp01(bb + (1f - bb) * sheen);
+                        }
+                    }
                 }
 
-                // Subtle bottom inner depth shadow on shells/cards
-                if (v > 0.72f && (kind == SurfaceKind.SHELL || kind == SurfaceKind.CARD || kind == SurfaceKind.ACCENT)) {
-                    float bot = (v - 0.72f) / 0.28f;
-                    float shade = bot * bot * (lightTheme ? 0.05f : 0.14f);
-                    br *= (1f - shade);
-                    bg *= (1f - shade);
-                    bb *= (1f - shade);
-                }
-
-                // Directional Fresnel specular rim (1.1px band along the inner perimeter)
-                if (hasRim && sdf >= -1.25f) {
-                    float rimBand = 1f - clamp01((-sdf - 0.15f) / 1.10f);
-                    // Top-left Fresnel highlight -> gentler bottom-right edge
-                    float fresnelDir = clamp01(1.05f - (u * 0.48f + v * 0.72f));
-                    // Extra crisp caustic sheen along top straight lip
-                    float topLip = (py <= 1 && v < 0.15f) ? 0.22f : 0f;
-                    float specMix = clamp01(fresnelDir * specRimBoost + topLip);
+                // Crisp 1px directional Fresnel silver-white glass hairline (with subtle opposite-corner optical bounce)
+                if (hasRim && sdf >= -1.15f) {
+                    float rimBand = 1f - clamp01((-sdf - 0.08f) / 1.05f);
+                    float primaryFresnel = clamp01(1.02f - (u * 0.42f + v * 0.65f));
+                    float counterBounce = clamp01((u * 0.52f + v * 0.52f) - 0.52f) * (rimOnly ? 0.55f : 0.36f);
+                    float fresnelDir = clamp01(Math.max(primaryFresnel, counterBounce));
+                    float topCaustic = (py <= 1 && v < 0.12f) ? 0.22f : 0f;
+                    float specMix = clamp01(fresnelDir * specRimBoost + topCaustic);
 
                     float rr = rimR + (1f - rimR) * specMix;
                     float rg = rimG + (1f - rimG) * specMix;
                     float rb = rimB + (1f - rimB) * specMix;
-                    float effectiveRimA = clamp01(rimA * (0.48f + 0.52f * fresnelDir) + specMix * 0.35f) * rimBand;
+                    float effectiveRimA = clamp01(rimA * (0.45f + 0.55f * fresnelDir) + specMix * (rimOnly ? 0.32f : 0.22f)) * rimBand;
 
-                    // Source-over composite rim onto glass body
-                    float outA = effectiveRimA + ba * (1f - effectiveRimA);
-                    if (outA > 0.001f) {
-                        br = (rr * effectiveRimA + br * ba * (1f - effectiveRimA)) / outA;
-                        bg = (rg * effectiveRimA + bg * ba * (1f - effectiveRimA)) / outA;
-                        bb = (rb * effectiveRimA + bb * ba * (1f - effectiveRimA)) / outA;
-                        ba = outA;
+                    if (rimOnly) {
+                        br = rr;
+                        bg = rg;
+                        bb = rb;
+                        ba = effectiveRimA;
+                    } else {
+                        float outA = effectiveRimA + ba * (1f - effectiveRimA);
+                        if (outA > 0.001f) {
+                            br = (rr * effectiveRimA + br * ba * (1f - effectiveRimA)) / outA;
+                            bg = (rg * effectiveRimA + bg * ba * (1f - effectiveRimA)) / outA;
+                            bb = (rb * effectiveRimA + bb * ba * (1f - effectiveRimA)) / outA;
+                            ba = outA;
+                        }
                     }
                 }
 

@@ -2,6 +2,8 @@ package com.p2s.screen.widget;
 
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SInputCompat;
+import com.p2s.workbench.LiquidGlassPainter;
+import com.p2s.workbench.WbUi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 
@@ -117,11 +119,30 @@ public class P2SMultiLineTextEditor {
         int bottom = y + height;
         int bg = color("input-bg");
         int border = color(focused ? "focus" : "input-border");
-        gfx.fill(left, top, right, bottom, bg);
-        gfx.fill(left, top, right, top + 1, border);
-        gfx.fill(left, bottom - 1, right, bottom, border);
-        gfx.fill(left, top, left + 1, bottom, border);
-        gfx.fill(right - 1, top, right, bottom, border);
+        if (WbUi.isLiquidGlass()) {
+            int glassBg = WbUi.glassFill(bg, 82, 148);
+            int glassRim = focused ? WbUi.glassAccentRim(border) : WbUi.glassRim(border);
+            if (WbUi.isFastGlassMode()) {
+                gfx.fill(left, top, right, bottom, glassBg);
+                gfx.fill(left, top, right, top + 1, glassRim);
+                gfx.fill(left, bottom - 1, right, bottom, glassRim);
+                gfx.fill(left, top, left + 1, bottom, glassRim);
+                gfx.fill(right - 1, top, right, bottom, glassRim);
+            } else {
+                LiquidGlassPainter.drawGlass(
+                        gfx, left, top, width, height, 6,
+                        glassBg, glassRim,
+                        LiquidGlassPainter.SurfaceKind.INSET,
+                        WbUi.isCurrentLightTheme()
+                );
+            }
+        } else {
+            gfx.fill(left, top, right, bottom, bg);
+            gfx.fill(left, top, right, top + 1, border);
+            gfx.fill(left, bottom - 1, right, bottom, border);
+            gfx.fill(left, top, left + 1, bottom, border);
+            gfx.fill(right - 1, top, right, bottom, border);
+        }
 
         int rowStep = ROW_HEIGHT + ROW_GAP;
         int baseY = top + PADDING;

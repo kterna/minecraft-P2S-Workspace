@@ -118,8 +118,7 @@ public final class WbSessionsView {
     ) {
         WbUi.card(gfx, x, y, w, h, "panel", "line");
         int hdrH = 26;
-        WbUi.rect(gfx, x + 1, y + 1, w - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(x + 1, y + hdrH + 1, x + w - 1, y + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, x, y, w, hdrH);
 
         String hdr = P2SI18n.tr("screen.p2s.wb.sessions.list_title", sessions.size()).getString();
         gfx.drawString(font, WbUi.clip(font, hdr, w - 118), x + 8, y + 9, WbUi.c("text"), false);
@@ -219,8 +218,7 @@ public final class WbSessionsView {
     ) {
         WbUi.card(gfx, x, y, w, h, "panel", "line");
         int hdrH = 26;
-        WbUi.rect(gfx, x + 1, y + 1, w - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(x + 1, y + hdrH + 1, x + w - 1, y + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, x, y, w, hdrH);
 
         List<ClientSessionState.CheckpointInfo> cps = ClientSessionState.getCheckpoints();
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.checkpoints.title", cps.size()).getString(), x + 8, y + 9, WbUi.c("text"), false);

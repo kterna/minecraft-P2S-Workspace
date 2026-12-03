@@ -177,7 +177,17 @@ public final class WbUi {
         }
     }
 
+    private static boolean fastGlassMode;
+
     private WbUi() {
+    }
+
+    public static void setFastGlassMode(boolean fast) {
+        fastGlassMode = fast;
+    }
+
+    public static boolean isFastGlassMode() {
+        return fastGlassMode;
     }
 
     public static int c(String field) {
@@ -233,9 +243,51 @@ public final class WbUi {
         if (a == 0) {
             return 0;
         }
-        int target = isCurrentLightTheme() ? 215 : 185;
-        int outA = a >= 250 ? target : Math.min(255, Math.max(a, target / 2));
+        int target = isCurrentLightTheme() ? 148 : 88;
+        int outA = a >= 250 ? target : Math.min(255, Math.max(a / 2, target / 2));
         return (outA << 24) | (argb & 0x00FFFFFF);
+    }
+
+    public static int glassAccentRim(int argb) {
+        int a = (argb >>> 24) & 0xFF;
+        if (a == 0) {
+            return 0;
+        }
+        int target = isCurrentLightTheme() ? 200 : 165;
+        return (target << 24) | (argb & 0x00FFFFFF);
+    }
+
+    public static int glassDividerColor() {
+        return isCurrentLightTheme() ? withAlpha(0xFF0F2033, 30) : withAlpha(0xFFFFFFFF, 28);
+    }
+
+    /** Renders a crisp sub-card header strip that preserves rounded glass corners cleanly. */
+    public static void cardHeader(P2SGfx gfx, int x, int y, int w, int h) {
+        if (w <= 2 || h <= 0) {
+            return;
+        }
+        if (isLiquidGlass()) {
+            hline(gfx, x + 6, y + h, Math.max(0, w - 12), glassDividerColor());
+        } else {
+            rect(gfx, x + 1, y + 1, w - 2, h, c("inset"));
+            hline(gfx, x + 1, y + 1 + h, w - 2, c("line"));
+        }
+    }
+
+    /** Higher-density frosted glass surface for floating popovers and tooltips. */
+    public static void popupCard(P2SGfx gfx, int x, int y, int w, int h, String bgField, String borderField) {
+        if (isLiquidGlass() && !fastGlassMode && w >= 8 && h >= 8) {
+            int radius = Math.min(10, Math.min(w, h) / 3);
+            LiquidGlassPainter.drawGlass(
+                    gfx, x, y, w, h, radius,
+                    glassFill(c(bgField), 224, 240),
+                    glassAccentRim(c(borderField)),
+                    LiquidGlassPainter.SurfaceKind.SHELL,
+                    isCurrentLightTheme()
+            );
+            return;
+        }
+        box(gfx, x, y, w, h, c(bgField), c(borderField));
     }
 
     public static void glassSurface(
@@ -282,11 +334,17 @@ public final class WbUi {
 
     public static void box(P2SGfx gfx, int x, int y, int w, int h, int fill, int border) {
         if (isLiquidGlass() && w >= 6 && h >= 6) {
-            int radius = Math.min(6, Math.min(w, h) / 3);
+            int gFill = glassFill(fill, 78, 146);
+            int gRim = glassRim(border);
+            if (fastGlassMode) {
+                rect(gfx, x, y, w, h, gFill);
+                if ((gRim >>> 24) != 0) border(gfx, x, y, w, h, gRim);
+                return;
+            }
+            int radius = Math.min(7, Math.min(w, h) / 3);
             LiquidGlassPainter.drawGlass(
                     gfx, x, y, w, h, radius,
-                    glassFill(fill, 208, 226),
-                    glassRim(border),
+                    gFill, gRim,
                     LiquidGlassPainter.SurfaceKind.INSET,
                     isCurrentLightTheme()
             );
@@ -298,11 +356,17 @@ public final class WbUi {
 
     public static void card(P2SGfx gfx, int x, int y, int w, int h, String bgField, String borderField) {
         if (isLiquidGlass() && w >= 8 && h >= 8) {
-            int radius = Math.min(8, Math.min(w, h) / 3);
+            int gFill = glassFill(c(bgField), 56, 118);
+            int gRim = "accent".equals(borderField) ? glassAccentRim(c(borderField)) : glassRim(c(borderField));
+            if (fastGlassMode) {
+                rect(gfx, x, y, w, h, gFill);
+                if ((gRim >>> 24) != 0) border(gfx, x, y, w, h, gRim);
+                return;
+            }
+            int radius = Math.min(10, Math.min(w, h) / 3);
             LiquidGlassPainter.drawGlass(
                     gfx, x, y, w, h, radius,
-                    glassFill(c(bgField), 192, 218),
-                    glassRim(c(borderField)),
+                    gFill, gRim,
                     LiquidGlassPainter.SurfaceKind.CARD,
                     isCurrentLightTheme()
             );
@@ -313,17 +377,20 @@ public final class WbUi {
 
     public static void accentCard(P2SGfx gfx, int x, int y, int w, int h, String bgField, String accentField) {
         if (isLiquidGlass() && w >= 8 && h >= 8) {
-            int radius = Math.min(7, Math.min(w, h) / 2);
+            int gFill = glassFill(c(bgField), 78, 144);
+            int gRim = glassAccentRim(c(accentField));
+            if (fastGlassMode) {
+                rect(gfx, x, y, w, h, gFill);
+                border(gfx, x, y, w, h, gRim);
+                return;
+            }
+            int radius = Math.min(9, Math.min(w, h) / 2);
             LiquidGlassPainter.drawGlass(
                     gfx, x, y, w, h, radius,
-                    glassFill(c(bgField), 208, 224),
-                    glassRim(c(accentField)),
+                    gFill, gRim,
                     LiquidGlassPainter.SurfaceKind.CARD,
                     isCurrentLightTheme()
             );
-            if (w > 6 && h > 8) {
-                gfx.fill(x + 2, y + 4, x + 4, y + h - 4, c(accentField));
-            }
             return;
         }
         card(gfx, x, y, w, h, bgField, "line");
@@ -339,10 +406,10 @@ public final class WbUi {
         int tw = font.width(text);
         int pw = tw + 8;
         int ph = 13;
-        if (isLiquidGlass()) {
+        if (isLiquidGlass() && !fastGlassMode) {
             LiquidGlassPainter.drawGlass(
                     gfx, x, y, pw, ph, ph / 2,
-                    glassFill(bg, 198, 218),
+                    glassFill(bg, 72, 138),
                     glassRim(border),
                     LiquidGlassPainter.SurfaceKind.CAPSULE,
                     isCurrentLightTheme()
@@ -407,20 +474,29 @@ public final class WbUi {
                 break;
         }
         if (isLiquidGlass() && ((bg >>> 24) != 0 || (bd >>> 24) != 0)) {
-            int radius = h <= 18 ? Math.min(h / 2, 7) : 7;
+            int radius = Math.min(h / 2, 9);
             LiquidGlassPainter.SurfaceKind kind;
             int fillCol;
+            int rimCol;
             if (style == ButtonStyle.PRIMARY && enabled) {
                 kind = LiquidGlassPainter.SurfaceKind.ACCENT;
-                fillCol = glassFill(bg, 236, 242);
+                fillCol = glassFill(bg, 242, 246);
+                rimCol = glassAccentRim(bd);
             } else if (style == ButtonStyle.GHOST) {
                 kind = LiquidGlassPainter.SurfaceKind.GHOST;
-                fillCol = glassFill(bg, 150, 175);
+                fillCol = glassFill(bg, hover ? 64 : 44, hover ? 102 : 76);
+                rimCol = selected ? glassAccentRim(bd) : glassRim(bd);
             } else {
                 kind = LiquidGlassPainter.SurfaceKind.CAPSULE;
-                fillCol = glassFill(bg, 198, 220);
+                fillCol = glassFill(bg, selected ? 98 : (hover ? 82 : 58), selected ? 158 : (hover ? 142 : 118));
+                rimCol = (selected || style == ButtonStyle.ACCENT_OUTLINE) ? glassAccentRim(bd) : glassRim(bd);
             }
-            LiquidGlassPainter.drawGlass(gfx, x, y, w, h, radius, fillCol, glassRim(bd), kind, isCurrentLightTheme());
+            if (fastGlassMode) {
+                rect(gfx, x, y, w, h, fillCol);
+                if ((rimCol >>> 24) != 0) border(gfx, x, y, w, h, rimCol);
+            } else {
+                LiquidGlassPainter.drawGlass(gfx, x, y, w, h, radius, fillCol, rimCol, kind, isCurrentLightTheme());
+            }
         } else {
             if ((bg >>> 24) != 0) {
                 rect(gfx, x, y, w, h, bg);
@@ -531,10 +607,10 @@ public final class WbUi {
             return;
         }
         boolean glass = isLiquidGlass();
-        if (glass) {
+        if (glass && !fastGlassMode) {
             LiquidGlassPainter.drawGlass(
-                    gfx, x, y, w, h, Math.min(8, h / 2),
-                    glassFill(c("inset"), 186, 212),
+                    gfx, x, y, w, h, Math.min(9, h / 2),
+                    glassFill(c("inset"), 68, 128),
                     glassRim(c("line")),
                     LiquidGlassPainter.SurfaceKind.CAPSULE,
                     isCurrentLightTheme()
@@ -551,12 +627,12 @@ public final class WbUi {
             boolean active = i == activeIndex;
             boolean hover = isHovered(mx, my, sx, y + 1, sw, h - 2);
             if (active) {
-                if (glass) {
+                if (glass && !fastGlassMode) {
                     LiquidGlassPainter.drawGlass(
                             gfx, sx + 1, y + 2, Math.max(2, sw - 2), Math.max(2, h - 4),
-                            Math.min(7, Math.max(2, (h - 4) / 2)),
-                            glassFill(c("accent"), 238, 242),
-                            glassRim(c("accent")),
+                            Math.min(8, Math.max(2, (h - 4) / 2)),
+                            glassFill(c("accent"), 244, 248),
+                            glassAccentRim(c("accent")),
                             LiquidGlassPainter.SurfaceKind.ACCENT,
                             isCurrentLightTheme()
                     );
@@ -564,11 +640,11 @@ public final class WbUi {
                     rect(gfx, sx, y + 1, sw, h - 2, c("accent"));
                 }
             } else if (hover) {
-                if (glass) {
+                if (glass && !fastGlassMode) {
                     LiquidGlassPainter.drawGlass(
                             gfx, sx + 1, y + 2, Math.max(2, sw - 2), Math.max(2, h - 4),
-                            Math.min(7, Math.max(2, (h - 4) / 2)),
-                            glassFill(c("hover"), 140, 160),
+                            Math.min(8, Math.max(2, (h - 4) / 2)),
+                            glassFill(c("hover"), 52, 84),
                             0,
                             LiquidGlassPainter.SurfaceKind.GHOST,
                             isCurrentLightTheme()

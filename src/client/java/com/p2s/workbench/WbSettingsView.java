@@ -1,5 +1,6 @@
 package com.p2s.workbench;
 
+import com.p2s.ClientSessionState;
 import com.p2s.ClientThemes;
 import com.p2s.P2SBackport;
 import com.p2s.P2SClientConfig;
@@ -15,6 +16,7 @@ import com.p2s.compat.P2SInputCompat;
 import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SMultiLineTextEditor;
 import com.p2s.screen.widget.P2SThemedEditBox;
+import com.p2s.store.MemoryStore;
 import com.p2s.store.SkillStore;
 import com.p2s.theme.P2STheme;
 import net.fabricmc.loader.api.FabricLoader;
@@ -351,8 +353,12 @@ public final class WbSettingsView {
 
         // Top sub-tabs strip
         int tabBarH = 30;
-        WbUi.rect(gfx, x, y, w, tabBarH, WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("panel"), 156, 196) : WbUi.c("panel"));
-        gfx.fill(x, y + tabBarH - 1, x + w, y + tabBarH, WbUi.isLiquidGlass() ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line"));
+        if (WbUi.isLiquidGlass()) {
+            WbUi.hline(gfx, x + 8, y + tabBarH - 1, Math.max(0, w - 16), WbUi.glassDividerColor());
+        } else {
+            WbUi.rect(gfx, x, y, w, tabBarH, WbUi.c("panel"));
+            gfx.fill(x, y + tabBarH - 1, x + w, y + tabBarH, WbUi.c("line"));
+        }
 
         List<String> tabLabels = P2SBackport.listOf(
                 P2SI18n.tr("screen.p2s.wb.settings.tab_general").getString(),
@@ -482,6 +488,7 @@ public final class WbSettingsView {
                         boolean nextVal = !P2SClientConfig.isLiquidGlassEnabled();
                         P2SClientConfig.setLiquidGlassEnabled(nextVal);
                         LiquidGlassPainter.clearCache();
+                        LiquidGlassBackdropBlur.invalidate();
                         statusMsg = P2SI18n.tr("screen.p2s.wb.settings.liquid_glass").getString() + ": " + (nextVal ? "ON" : "OFF");
                         statusField = "success";
                     }
@@ -550,6 +557,7 @@ public final class WbSettingsView {
                 regions.addClick(cx, cy, cardW, cardH, () -> {
                     ClientThemes.select(t.id());
                     LiquidGlassPainter.clearCache();
+                    LiquidGlassBackdropBlur.invalidate();
                     statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString() + ": " + t.name();
                     statusField = "success";
                 });
@@ -667,7 +675,11 @@ public final class WbSettingsView {
 
         int contentW = w - 10;
         int pickerExtraH = modelPickerTarget == ModelPickerTarget.NONE ? 0 : 124;
-        int totalH = 684 + pickerExtraH;
+        String activeProjId = ClientSessionState.getProjectId();
+        MemoryStore.MemorySnapshot memSnap = MemoryStore.load(activeProjId);
+        int memRowCount = Math.min(8, memSnap.globalEntries().size() + memSnap.projectEntries().size());
+        int memListH = memRowCount == 0 ? 18 : (memRowCount * 18 + 6);
+        int totalH = 684 + pickerExtraH + memListH + 14;
         llmMaxScroll = Math.max(0, totalH - llmH);
         if (llmScroll > llmMaxScroll) llmScroll = llmMaxScroll;
         modelPickerX = modelPickerY = modelPickerW = modelPickerH = 0;
@@ -860,10 +872,24 @@ public final class WbSettingsView {
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens").getString(), keepRecentBox, x + 18 + halfW, curY + 82, halfW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         curY += s2H + 7;
 
-        // Section 3: Durable Persistent Memory
-        int s3MemH = 71;
+        // Section 3: Durable Persistent Memory (L2 Index & Project Facts)
+        int s3MemH = 74 + memListH + 10;
         WbUi.card(gfx, x, curY, contentW, s3MemH, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.persistent_memory_section").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
+        int totalMemEntries = memSnap.globalEntries().size() + memSnap.projectEntries().size();
+        if (totalMemEntries > 0 && curY + 24 > llmY && curY + 4 < llmY + llmH) {
+            int clrW = 54;
+            WbUi.button(gfx, regions, font, mx, my, x + contentW - clrW - 10, curY + 4, clrW, 15,
+                    P2SI18n.tr("screen.p2s.wb.settings.mem_clear_all").getString(),
+                    null, WbUi.ButtonStyle.DANGER, true, false, null, () -> {
+                        MemoryStore.replaceGlobal(P2SBackport.listOf());
+                        if (!P2SBackport.isBlank(activeProjId)) {
+                            MemoryStore.replaceProject(activeProjId, P2SBackport.listOf());
+                        }
+                        statusMsg = P2SI18n.tr("screen.p2s.wb.settings.mem_cleared").getString();
+                        statusField = "success";
+                    });
+        }
         if (curY + 50 > llmY && curY + 31 < llmY + llmH) {
             WbUi.drawToggle(gfx, regions, font, mx, my, x + 10, curY + 31, thirdW, 18,
                     P2SI18n.tr("screen.p2s.wb.settings.persistent_memory").getString(),
@@ -873,6 +899,28 @@ public final class WbSettingsView {
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_project_memories").getString(), memProjectBox, x + 26 + thirdW * 2, curY + 19, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.config.llm.persistent_memory_hint").getString(), contentW - 20),
                 x + 10, curY + 55, WbUi.c("faint"), false);
+
+        int myY = curY + 70;
+        WbUi.hline(gfx, x + 10, myY, contentW - 20, WbUi.isLiquidGlass() ? WbUi.glassDividerColor() : WbUi.c("line"));
+        myY += 5;
+        if (totalMemEntries == 0) {
+            gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.mem_empty").getString(), contentW - 20),
+                    x + 10, myY + 3, WbUi.c("faint"), false);
+        } else {
+            int drawn = 0;
+            for (MemoryStore.MemoryEntry entry : memSnap.globalEntries()) {
+                if (drawn >= 8) break;
+                renderMemoryRow(gfx, regions, x + 10, myY, contentW - 20, true, activeProjId, entry, mx, my);
+                myY += 18;
+                drawn++;
+            }
+            for (MemoryStore.MemoryEntry entry : memSnap.projectEntries()) {
+                if (drawn >= 8) break;
+                renderMemoryRow(gfx, regions, x + 10, myY, contentW - 20, false, activeProjId, entry, mx, my);
+                myY += 18;
+                drawn++;
+            }
+        }
         curY += s3MemH + 7;
 
         // Section 4: Custom System Instructions
@@ -901,6 +949,33 @@ public final class WbSettingsView {
         WbUi.button(gfx, regions, font, mx, my, x + 116, fy, 110, 20,
                 P2SI18n.tr("screen.p2s.common.reset_default").getString(),
                 WbIcons.Icon.UNDO, WbUi.ButtonStyle.SECONDARY, true, false, null, this::resetLlmConfig);
+    }
+
+    private void renderMemoryRow(
+            P2SGfx gfx, WbUi.Regions regions, int rx, int ry, int rw,
+            boolean isGlobal, String projectId, MemoryStore.MemoryEntry entry, double mx, double my
+    ) {
+        if (ry + 16 <= llmY || ry >= llmY + llmH || entry == null) {
+            return;
+        }
+        String tag = isGlobal ? "G" : "P";
+        int tagCol = WbUi.c(isGlobal ? "accent" : "info");
+        int tagW = WbUi.pill(gfx, font, rx, ry + 1, tag, tagCol, WbUi.c("inset"), tagCol);
+        String line = !P2SBackport.isBlank(entry.key()) ? ("[" + entry.key() + "] " + entry.text()) : entry.text();
+        int delW = 16;
+        gfx.drawString(font, WbUi.clip(font, line, Math.max(40, rw - tagW - delW - 12)),
+                rx + tagW + 6, ry + 4, WbUi.c("text"), false);
+        String keyOrText = !P2SBackport.isBlank(entry.key()) ? entry.key() : entry.text();
+        WbUi.button(gfx, regions, font, mx, my, rx + rw - delW, ry + 1, delW, 14,
+                "×", null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
+                    boolean removed = isGlobal
+                            ? MemoryStore.removeGlobal(null, keyOrText)
+                            : MemoryStore.removeProject(null, projectId, keyOrText);
+                    if (removed) {
+                        statusMsg = P2SI18n.tr("screen.p2s.wb.settings.mem_removed").getString();
+                        statusField = "success";
+                    }
+                });
     }
 
     private void labeledBox(
@@ -1132,8 +1207,7 @@ public final class WbSettingsView {
         // Left: Hierarchical Skill & Subdocs Tree
         WbUi.card(gfx, x, y, listColW, h, "panel", "line");
         int hdrH = 24;
-        WbUi.rect(gfx, x + 1, y + 1, listColW - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(x + 1, y + hdrH + 1, x + listColW - 1, y + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, x, y, listColW, hdrH);
 
         boolean canCreateSubdoc = !P2SBackport.isBlank(selectedSkillId) && !creatingSkill;
         int subBtnW = 46;
@@ -1291,9 +1365,7 @@ public final class WbSettingsView {
 
         // Right: Inline Markdown Editor (SKILL.md or subdoc)
         WbUi.card(gfx, edX, y, edW, h, "panel", "line");
-        int ehY = y + 1;
-        WbUi.rect(gfx, edX + 1, ehY, edW - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(edX + 1, y + hdrH + 1, edX + edW - 1, y + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, edX, y, edW, hdrH);
 
         String edTitle;
         if (creatingSkill) {

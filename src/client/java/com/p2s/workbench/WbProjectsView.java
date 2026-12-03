@@ -232,8 +232,7 @@ public final class WbProjectsView {
 
         // Header + Refresh
         int hdrH = 26;
-        WbUi.rect(gfx, x + 1, y + 1, w - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(x + 1, y + hdrH + 1, x + w - 1, y + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, x, y, w, hdrH);
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.projects.list_title").getString(), x + 8, y + 9, WbUi.c("text"), false);
         WbUi.button(gfx, regions, font, mx, my, x + w - 58, y + 4, 52, 18,
                 P2SI18n.tr("screen.p2s.wb.projects.refresh").getString(),
@@ -387,8 +386,7 @@ public final class WbProjectsView {
     ) {
         WbUi.card(gfx, x, y, w, h, "panel", "line");
         int hdrH = 26;
-        WbUi.rect(gfx, x + 1, y + 1, w - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(x + 1, y + hdrH + 1, x + w - 1, y + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, x, y, w, hdrH);
 
         ProjectEntry inspected = findInspectedProject();
         boolean showCreate = rightCreateMode || inspected == null;

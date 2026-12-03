@@ -154,8 +154,12 @@ public final class WbImageStudioView {
 
         // Top header bar
         int hdrH = 28;
-        WbUi.rect(gfx, x, y, w, hdrH, WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("panel"), 156, 196) : WbUi.c("panel"));
-        WbUi.hline(gfx, x, y + hdrH - 1, w, WbUi.isLiquidGlass() ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line"));
+        if (WbUi.isLiquidGlass()) {
+            WbUi.hline(gfx, x + 8, y + hdrH - 1, Math.max(0, w - 16), WbUi.glassDividerColor());
+        } else {
+            WbUi.rect(gfx, x, y, w, hdrH, WbUi.c("panel"));
+            WbUi.hline(gfx, x, y + hdrH - 1, w, WbUi.c("line"));
+        }
 
         int hx = x + 10;
         WbIcons.draw(gfx, WbIcons.Icon.IMAGE, hx, y + (hdrH - 9) / 2, WbUi.c("accent"));
@@ -620,7 +624,9 @@ public final class WbImageStudioView {
             WbUi.drawStoredImageFit(gfx, entry.id(), cx + 2, cy + 2, cardW - 4, cardH - 18, WbUi.c("backdrop"));
 
             // Mode micro badge
-            String tag = shortModeTag(entry.mode());
+            String tag = "capture".equalsIgnoreCase(entry.stylePreset())
+                    ? P2SI18n.tr("screen.p2s.wb.img.mode.capture").getString()
+                    : shortModeTag(entry.mode());
             int tagW = font.width(tag) + 6;
             WbUi.rect(gfx, cx + 3, cy + 3, tagW, 11, WbPalette.fade(WbUi.c("backdrop"), 0.82f));
             gfx.drawString(font, tag, cx + 6, cy + 4, WbUi.c("accent"), false);

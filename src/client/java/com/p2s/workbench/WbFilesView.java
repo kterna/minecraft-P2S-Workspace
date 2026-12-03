@@ -139,8 +139,7 @@ public final class WbFilesView {
     ) {
         WbUi.card(gfx, treeX, treeY, treeW, treeH, "panel", "line");
         int hdrH = 22;
-        WbUi.rect(gfx, treeX + 1, treeY + 1, treeW - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(treeX + 1, treeY + hdrH + 1, treeX + treeW - 1, treeY + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, treeX, treeY, treeW, hdrH);
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.files.tree_title").getString(), treeX + 7, treeY + 7, WbUi.c("text"), false);
 
         // Toolbar buttons (+, edit-rename, delete)
@@ -266,8 +265,7 @@ public final class WbFilesView {
         }
 
         int hdrH = 26;
-        WbUi.rect(gfx, codeX + 1, codeY + 1, codeW - 2, hdrH, WbUi.c("inset"));
-        gfx.fill(codeX + 1, codeY + hdrH + 1, codeX + codeW - 1, codeY + hdrH + 2, WbUi.c("line"));
+        WbUi.cardHeader(gfx, codeX, codeY, codeW, hdrH);
 
         boolean isEditingThis = editing && selectedPath.equals(editingPath);
         int rightCursor = codeX + codeW - 6;

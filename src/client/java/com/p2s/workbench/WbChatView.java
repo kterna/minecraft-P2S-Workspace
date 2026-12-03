@@ -116,8 +116,12 @@ public final class WbChatView {
 
         int topBarH = 26;
         // Stage subheader bar
-        WbUi.rect(gfx, x, y, w, topBarH, WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("panel"), 156, 196) : WbUi.c("panel"));
-        gfx.fill(x, y + topBarH - 1, x + w, y + topBarH, WbUi.isLiquidGlass() ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line"));
+        if (WbUi.isLiquidGlass()) {
+            WbUi.hline(gfx, x + 8, y + topBarH - 1, Math.max(0, w - 16), WbUi.glassDividerColor());
+        } else {
+            WbUi.rect(gfx, x, y, w, topBarH, WbUi.c("panel"));
+            gfx.fill(x, y + topBarH - 1, x + w, y + topBarH, WbUi.c("line"));
+        }
 
         String titleText = ClientSessionState.hasProject()
                 ? ClientSessionState.getProjectName()
@@ -374,16 +378,17 @@ public final class WbChatView {
     ) {
         String imageId = msg.imageIds().get(0);
         ClientImageStore.Entry img = ClientImageStore.get(imageId);
+        boolean isCapture = img != null && "capture".equalsIgnoreCase(img.stylePreset());
         int cardH = 88;
-        WbUi.accentCard(gfx, x, y, w, cardH, "panel", "accent");
+        WbUi.accentCard(gfx, x, y, w, cardH, "panel", isCapture ? "info" : "accent");
 
         // Header line
-        WbIcons.draw(gfx, WbIcons.Icon.IMAGE, x + 8, y + 6, WbUi.c("accent"));
+        WbIcons.draw(gfx, isCapture ? WbIcons.Icon.PREVIEW : WbIcons.Icon.IMAGE, x + 8, y + 6, WbUi.c(isCapture ? "info" : "accent"));
         String badge = P2SI18n.tr("screen.p2s.wb.chat.agent_img_badge").getString();
         int bw = font.width(badge) + 8;
         WbUi.pill(gfx, font, x + w - bw - 8, y + 4, badge,
                 WbUi.c("success"), WbPalette.mix(WbUi.c("panel"), WbUi.c("success"), 0.2f), WbUi.c("success"));
-        String hdr = P2SI18n.tr("screen.p2s.wb.chat.agent_img_title").getString();
+        String hdr = P2SI18n.tr(isCapture ? "screen.p2s.wb.chat.capture_img_title" : "screen.p2s.wb.chat.agent_img_title").getString();
         gfx.drawString(font, WbUi.clip(font, hdr, Math.max(40, w - bw - 34)), x + 21, y + 7, WbUi.c("text"), false);
 
         // Thumbnail preview on left
@@ -419,7 +424,7 @@ public final class WbChatView {
                 });
         if (b2W >= 48) {
             WbUi.button(gfx, regions, font, mx, my, rx + b1W + 4, btnY, b2W, 17,
-                    P2SI18n.tr("screen.p2s.wb.chat.agent_img_i2i").getString(),
+                    P2SI18n.tr(isCapture ? "screen.p2s.wb.chat.capture_img_i2i" : "screen.p2s.wb.chat.agent_img_i2i").getString(),
                     null, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false, null,
                     () -> callbacks.openInImageStudio(imageId));
         }

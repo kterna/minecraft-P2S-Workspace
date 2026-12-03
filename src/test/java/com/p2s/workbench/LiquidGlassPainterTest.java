@@ -65,4 +65,36 @@ class LiquidGlassPainterTest {
         assertEquals(256, square.length);
         assertTrue(((square[0] >>> 24) & 0xFF) > 0, "zero-radius corner should be filled");
     }
+
+    @Test
+    void rimOnlyLeavesInteriorTransparentAndBackdropBlurPunchesPreviewHole() {
+        int[] rim = LiquidGlassPainter.rasterize(64, 48, 12f, 0, 0x99FFFFFF, LiquidGlassPainter.SurfaceKind.RIM_ONLY, false);
+        assertEquals(0, (rim[24 * 64 + 32] >>> 24) & 0xFF, "RIM_ONLY interior must stay transparent");
+        assertTrue(((rim[0 * 64 + 32] >>> 24) & 0xFF) > 0, "RIM_ONLY top border must be visible");
+
+        // Checkerboard world -> blurred glass inside shell, transparent outer corners and preview hole
+        int rawW = 160;
+        int rawH = 90;
+        int[] checker = new int[rawW * rawH];
+        for (int y = 0; y < rawH; y++) {
+            for (int x = 0; x < rawW; x++) {
+                checker[y * rawW + x] = ((x + y) % 2 == 0) ? 0xFF20AAFF : 0xFFFF3080;
+            }
+        }
+        com.p2s.compat.P2SCapturedFrame raw = new com.p2s.compat.P2SCapturedFrame(rawW, rawH, checker);
+        int[] blurred = LiquidGlassBackdropBlur.blurAndMask(
+                raw, 800, 450,
+                8, 8, 784, 434, 15,
+                true, 520, 60, 770, 390,
+                0xFF1B1424, false,
+                160, 90
+        );
+        // Outer rounded corner clipped
+        assertEquals(0, (blurred[0] >>> 24) & 0xFF, "rounded shell outer corner must be transparent");
+        // Preview hole center (around x=645 -> u=(645-8)/784=0.81 -> bx=130, y=225 -> v=0.5 -> by=45) must be transparent
+        assertEquals(0, (blurred[45 * 160 + 130] >>> 24) & 0xFF, "3D preview hole must stay 100% transparent");
+        // Left glass area (around bx=40, by=45) must be smooth translucent blurred glass
+        int sample = blurred[45 * 160 + 40];
+        assertTrue(((sample >>> 24) & 0xFF) > 150, "frosted interior should be visible translucent glass");
+    }
 }

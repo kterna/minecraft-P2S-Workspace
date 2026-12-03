@@ -83,12 +83,17 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
         int top = p2sIsBordered() ? y + (height - 8) / 2 : y;
         if (p2sIsBordered()) {
             if (WbUi.isLiquidGlass()) {
-                int fill = WbUi.glassFill(color("input-bg"), 198, 224);
-                int rim = WbUi.glassRim(color(isFocused() ? "focus" : "input-border"));
-                LiquidGlassPainter.drawGlass(
-                        gfx, x, y, width, height, Math.min(6, Math.min(width, height) / 3),
-                        fill, rim, LiquidGlassPainter.SurfaceKind.INSET, WbUi.isCurrentLightTheme()
-                );
+                int fill = WbUi.glassFill(color("input-bg"), 84, 152);
+                int rim = isFocused() ? WbUi.glassAccentRim(color("focus")) : WbUi.glassRim(color("input-border"));
+                if (WbUi.isFastGlassMode()) {
+                    gfx.fill(x, y, x + width, y + height, fill);
+                    ThemePaint.border(gfx, x, y, width, height, rim);
+                } else {
+                    LiquidGlassPainter.drawGlass(
+                            gfx, x, y, width, height, Math.min(7, Math.min(width, height) / 2),
+                            fill, rim, LiquidGlassPainter.SurfaceKind.INSET, WbUi.isCurrentLightTheme()
+                    );
+                }
             } else {
                 gfx.fill(x, y, x + width, y + height, color("input-bg"));
                 gfx.fill(x, y, x + width, y + height, ThemePaint.alpha(color("hover"), hover.value(active && pointerOver)));

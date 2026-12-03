@@ -13,6 +13,7 @@ import com.p2s.preview.OrbitCamera;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.SkillStore;
 import com.p2s.theme.P2STheme;
+import com.p2s.workbench.LiquidGlassBackdropBlur;
 import com.p2s.workbench.LiquidGlassPainter;
 import com.p2s.workbench.WbChatView;
 import com.p2s.workbench.WbFilesView;
@@ -127,10 +128,15 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             chatView.focusInput();
         }
         ensureRegionPreviewActive();
+        LiquidGlassBackdropBlur.invalidate();
     }
 
-    private int computePreviewColW(int railW) {
-        int availW = Math.max(200, this.width - railW);
+    private int shellMargin() {
+        return (WbUi.isLiquidGlass() && !previewFullscreen && this.width >= 480 && this.height >= 280) ? 8 : 0;
+    }
+
+    private int computePreviewColW(int shellW, int railW) {
+        int availW = Math.max(200, shellW - railW);
         int minW = 180;
         int maxW = Math.max(minW, availW - 210);
         return Math.max(minW, Math.min(maxW, Math.round(availW * savedPreviewWidthFrac)));
@@ -151,16 +157,23 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         if (!stage.showsPreview || previewWindow.isCollapsed()) {
             return;
         }
-        int railW = this.width < 680 ? 102 : 130;
-        int bodyY = TOP_BAR_H;
-        int bodyH = Math.max(120, this.height - TOP_BAR_H - BOT_BAR_H);
+        int margin = shellMargin();
+        int shellX = margin;
+        int shellY = margin;
+        int shellW = this.width - margin * 2;
+        int shellH = this.height - margin * 2;
+        int railW = shellW < 680 ? 102 : 130;
+        int bodyY = shellY + TOP_BAR_H;
+        int bodyH = Math.max(120, shellH - TOP_BAR_H - BOT_BAR_H);
         if (previewFullscreen) {
-            previewWindow.computeBounds(0, bodyY, this.width, bodyH);
+            previewWindow.computeBounds(shellX, bodyY, shellW, bodyH);
         } else {
-            int prevColW = computePreviewColW(railW);
-            previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
+            int prevColW = computePreviewColW(shellW, railW);
+            previewWindow.computeBounds(shellX + shellW - prevColW, bodyY, prevColW, bodyH);
         }
-        syncPreviewCameraMetrics();
+        if (!BuildViewCaptureManager.isCapturing()) {
+            syncPreviewCameraMetrics();
+        }
     }
 
     public void switchStage(Stage next) {
@@ -199,114 +212,150 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     public void p2sRender(P2SGfx gfx, int mouseX, int mouseY, float partialTick) {
         // Capture pure 3D world frames before any Studio blur or UI overlays are drawn.
         BuildViewCaptureManager.onPreScreenRender(this.width, this.height);
-
-        regions.clear();
-        for (P2SThemedEditBox box : allEditBoxes) {
-            P2SWidgetCompat.setVisible(box, false);
-            box.clearScrollClip();
+        if (!resizingPreview) {
+            LiquidGlassBackdropBlur.requestCaptureIfNeeded(false);
         }
 
-        int railW = this.width < 680 ? 102 : 130;
-        int bodyY = TOP_BAR_H;
-        int bodyH = Math.max(120, this.height - TOP_BAR_H - BOT_BAR_H);
-
-        boolean previewAllowed = stage.showsPreview && (previewFullscreen || this.width >= 480);
-        boolean showPreviewCol = previewAllowed && !previewWindow.isCollapsed();
-        if (!showPreviewCol) {
-            previewFullscreen = false;
-        }
-        int prevColW = !showPreviewCol ? 0 : (previewFullscreen ? this.width : computePreviewColW(railW));
-        int centerX = railW;
-        int centerW = Math.max(200, this.width - railW - prevColW);
-        splitterX = -1;
-
-        if (showPreviewCol) {
-            if (previewFullscreen) {
-                previewWindow.computeBounds(0, bodyY, this.width, bodyH);
-            } else {
-                previewWindow.computeBounds(this.width - prevColW, bodyY, prevColW, bodyH);
-                splitterX = this.width - prevColW;
-                splitterTop = bodyY;
-                splitterBot = bodyY + bodyH;
-            }
-            if (!BuildViewCaptureManager.isCapturing()) {
-                syncPreviewCameraMetrics();
-            }
-        }
-        // Apply native GPU Gaussian blur behind translucent glass on non-preview stages so the 3D preview stays razor-sharp.
-        if (WbUi.isLiquidGlass() && (!showPreviewCol || !previewWindow.hasViewport())) {
-            gfx.blurBackground(partialTick);
-        }
-        // Mask full screen outside (vx1, vy1, vx2, vy2), or entire screen when preview collapsed/non-preview page.
-        previewWindow.renderBackdropMask(gfx, this.width, this.height, showPreviewCol);
-
-        // Active center stage view (hidden when preview is fullscreen)
-        if (!previewFullscreen) {
-            switch (stage) {
-                case CHAT:
-                    chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, chatCallbacks());
-                    break;
-                case IMAGES:
-                    imageStudioView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, imageStudioCallbacks());
-                    break;
-                case FILES:
-                    filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
-                    break;
-                case PROJECTS:
-                    projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                            () -> switchStage(Stage.CHAT));
-                    break;
-                case SESSIONS:
-                    sessionsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
-                            () -> switchStage(Stage.CHAT));
-                    break;
-                case SETTINGS:
-                    settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
-                    break;
+        WbUi.setFastGlassMode(resizingPreview);
+        try {
+            regions.clear();
+            for (P2SThemedEditBox box : allEditBoxes) {
+                P2SWidgetCompat.setVisible(box, false);
+                box.clearScrollClip();
             }
 
-            renderLeftRail(gfx, railW, bodyY, bodyH, mouseX, mouseY);
-        }
-        renderTopBar(gfx, previewAllowed, mouseX, mouseY);
-        renderBottomBar(gfx);
+            boolean glass = WbUi.isLiquidGlass();
+            int margin = shellMargin();
+            int shellX = margin;
+            int shellY = margin;
+            int shellW = this.width - margin * 2;
+            int shellH = this.height - margin * 2;
+            int shellRadius = margin > 0 ? 14 : 0;
 
-        if (showPreviewCol) {
-            previewWindow.renderCard(
-                    gfx, regions, this.font, mouseX, mouseY,
-                    previewFullscreen,
-                    () -> {
-                        previewFullscreen = !previewFullscreen;
-                        if (previewFullscreen) {
-                            blurAllEditBoxes();
-                        }
-                        ensureRegionPreviewActive();
-                    },
-                    () -> {
-                        previewFullscreen = false;
-                        previewWindow.toggleCollapsed();
-                    }
-            );
-            if (!previewFullscreen && splitterX > 0) {
-                boolean sHov = Math.abs(mouseX - splitterX) <= 4 && mouseY >= splitterTop && mouseY <= splitterBot;
-                int sCol = (resizingPreview || sHov) ? WbUi.c("accent") : WbUi.c("line");
-                gfx.fill(splitterX - (resizingPreview || sHov ? 1 : 0), splitterTop + 8, splitterX + 1, splitterBot - 8, sCol);
-                int midY = (splitterTop + splitterBot) / 2;
-                for (int dy = -6; dy <= 6; dy += 6) {
-                    WbUi.rect(gfx, splitterX - 1, midY + dy, 3, 2, (resizingPreview || sHov) ? WbUi.c("accent") : WbUi.c("muted"));
+            int railW = shellW < 680 ? 102 : 130;
+            int bodyY = shellY + TOP_BAR_H;
+            int bodyH = Math.max(120, shellH - TOP_BAR_H - BOT_BAR_H);
+
+            boolean previewAllowed = stage.showsPreview && (previewFullscreen || shellW >= 480);
+            boolean showPreviewCol = previewAllowed && !previewWindow.isCollapsed();
+            if (!showPreviewCol) {
+                previewFullscreen = false;
+            }
+            int prevColW = !showPreviewCol ? 0 : (previewFullscreen ? shellW : computePreviewColW(shellW, railW));
+            int centerX = shellX + railW;
+            int centerW = Math.max(200, shellW - railW - prevColW);
+            splitterX = -1;
+
+            if (showPreviewCol) {
+                if (previewFullscreen) {
+                    previewWindow.computeBounds(shellX, bodyY, shellW, bodyH);
+                } else {
+                    previewWindow.computeBounds(shellX + shellW - prevColW, bodyY, prevColW, bodyH);
+                    splitterX = shellX + shellW - prevColW;
+                    splitterTop = bodyY;
+                    splitterBot = bodyY + bodyH;
+                }
+                if (!BuildViewCaptureManager.isCapturing()) {
+                    syncPreviewCameraMetrics();
                 }
             }
-        }
 
-        if (themePopoverOpen) {
-            renderThemePopover(gfx, mouseX, mouseY);
-        }
-        if (!P2SBackport.isBlank(lightboxImageId)) {
-            renderLightboxOverlay(gfx, mouseX, mouseY);
-        }
+            // Creamy high-radius frosted glass inside the floating shell (punching out the crisp 3D preview hole),
+            // leaving the live unblurred Minecraft world visible around the outer floating margin.
+            if (glass) {
+                boolean hasHole = showPreviewCol && previewWindow.hasViewport();
+                boolean drewBlur = LiquidGlassBackdropBlur.drawBackdrop(
+                        gfx, this.width, this.height,
+                        shellX, shellY, shellW, shellH, shellRadius,
+                        hasHole, previewWindow.vx1(), previewWindow.vy1(), previewWindow.vx2(), previewWindow.vy2(),
+                        WbUi.c("backdrop"), WbUi.isCurrentLightTheme()
+                );
+                if (!drewBlur) {
+                    previewWindow.renderBackdropMask(gfx, this.width, this.height, showPreviewCol);
+                }
+            } else {
+                previewWindow.renderBackdropMask(gfx, this.width, this.height, showPreviewCol);
+            }
 
-        Component tip = regions.hoveredTooltip(mouseX, mouseY);
-        if (tip != null && !tip.getString().isEmpty()) {
-            renderThemedTooltip(gfx, tip, mouseX, mouseY);
+            // Active center stage view (hidden when preview is fullscreen)
+            if (!previewFullscreen) {
+                switch (stage) {
+                    case CHAT:
+                        chatView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, chatCallbacks());
+                        break;
+                    case IMAGES:
+                        imageStudioView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, imageStudioCallbacks());
+                        break;
+                    case FILES:
+                        filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+                        break;
+                    case PROJECTS:
+                        projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                                () -> switchStage(Stage.CHAT));
+                        break;
+                    case SESSIONS:
+                        sessionsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
+                                () -> switchStage(Stage.CHAT));
+                        break;
+                    case SETTINGS:
+                        settingsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+                        break;
+                }
+
+                renderLeftRail(gfx, shellX, railW, bodyY, bodyH, mouseX, mouseY);
+            }
+            renderTopBar(gfx, shellX, shellY, shellW, previewAllowed, mouseX, mouseY);
+            renderBottomBar(gfx, shellX, shellY + shellH - BOT_BAR_H, shellW);
+
+            if (showPreviewCol) {
+                previewWindow.renderCard(
+                        gfx, regions, this.font, mouseX, mouseY,
+                        previewFullscreen,
+                        () -> {
+                            previewFullscreen = !previewFullscreen;
+                            if (previewFullscreen) {
+                                blurAllEditBoxes();
+                            }
+                            ensureRegionPreviewActive();
+                        },
+                        () -> {
+                            previewFullscreen = false;
+                            previewWindow.toggleCollapsed();
+                        }
+                );
+                if (!previewFullscreen && splitterX > 0) {
+                    boolean sHov = Math.abs(mouseX - splitterX) <= 4 && mouseY >= splitterTop && mouseY <= splitterBot;
+                    int sCol = (resizingPreview || sHov) ? WbUi.c("accent") : (glass ? WbUi.glassDividerColor() : WbUi.c("line"));
+                    gfx.fill(splitterX - (resizingPreview || sHov ? 1 : 0), splitterTop + 10, splitterX + 1, splitterBot - 10, sCol);
+                    int midY = (splitterTop + splitterBot) / 2;
+                    for (int dy = -6; dy <= 6; dy += 6) {
+                        WbUi.rect(gfx, splitterX - 1, midY + dy, 3, 2, (resizingPreview || sHov) ? WbUi.c("accent") : WbUi.c("muted"));
+                    }
+                }
+            }
+
+            // Continuous razor-sharp 1px silver-white Fresnel outer rim around the floating glass window
+            if (glass && margin > 0 && !resizingPreview) {
+                LiquidGlassPainter.drawShellRim(
+                        gfx, shellX, shellY, shellW, shellH, shellRadius,
+                        WbUi.isCurrentLightTheme() ? 0xE8FFFFFF : 0xB8FFFFFF,
+                        WbUi.isCurrentLightTheme()
+                );
+            }
+
+            if (themePopoverOpen) {
+                renderThemePopover(gfx, shellX, shellY, shellW, mouseX, mouseY);
+            }
+            if (!P2SBackport.isBlank(lightboxImageId)) {
+                renderLightboxOverlay(gfx, mouseX, mouseY);
+            }
+
+            Component tip = regions.hoveredTooltip(mouseX, mouseY);
+            if (tip != null && !tip.getString().isEmpty()) {
+                renderThemedTooltip(gfx, tip, mouseX, mouseY);
+            }
+        } finally {
+            WbUi.setFastGlassMode(false);
         }
     }
 
@@ -329,90 +378,84 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             ty = Math.min(this.height - boxH - 4, mouseY + 14);
         }
         gfx.pushPopupLayer();
-        WbUi.box(gfx, tx, ty, boxW, boxH, WbUi.c("panel"), WbUi.c("accent"));
+        WbUi.popupCard(gfx, tx, ty, boxW, boxH, "panel", "accent");
         for (int i = 0; i < lines.size(); i++) {
             gfx.drawString(this.font, lines.get(i), tx + 5, ty + 4 + i * lineStep, WbUi.c("text"), false);
         }
         gfx.popPopupLayer();
     }
 
-    private void renderTopBar(P2SGfx gfx, boolean previewAllowed, double mx, double my) {
+    private void renderTopBar(P2SGfx gfx, int shellX, int shellY, int shellW, boolean previewAllowed, double mx, double my) {
         if (WbUi.isLiquidGlass()) {
-            LiquidGlassPainter.drawGlass(
-                    gfx, 0, 0, this.width, TOP_BAR_H, 0,
-                    WbUi.glassFill(WbUi.c("panel"), 186, 214),
-                    WbUi.glassRim(WbUi.c("line")),
-                    LiquidGlassPainter.SurfaceKind.SHELL,
-                    WbUi.isCurrentLightTheme()
-            );
-            gfx.fill(0, TOP_BAR_H - 1, this.width, TOP_BAR_H,
-                    WbUi.withAlpha(0xFFFFFFFF, WbUi.isCurrentLightTheme() ? 165 : 64));
+            WbUi.hline(gfx, shellX + 10, shellY + TOP_BAR_H - 1, Math.max(0, shellW - 20), WbUi.glassDividerColor());
         } else {
-            WbUi.rect(gfx, 0, 0, this.width, TOP_BAR_H, WbUi.c("panel"));
-            gfx.fill(0, TOP_BAR_H - 1, this.width, TOP_BAR_H, WbUi.c("line"));
+            WbUi.rect(gfx, shellX, shellY, shellW, TOP_BAR_H, WbUi.c("panel"));
+            gfx.fill(shellX, shellY + TOP_BAR_H - 1, shellX + shellW, shellY + TOP_BAR_H, WbUi.c("line"));
         }
 
         // Left: Logo + Brand + Project Pill + Session Pill + Bounds tag
-        WbIcons.drawLogo(gfx, 8, 6, 1);
-        int cx = 29;
-        gfx.drawString(this.font, "P2S", cx, 10, WbUi.c("text"), false);
+        WbIcons.drawLogo(gfx, shellX + 10, shellY + 6, 1);
+        int cx = shellX + 31;
+        gfx.drawString(this.font, "P2S", cx, shellY + 10, WbUi.c("text"), false);
         cx += this.font.width("P2S") + 4;
-        if (this.width >= 600) {
-            gfx.drawString(this.font, "STUDIO", cx, 10, WbUi.c("faint"), false);
+        if (shellW >= 600) {
+            gfx.drawString(this.font, "STUDIO", cx, shellY + 10,
+                    WbUi.isLiquidGlass() ? WbUi.c("muted") : WbUi.c("faint"), false);
             cx += this.font.width("STUDIO") + 10;
         } else {
             cx += 6;
         }
 
         // Right controls first so we know remaining space for left pills
-        int rx = this.width - 8;
+        int rx = shellX + shellW - 10;
+        int btnY = shellY + 6;
 
         // Back to Game [O]
-        String backTxt = P2SI18n.tr(this.width >= 720 ? "screen.p2s.wb.top.back_game" : "screen.p2s.wb.top.back_short").getString();
+        String backTxt = P2SI18n.tr(shellW >= 720 ? "screen.p2s.wb.top.back_game" : "screen.p2s.wb.top.back_short").getString();
         int backW = Math.max(58, this.font.width(backTxt) + 28);
         rx -= backW;
-        WbUi.button(gfx, regions, this.font, mx, my, rx, 6, backW, 18,
+        WbUi.button(gfx, regions, this.font, mx, my, rx, btnY, backW, 18,
                 backTxt, WbIcons.Icon.BACK, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false,
                 P2SI18n.tr("screen.p2s.wb.top.back_tip"), this::onClose);
         rx -= 5;
 
         // Theme swatch pill button
         P2STheme curTheme = P2STheme.current();
-        String themeLabel = this.width >= 780 ? curTheme.name() : "";
+        String themeLabel = shellW >= 760 ? curTheme.name() : "";
         int themeW = themeLabel.isEmpty() ? 32 : (26 + Math.min(54, this.font.width(themeLabel)));
         rx -= themeW;
-        boolean themeHov = WbUi.isHovered(mx, my, rx, 6, themeW, 18);
-        WbUi.box(gfx, rx, 6, themeW, 18,
+        boolean themeHov = WbUi.isHovered(mx, my, rx, btnY, themeW, 18);
+        WbUi.box(gfx, rx, btnY, themeW, 18,
                 themePopoverOpen ? WbUi.c("selected") : (themeHov ? WbUi.c("raised") : WbUi.c("inset")),
                 themePopoverOpen ? WbUi.c("accent") : WbUi.c("line"));
-        WbUi.rect(gfx, rx + 4, 10, 5, 10, curTheme.color("backdrop"));
-        WbUi.rect(gfx, rx + 9, 10, 5, 10, curTheme.color("panel"));
-        WbUi.rect(gfx, rx + 14, 10, 5, 10, curTheme.color("accent"));
+        WbUi.rect(gfx, rx + 4, btnY + 4, 5, 10, curTheme.color("backdrop"));
+        WbUi.rect(gfx, rx + 9, btnY + 4, 5, 10, curTheme.color("panel"));
+        WbUi.rect(gfx, rx + 14, btnY + 4, 5, 10, curTheme.color("accent"));
         if (!themeLabel.isEmpty()) {
-            gfx.drawString(this.font, WbUi.clip(this.font, themeLabel, themeW - 24), rx + 22, 11, WbUi.c("text"), false);
+            gfx.drawString(this.font, WbUi.clip(this.font, themeLabel, themeW - 24), rx + 22, btnY + 5, WbUi.c("text"), false);
         }
-        regions.addClick(rx, 6, themeW, 18, () -> themePopoverOpen = !themePopoverOpen);
+        regions.addClick(rx, btnY, themeW, 18, () -> themePopoverOpen = !themePopoverOpen);
         if (!themePopoverOpen) {
-            regions.addTooltip(rx, 6, themeW, 18, P2SI18n.tr("screen.p2s.wb.menu.appearance"));
+            regions.addTooltip(rx, btnY, themeW, 18, P2SI18n.tr("screen.p2s.wb.menu.appearance"));
         }
         rx -= 5;
 
         // Expand preview button when collapsed on previewable stage
         if (previewAllowed && previewWindow.isCollapsed()) {
-            int expW = this.width >= 760 ? 64 : 22;
+            int expW = shellW >= 760 ? 64 : 22;
             rx -= expW;
-            WbUi.button(gfx, regions, this.font, mx, my, rx, 6, expW, 18,
-                    this.width >= 760 ? P2SI18n.tr("screen.p2s.wb.preview.expand").getString() : null,
+            WbUi.button(gfx, regions, this.font, mx, my, rx, btnY, expW, 18,
+                    shellW >= 760 ? P2SI18n.tr("screen.p2s.wb.preview.expand").getString() : null,
                     WbIcons.Icon.EXPAND, WbUi.ButtonStyle.ACCENT_OUTLINE, true, false,
                     P2SI18n.tr("screen.p2s.wb.preview.expand"), () -> previewWindow.setCollapsed(false));
             rx -= 5;
         }
 
         // Export Diagnostics
-        int expDiagW = this.width >= 860 ? 58 : 20;
+        int expDiagW = shellW >= 860 ? 58 : 20;
         rx -= expDiagW;
-        WbUi.button(gfx, regions, this.font, mx, my, rx, 6, expDiagW, 18,
-                this.width >= 860 ? P2SI18n.tr("screen.p2s.wb.top.export").getString() : null,
+        WbUi.button(gfx, regions, this.font, mx, my, rx, btnY, expDiagW, 18,
+                shellW >= 860 ? P2SI18n.tr("screen.p2s.wb.top.export").getString() : null,
                 WbIcons.Icon.EXPORT, WbUi.ButtonStyle.GHOST, ClientSessionState.hasProject(), false,
                 P2SI18n.tr("screen.p2s.wb.menu.export"), () -> {
                     ClientDiagnostics.start();
@@ -421,10 +464,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         rx -= 4;
 
         // Quick Checkpoint
-        int cpW = this.width >= 860 ? 58 : 20;
+        int cpW = shellW >= 860 ? 58 : 20;
         rx -= cpW;
-        WbUi.button(gfx, regions, this.font, mx, my, rx, 6, cpW, 18,
-                this.width >= 860 ? P2SI18n.tr("screen.p2s.wb.top.checkpoint").getString() : null,
+        WbUi.button(gfx, regions, this.font, mx, my, rx, btnY, cpW, 18,
+                shellW >= 860 ? P2SI18n.tr("screen.p2s.wb.top.checkpoint").getString() : null,
                 WbIcons.Icon.CHECKPOINT, WbUi.ButtonStyle.GHOST, ClientSessionState.hasProject(), false,
                 P2SI18n.tr("screen.p2s.wb.checkpoints.create"), () -> {
                     JsonObject payload = new JsonObject();
@@ -438,11 +481,11 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         // Redo & Undo
         int urW = 20;
         rx -= urW;
-        WbUi.button(gfx, regions, this.font, mx, my, rx, 6, urW, 18, null, WbIcons.Icon.REDO,
+        WbUi.button(gfx, regions, this.font, mx, my, rx, btnY, urW, 18, null, WbIcons.Icon.REDO,
                 WbUi.ButtonStyle.GHOST, ClientSessionState.hasProject(), false,
                 P2SI18n.tr("screen.p2s.wb.menu.redo"), () -> ClientServerBridge.sendSessionAction("redo", ""));
         rx -= urW + 3;
-        WbUi.button(gfx, regions, this.font, mx, my, rx, 6, urW, 18, null, WbIcons.Icon.UNDO,
+        WbUi.button(gfx, regions, this.font, mx, my, rx, btnY, urW, 18, null, WbIcons.Icon.UNDO,
                 WbUi.ButtonStyle.GHOST, ClientSessionState.hasProject(), false,
                 P2SI18n.tr("screen.p2s.wb.menu.undo"), () -> ClientServerBridge.sendSessionAction("undo", ""));
         rx -= 8;
@@ -456,12 +499,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             int pMaxW = Math.min(130, availLeft);
             String pClip = WbUi.clip(this.font, projName, pMaxW - 12);
             int pw = this.font.width(pClip) + 12;
-            boolean pHov = WbUi.isHovered(mx, my, cx, 6, pw, 18);
-            WbUi.box(gfx, cx, 6, pw, 18, pHov ? WbUi.c("raised") : WbUi.c("inset"),
+            boolean pHov = WbUi.isHovered(mx, my, cx, btnY, pw, 18);
+            WbUi.box(gfx, cx, btnY, pw, 18, pHov ? WbUi.c("raised") : WbUi.c("inset"),
                     stage == Stage.PROJECTS ? WbUi.c("accent") : WbUi.c("line"));
-            gfx.drawString(this.font, pClip, cx + 6, 11,
+            gfx.drawString(this.font, pClip, cx + 6, btnY + 5,
                     ClientSessionState.hasProject() ? WbUi.c("text") : WbUi.c("warning"), false);
-            regions.addClick(cx, 6, pw, 18, () -> switchStage(Stage.PROJECTS));
+            regions.addClick(cx, btnY, pw, 18, () -> switchStage(Stage.PROJECTS));
             cx += pw + 5;
         }
 
@@ -471,11 +514,11 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                     : P2SI18n.tr("screen.p2s.wb.top.no_session").getString();
             String sClip = WbUi.clip(this.font, sessLabel, Math.min(88, rx - cx - 6));
             int sw = this.font.width(sClip) + 10;
-            boolean sHov = WbUi.isHovered(mx, my, cx, 6, sw, 18);
-            WbUi.box(gfx, cx, 6, sw, 18, sHov ? WbUi.c("raised") : WbUi.c("inset"),
+            boolean sHov = WbUi.isHovered(mx, my, cx, btnY, sw, 18);
+            WbUi.box(gfx, cx, btnY, sw, 18, sHov ? WbUi.c("raised") : WbUi.c("inset"),
                     stage == Stage.SESSIONS ? WbUi.c("accent") : WbUi.c("line"));
-            gfx.drawString(this.font, sClip, cx + 5, 11, WbUi.c("muted"), false);
-            regions.addClick(cx, 6, sw, 18, () -> switchStage(Stage.SESSIONS));
+            gfx.drawString(this.font, sClip, cx + 5, btnY + 5, WbUi.c("muted"), false);
+            regions.addClick(cx, btnY, sw, 18, () -> switchStage(Stage.SESSIONS));
             cx += sw + 5;
         }
 
@@ -483,32 +526,42 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             String sizeTxt = ClientSessionState.getSizeX() + "×" + ClientSessionState.getSizeY() + "×" + ClientSessionState.getSizeZ();
             int tw = this.font.width(sizeTxt) + 8;
             if (cx + tw <= rx) {
-                WbUi.pill(gfx, this.font, cx, 9, sizeTxt, WbUi.c("faint"), WbUi.c("backdrop"), WbUi.c("line"));
+                WbUi.pill(gfx, this.font, cx, btnY + 3, sizeTxt,
+                        WbUi.isLiquidGlass() ? WbUi.c("muted") : WbUi.c("faint"),
+                        WbUi.c("backdrop"), WbUi.c("line"));
             }
         }
     }
 
-    private void renderLeftRail(P2SGfx gfx, int railW, int bodyY, int bodyH, double mx, double my) {
-        if (WbUi.isLiquidGlass()) {
-            LiquidGlassPainter.drawGlass(
-                    gfx, 4, bodyY + 4, Math.max(16, railW - 8), Math.max(20, bodyH - 8), 9,
-                    WbUi.glassFill(WbUi.c("inset"), 176, 208),
-                    WbUi.glassRim(WbUi.c("line")),
-                    LiquidGlassPainter.SurfaceKind.SHELL,
-                    WbUi.isCurrentLightTheme()
-            );
+    private void renderLeftRail(P2SGfx gfx, int shellX, int railW, int bodyY, int bodyH, double mx, double my) {
+        boolean glass = WbUi.isLiquidGlass();
+        if (glass) {
+            if (WbUi.isFastGlassMode()) {
+                WbUi.rect(gfx, shellX + 6, bodyY + 6, Math.max(16, railW - 10), Math.max(20, bodyH - 12),
+                        WbUi.glassFill(WbUi.c("inset"), 44, 102));
+            } else {
+                LiquidGlassPainter.drawGlass(
+                        gfx, shellX + 6, bodyY + 6, Math.max(16, railW - 10), Math.max(20, bodyH - 12), 11,
+                        WbUi.glassFill(WbUi.c("inset"), 44, 102),
+                        WbUi.glassRim(WbUi.c("line")),
+                        LiquidGlassPainter.SurfaceKind.SHELL,
+                        WbUi.isCurrentLightTheme()
+                );
+            }
         } else {
-            WbUi.rect(gfx, 0, bodyY, railW, bodyH, WbUi.c("inset"));
-            gfx.fill(railW - 1, bodyY, railW, bodyY + bodyH, WbUi.c("line"));
+            WbUi.rect(gfx, shellX, bodyY, railW, bodyH, WbUi.c("inset"));
+            gfx.fill(shellX + railW - 1, bodyY, shellX + railW, bodyY + bodyH, WbUi.c("line"));
         }
 
-        int y = bodyY + (WbUi.isLiquidGlass() ? 11 : 8);
-        int pad = WbUi.isLiquidGlass() ? 9 : 6;
-        int itemW = railW - pad * 2 - (WbUi.isLiquidGlass() ? 0 : 1);
+        int y = bodyY + (glass ? 13 : 8);
+        int pad = glass ? 11 : 6;
+        int itemX = shellX + pad;
+        int itemW = railW - pad * 2 - (glass ? 0 : 1);
         int filesCount = ClientSessionState.getWorkspaceFiles().size();
         int galleryCount = ClientImageStore.galleryCount();
 
-        gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.rail.group_work").getString(), pad + 2, y, WbUi.c("faint"), false);
+        gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.rail.group_work").getString(), itemX + 2, y,
+                glass ? WbUi.c("muted") : WbUi.c("faint"), false);
         y += 13;
 
         for (Stage s : new Stage[]{Stage.CHAT, Stage.IMAGES, Stage.FILES}) {
@@ -524,27 +577,28 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 badge = Integer.toString(filesCount);
                 badgeCol = WbUi.c("muted");
             }
-            renderNavItem(gfx, pad, y, itemW, s, badge, badgeCol, mx, my);
+            renderNavItem(gfx, itemX, y, itemW, s, badge, badgeCol, mx, my);
             y += 25;
         }
 
         y += 4;
-        gfx.fill(pad, y, railW - pad - 1, y + 1, WbUi.c("line"));
+        WbUi.hline(gfx, itemX, y, Math.max(0, itemW), glass ? WbUi.glassDividerColor() : WbUi.c("line"));
         y += 8;
 
-        gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.rail.group_manage").getString(), pad + 2, y, WbUi.c("faint"), false);
+        gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.rail.group_manage").getString(), itemX + 2, y,
+                glass ? WbUi.c("muted") : WbUi.c("faint"), false);
         y += 13;
 
         for (Stage s : new Stage[]{Stage.PROJECTS, Stage.SESSIONS, Stage.SETTINGS}) {
-            renderNavItem(gfx, pad, y, itemW, s, null, 0, mx, my);
+            renderNavItem(gfx, itemX, y, itemW, s, null, 0, mx, my);
             y += 25;
         }
 
         // Rail Footer: Model & Active Skill telemetry summary
         int footH = 44;
-        if (bodyY + bodyH - y >= footH + 10) {
-            int fy = bodyY + bodyH - footH - 6;
-            WbUi.card(gfx, pad, fy, itemW, footH, "panel", "line");
+        if (bodyY + bodyH - y >= footH + 12) {
+            int fy = bodyY + bodyH - footH - (glass ? 10 : 6);
+            WbUi.card(gfx, itemX, fy, itemW, footH, "panel", "line");
             String model = P2SClientConfig.getModel();
             if (model == null || P2SBackport.isBlank(model)) {
                 model = "model";
@@ -555,10 +609,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 skill = "-";
             }
 
-            gfx.drawString(this.font, WbUi.clip(this.font, model, itemW - 10), pad + 5, fy + 6, WbUi.c("text"), false);
-            gfx.drawString(this.font, WbUi.clip(this.font, proto, itemW - 10), pad + 5, fy + 18, WbUi.c("faint"), false);
-            gfx.drawString(this.font, WbUi.clip(this.font, "★ " + skill, itemW - 10), pad + 5, fy + 30, WbUi.c("accent"), false);
-            regions.addClick(pad, fy, itemW, footH, () -> {
+            gfx.drawString(this.font, WbUi.clip(this.font, model, itemW - 10), itemX + 5, fy + 6, WbUi.c("text"), false);
+            gfx.drawString(this.font, WbUi.clip(this.font, proto, itemW - 10), itemX + 5, fy + 18, WbUi.c("faint"), false);
+            gfx.drawString(this.font, WbUi.clip(this.font, "★ " + skill, itemW - 10), itemX + 5, fy + 30, WbUi.c("accent"), false);
+            regions.addClick(itemX, fy, itemW, footH, () -> {
                 settingsView.setActiveTab(WbSettingsView.SubTab.LLM);
                 switchStage(Stage.SETTINGS);
             });
@@ -603,21 +657,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         regions.addClick(x, y, w, h, () -> switchStage(item));
     }
 
-    private void renderBottomBar(P2SGfx gfx) {
-        int by = this.height - BOT_BAR_H;
+    private void renderBottomBar(P2SGfx gfx, int shellX, int by, int shellW) {
         if (WbUi.isLiquidGlass()) {
-            LiquidGlassPainter.drawGlass(
-                    gfx, 0, by, this.width, BOT_BAR_H, 0,
-                    WbUi.glassFill(WbUi.c("panel"), 184, 212),
-                    WbUi.glassRim(WbUi.c("line")),
-                    LiquidGlassPainter.SurfaceKind.SHELL,
-                    WbUi.isCurrentLightTheme()
-            );
-            gfx.fill(0, by, this.width, by + 1,
-                    WbUi.withAlpha(0xFFFFFFFF, WbUi.isCurrentLightTheme() ? 155 : 58));
+            WbUi.hline(gfx, shellX + 10, by, Math.max(0, shellW - 20), WbUi.glassDividerColor());
         } else {
-            WbUi.rect(gfx, 0, by, this.width, BOT_BAR_H, WbUi.c("panel"));
-            gfx.fill(0, by, this.width, by + 1, WbUi.c("line"));
+            WbUi.rect(gfx, shellX, by, shellW, BOT_BAR_H, WbUi.c("panel"));
+            gfx.fill(shellX, by, shellX + shellW, by + 1, WbUi.c("line"));
         }
 
         boolean running = ClientAgentManager.isAgentRunning();
@@ -625,10 +670,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
         int dotCol = running ? WbUi.c("tool-running")
                 : (hasChoice ? WbUi.c("info") : WbUi.c("tool-done"));
-        if (WbUi.isLiquidGlass()) {
-            LiquidGlassPainter.drawKnob(gfx, 8, by + 7, 6, dotCol, WbUi.withAlpha(0xFFFFFFFF, 175), WbUi.isCurrentLightTheme());
+        if (WbUi.isLiquidGlass() && !WbUi.isFastGlassMode()) {
+            LiquidGlassPainter.drawKnob(gfx, shellX + 10, by + 7, 6, dotCol, WbUi.withAlpha(0xFFFFFFFF, 175), WbUi.isCurrentLightTheme());
         } else {
-            WbUi.rect(gfx, 8, by + 7, 6, 6, dotCol);
+            WbUi.rect(gfx, shellX + 10, by + 7, 6, 6, dotCol);
         }
 
         String stateTxt;
@@ -648,15 +693,15 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 : "";
 
         String hints = P2SI18n.tr("screen.p2s.wb.status.hotkeys").getString();
-        int hintsW = this.width >= 620 ? this.font.width(hints) + 12 : 0;
+        int hintsW = shellW >= 620 ? this.font.width(hints) + 14 : 0;
         if (hintsW > 0) {
-            gfx.drawString(this.font, hints, this.width - hintsW + 4, by + 6, WbUi.c("faint"), false);
+            gfx.drawString(this.font, hints, shellX + shellW - hintsW + 2, by + 6, WbUi.c("faint"), false);
         }
-        gfx.drawString(this.font, WbUi.clip(this.font, stateTxt + metaTxt, Math.max(40, this.width - 26 - hintsW)),
-                19, by + 6, WbUi.c("muted"), false);
+        gfx.drawString(this.font, WbUi.clip(this.font, stateTxt + metaTxt, Math.max(40, shellW - 30 - hintsW)),
+                shellX + 21, by + 6, WbUi.c("muted"), false);
     }
 
-    private void renderThemePopover(P2SGfx gfx, double mx, double my) {
+    private void renderThemePopover(P2SGfx gfx, int shellX, int shellY, int shellW, double mx, double my) {
         List<P2STheme> themes = P2STheme.available();
         int cols = themes.size() > 6 ? 2 : 1;
         themePopoverW = cols == 2 ? 256 : 196;
@@ -664,11 +709,11 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         int themeRows = Math.max(1, (themes.size() + cols - 1) / cols);
         int toggleH = 22;
         themePopoverH = 22 + toggleH + 4 + themeRows * rowH + 26;
-        themePopoverX = Math.max(8, this.width - themePopoverW - 14);
-        themePopoverY = TOP_BAR_H + 4;
+        themePopoverX = Math.max(8, shellX + shellW - themePopoverW - 14);
+        themePopoverY = shellY + TOP_BAR_H + 4;
 
         gfx.pushPopupLayer();
-        WbUi.card(gfx, themePopoverX, themePopoverY, themePopoverW, themePopoverH, "panel", "accent");
+        WbUi.popupCard(gfx, themePopoverX, themePopoverY, themePopoverW, themePopoverH, "panel", "accent");
         gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.menu.appearance").getString(),
                 themePopoverX + 8, themePopoverY + 6, WbUi.c("accent"), false);
 
@@ -682,6 +727,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 () -> {
                     P2SClientConfig.setLiquidGlassEnabled(!P2SClientConfig.isLiquidGlassEnabled());
                     LiquidGlassPainter.clearCache();
+                    LiquidGlassBackdropBlur.invalidate();
                 }
         );
 
@@ -710,6 +756,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             regions.addClick(cx, ry, cellW, rowH - 2, () -> {
                 ClientThemes.select(t.id());
                 LiquidGlassPainter.clearCache();
+                LiquidGlassBackdropBlur.invalidate();
                 themePopoverOpen = false;
             });
         }
@@ -965,9 +1012,11 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     @Override
     public boolean p2sMouseDragged(double mx, double my, int button, double dx, double dy) {
         if (resizingPreview && button == P2SInputCompat.MOUSE_LEFT) {
-            int railW = this.width < 680 ? 102 : 130;
-            int availW = Math.max(200, this.width - railW);
-            int desiredW = (int) Math.round(this.width - mx);
+            int margin = shellMargin();
+            int shellW = this.width - margin * 2;
+            int railW = shellW < 680 ? 102 : 130;
+            int availW = Math.max(200, shellW - railW);
+            int desiredW = (int) Math.round((margin + shellW) - mx);
             int minW = 180;
             int maxW = Math.max(minW, availW - 210);
             int clamped = Math.max(minW, Math.min(maxW, desiredW));
