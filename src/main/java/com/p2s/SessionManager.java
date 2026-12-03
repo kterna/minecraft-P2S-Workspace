@@ -247,6 +247,13 @@ public final class SessionManager {
                     payload = BuildAuditor.audit(player, currentProject(player, sessions.get(player.getUUID())),
                         normalizeArgsObject(arguments));
                     break;
+                case "extract_prefab":
+                    payload = PrefabEngine.handleExtractPrefab(player, currentProject(player, sessions.get(player.getUUID())),
+                        normalizeArgsObject(arguments));
+                    break;
+                case "transform_prefab":
+                    payload = PrefabEngine.handleTransformPrefab(normalizeArgsObject(arguments));
+                    break;
                 case "capture_world":
                     payload = handleCaptureWorld(player, normalizeArgsObject(arguments));
                     break;
@@ -262,6 +269,7 @@ public final class SessionManager {
             }
             if (!"workspace_text".equals(normalizedTool) && !"inspect_world".equals(normalizedTool)
                     && !"audit_build".equals(normalizedTool)
+                    && !"extract_prefab".equals(normalizedTool) && !"transform_prefab".equals(normalizedTool)
                     && !"export_workspace_manifest".equals(normalizedTool) && !"preview_blocks".equals(normalizedTool)
                     && !"search_block_ids".equals(normalizedTool) && !"describe_block_state".equals(normalizedTool)
                     && !"verify_capture_equivalence".equals(normalizedTool)) {

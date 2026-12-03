@@ -1,0 +1,74 @@
+[prefab]
+id = "gates/japanese-torii-gate"
+name = "Japanese Torii Gate"
+category = "gates"
+tags = ["japanese", "shrine", "torii", "gate"]
+size = [7, 6, 3]
+anchor = [3, 0, 1]
+front_facing = "south"
+description = "Classic shrine Torii gate with stone plinths, vermilion pillars, double crossbeams, and dark curved roof eaves."
+
+[palette]
+plinth = "minecraft:stone_bricks"
+pillar = "minecraft:red_terracotta"
+cap = "minecraft:dark_oak_slab"
+eave = "minecraft:dark_oak_stairs"
+plaque = "minecraft:dark_oak_planks"
+
+[[part]]
+name = "torii_frame"
+priority = 10
+
+[[part.action]]
+type = "points"
+block = "plinth"
+at = [[1, 0, 1], [5, 0, 1]]
+
+[[part.action]]
+type = "line"
+block = "pillar"
+from = [1, 1, 1]
+to = [1, 4, 1]
+
+[[part.action]]
+type = "line"
+block = "pillar"
+from = [5, 1, 1]
+to = [5, 4, 1]
+
+[[part.action]]
+type = "line"
+block = "pillar"
+from = [0, 3, 1]
+to = [6, 3, 1]
+
+[[part.action]]
+type = "line"
+block = "pillar"
+from = [0, 4, 1]
+to = [6, 4, 1]
+
+[[part.action]]
+type = "points"
+block = "plaque"
+at = [[3, 4, 1]]
+
+[[part]]
+name = "torii_cap"
+priority = 20
+
+[[part.action]]
+type = "line"
+block = "cap[type=bottom]"
+from = [1, 5, 1]
+to = [5, 5, 1]
+
+[[part.action]]
+type = "points"
+block = "eave[facing=east,half=bottom]"
+at = [[0, 5, 1]]
+
+[[part.action]]
+type = "points"
+block = "eave[facing=west,half=bottom]"
+at = [[6, 5, 1]]

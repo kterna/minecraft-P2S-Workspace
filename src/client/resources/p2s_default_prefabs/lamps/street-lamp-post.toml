@@ -1,0 +1,53 @@
+[prefab]
+id = "lamps/street-lamp-post"
+name = "Medieval Street Lamp"
+category = "lamps"
+tags = ["street", "lamp", "lighting", "outdoor"]
+size = [3, 6, 1]
+anchor = [1, 0, 0]
+front_facing = "south"
+description = "Tall stone-and-timber street lamp post with cantilevered bracket and warm light block."
+
+[palette]
+base = "minecraft:stone_bricks"
+wall = "minecraft:cobblestone_wall"
+post = "minecraft:spruce_fence"
+cap = "minecraft:spruce_slab"
+light = "minecraft:glowstone"
+trim = "minecraft:spruce_trapdoor"
+
+[[part]]
+name = "lamp_post"
+priority = 10
+
+[[part.action]]
+type = "points"
+block = "base"
+at = [[1, 0, 0]]
+
+[[part.action]]
+type = "points"
+block = "wall"
+at = [[1, 1, 0]]
+
+[[part.action]]
+type = "line"
+block = "post"
+from = [1, 2, 0]
+to = [1, 4, 0]
+
+[[part.action]]
+type = "line"
+block = "cap[type=bottom]"
+from = [1, 5, 0]
+to = [2, 5, 0]
+
+[[part.action]]
+type = "points"
+block = "light"
+at = [[2, 4, 0]]
+
+[[part.action]]
+type = "points"
+block = "trim[facing=east,half=top,open=true]"
+at = [[0, 4, 0]]

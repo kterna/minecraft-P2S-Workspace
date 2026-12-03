@@ -1,0 +1,73 @@
+[prefab]
+id = "furniture/fireplace-hearth"
+name = "Stone Brick Fireplace"
+category = "furniture"
+tags = ["interior", "fireplace", "hearth", "cozy"]
+size = [5, 4, 2]
+anchor = [2, 0, 0]
+front_facing = "south"
+description = "Interior stone brick fireplace with recessed firebox, stair hearth surround, iron grate, and mantel shelf."
+
+[palette]
+body = "minecraft:stone_bricks"
+trim = "minecraft:stone_brick_stairs"
+mantel = "minecraft:spruce_slab"
+grate = "minecraft:iron_bars"
+hearth = "minecraft:netherrack"
+
+[[part]]
+name = "fireplace_body"
+priority = 10
+
+[[part.action]]
+type = "plane"
+block = "body"
+from = [0, 0, 0]
+to = [4, 3, 0]
+axis = "z"
+mode = "solid"
+
+[[part.action]]
+type = "line"
+block = "body"
+from = [0, 0, 1]
+to = [0, 2, 1]
+
+[[part.action]]
+type = "line"
+block = "body"
+from = [4, 0, 1]
+to = [4, 2, 1]
+
+[[part.action]]
+type = "line"
+block = "body"
+from = [1, 2, 1]
+to = [3, 2, 1]
+
+[[part.action]]
+type = "line"
+block = "mantel[type=bottom]"
+from = [0, 3, 1]
+to = [4, 3, 1]
+
+[[part.action]]
+type = "line"
+block = "hearth"
+from = [1, 0, 0]
+to = [3, 0, 0]
+
+[[part.action]]
+type = "points"
+block = "grate"
+at = [[1, 1, 1], [3, 1, 1]]
+
+[[part.action]]
+type = "points"
+block = "trim[facing=east,half=top]"
+at = [[1, 2, 1]]
+
+[[part.action]]
+type = "points"
+block = "trim[facing=west,half=top]"
+at = [[3, 2, 1]]

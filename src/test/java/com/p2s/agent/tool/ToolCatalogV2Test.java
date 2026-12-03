@@ -27,7 +27,7 @@ class ToolCatalogV2Test {
             assertFalse(com.p2s.P2SBackport.isBlank(function.get("description").getAsString()), tool.name());
             assertEquals("object", function.getAsJsonObject("parameters").get("type").getAsString(), tool.name());
         }
-        assertTrue(names.containsAll(com.p2s.P2SBackport.listOf("ls", "read", "grep", "find", "edit", "write", "set_part", "script", "sh", "inspect_world", "audit_build", "ask_user", "task")));
+        assertTrue(names.containsAll(com.p2s.P2SBackport.listOf("ls", "read", "grep", "find", "edit", "write", "set_part", "script", "sh", "inspect_world", "audit_build", "list_prefabs", "read_prefab", "extract_prefab", "place_prefab", "ask_user", "task")));
     }
 
     @Test
@@ -43,7 +43,7 @@ class ToolCatalogV2Test {
 
     @Test
     void writingToolsAreBarriersAndReadsMayRunInParallel() {
-        for (String read : com.p2s.P2SBackport.listOf("ls", "read", "grep", "find", "project_info", "inspect_world", "audit_build", "task_status")) {
+        for (String read : com.p2s.P2SBackport.listOf("ls", "read", "grep", "find", "project_info", "inspect_world", "audit_build", "list_prefabs", "read_prefab", "task_status")) {
             assertTrue(ToolCatalogV2.find(read).readOnly(), read);
         }
         for (String write : com.p2s.P2SBackport.listOf("edit", "write", "set_part", "move", "delete", "script", "sh", "ask_user", "update_plan")) {

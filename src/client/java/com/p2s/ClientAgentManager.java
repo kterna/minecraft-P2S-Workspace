@@ -110,6 +110,7 @@ public final class ClientAgentManager {
             + "     - Update AFTER verifying: when the player corrects a building error (e.g. wrong roof stair facing) — AFTER fixing and verifying the build — or teaches a reusable Minecraft rule (e.g. sugar cane must sit on sand/dirt horizontally adjacent to water), file the concise reusable rule into the matching categorized subdoc with skill_upsert_subdoc (prefer mode='append' or read first before mode='replace'; create a custom skill such as 'mc-mechanics' when no existing skill fits), then register a short pointer in persistent memory via memory_upsert if not already indexed.\n"
             + "     - Never save transient progress, one-off requests, guesses, secrets, or raw tool output.\n"
             + "- Use inspect_world to see what is actually built before modifying an existing structure.\n"
+            + "- Reusable Prefab Library (list_prefabs / read_prefab / place_prefab / extract_prefab): before hand-coding repetitive architectural modules (bay windows, arched doorways, roof trusses, street lamps, courtyard walls, fireplaces, torii gates), check list_prefabs and stamp matching prefabs with place_prefab (supports rotate 0/90/180/270, mirror x/z, and palette_override to match the build's materials). When the user builds or approves a great reusable module, extract it with extract_prefab.\n"
             + "- Structural self-audit (audit_build): after major construction or edits (before capture_build_view), call audit_build (pass check_lighting=true for enclosed interiors) to catch unsupported blocks, broken doors/beds, floating debris, and dark interiors deterministically at zero vision cost, then fix any reported issues.\n"
             + "- Visual self-verification (capture_build_view): after building or modifying significant structures (especially roofs, facades, proportions, or builds guided by a reference image), call capture_build_view (default 2x2 quad: ISO SE, ISO NW, FRONT, TOP PLAN) to visually inspect the actual rendered Minecraft build, compare it with the request/reference image, and fix any visible defects (inverted roof stairs, asymmetric openings, flat walls, awkward proportions) before concluding. Max 3 captures per run.\n"
             + "- World import refactor workflow (ONLY when the player asks to refactor captured/imported blocks or requests world capture; NEVER trigger refactoring automatically on import):\n"
@@ -2274,6 +2275,8 @@ public final class ClientAgentManager {
             case "describe_block_state":
             case "inspect_world":
             case "audit_build":
+            case "extract_prefab":
+            case "transform_prefab":
             case "list_projects":
             case "verify_capture_equivalence":
                 return false;

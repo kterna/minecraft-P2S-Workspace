@@ -25,6 +25,7 @@ import com.p2s.agent.vfs.WorkspaceDocs;
 import com.p2s.image.ClientImageStore;
 import com.p2s.preview.BuildViewCaptureManager;
 import com.p2s.store.MemoryStore;
+import com.p2s.store.PrefabStore;
 import com.p2s.store.SkillStore;
 import net.minecraft.core.BlockPos;
 
@@ -188,6 +189,10 @@ final class AgentToolsV2 {
                 .register("project_info", call -> projectInfo(host))
                 .register("inspect_world", call -> host.server("inspect_world", args(call)))
                 .register("audit_build", call -> host.server("audit_build", args(call)))
+                .register("list_prefabs", call -> listPrefabs(args(call)))
+                .register("read_prefab", call -> readPrefab(args(call)))
+                .register("extract_prefab", call -> extractPrefab(host, args(call)))
+                .register("place_prefab", call -> placePrefab(host, args(call)))
                 .register("capture_world", call -> host.server("capture_world", args(call)))
                 .register("verify_capture_equivalence", call -> host.server("verify_capture_equivalence", args(call)))
                 .register("commit_capture_refactor", call -> host.server("commit_capture_refactor", args(call)))
@@ -896,6 +901,163 @@ final class AgentToolsV2 {
         payload.addProperty("mode", append ? "append" : "replace");
         payload.addProperty("created_skill", res.createdSkill());
         payload.addProperty("size_chars", res.sizeChars());
+        return payload;
+    }
+
+    private static JsonObject listPrefabs(JsonObject args) {
+        String category = str(args, "category");
+        String query = str(args, "query");
+        List<PrefabStore.PrefabSummary> items = PrefabStore.listPrefabs(category, query);
+        JsonObject payload = ok("list_prefabs");
+        payload.addProperty("count", items.size());
+        JsonArray arr = new JsonArray();
+        for (PrefabStore.PrefabSummary s : items) {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", s.id());
+            o.addProperty("name", s.name());
+            o.addProperty("category", s.category());
+            o.addProperty("size", s.sizeLabel());
+            if (!P2SBackport.isBlank(s.description())) {
+                o.addProperty("description", s.description());
+            }
+            JsonArray tags = new JsonArray();
+            for (String t : s.tags()) tags.add(t);
+            o.add("tags", tags);
+            JsonArray pal = new JsonArray();
+            for (String k : s.paletteKeys()) pal.add(k);
+            o.add("palette", pal);
+            arr.add(o);
+        }
+        payload.add("prefabs", arr);
+        return payload;
+    }
+
+    private static JsonObject readPrefab(JsonObject args) {
+        String id = str(args, "id");
+        PrefabStore.PrefabEntry entry = PrefabStore.readPrefab(id);
+        if (entry == null) {
+            return error("read_prefab", "Prefab not found: " + id);
+        }
+        JsonObject payload = ok("read_prefab");
+        payload.addProperty("id", entry.summary().id());
+        payload.addProperty("name", entry.summary().name());
+        payload.addProperty("category", entry.summary().category());
+        payload.addProperty("size", entry.summary().sizeLabel());
+        payload.addProperty("toml", entry.rawToml());
+        return payload;
+    }
+
+    private static JsonObject extractPrefab(Host host, JsonObject args) {
+        JsonObject serverRes = host.server("extract_prefab", args);
+        if (AgentToolResult.isErrorPayload(serverRes)) {
+            return serverRes;
+        }
+        String id = serverRes.has("id") ? serverRes.get("id").getAsString() : str(args, "id");
+        String toml = serverRes.has("toml") ? serverRes.get("toml").getAsString() : "";
+        if (P2SBackport.isBlank(toml)) {
+            return error("extract_prefab", "Server returned empty prefab TOML");
+        }
+        try {
+            PrefabStore.PrefabEntry saved = PrefabStore.savePrefab(id, toml);
+            JsonObject payload = ok("extract_prefab");
+            payload.addProperty("id", saved.summary().id());
+            payload.addProperty("name", saved.summary().name());
+            payload.addProperty("category", saved.summary().category());
+            payload.addProperty("size", saved.summary().sizeLabel());
+            if (serverRes.has("non_air")) payload.add("non_air", serverRes.get("non_air"));
+            if (serverRes.has("action_count")) payload.add("action_count", serverRes.get("action_count"));
+            if (serverRes.has("palette")) payload.add("palette", serverRes.get("palette"));
+            payload.addProperty("note", "Saved to Prefab Library; reuse anytime with place_prefab.");
+            return payload;
+        } catch (RuntimeException ex) {
+            return error("extract_prefab", ex.getMessage());
+        }
+    }
+
+    private static JsonObject placePrefab(Host host, JsonObject args) throws VfsException {
+        String id = str(args, "id");
+        PrefabStore.PrefabEntry entry = PrefabStore.readPrefab(id);
+        if (entry == null) {
+            return error("place_prefab", "Prefab not found: " + id + " (call list_prefabs to see available ids)");
+        }
+        String rawTarget = str(args, "target_path");
+        if (P2SBackport.isBlank(rawTarget)) {
+            return error("place_prefab", "target_path is required");
+        }
+        String wsPath = rawTarget.trim().replace('\\', '/');
+        while (wsPath.startsWith("/")) wsPath = wsPath.substring(1);
+        if (!wsPath.startsWith(VfsPaths.WORKSPACE + "/")) {
+            wsPath = VfsPaths.WORKSPACE + "/" + wsPath;
+        }
+        if (!wsPath.endsWith(".toml")) {
+            wsPath = wsPath + ".toml";
+        }
+        wsPath = VfsPaths.normalize(wsPath, false);
+
+        JsonObject transformReq = new JsonObject();
+        transformReq.addProperty("toml", entry.rawToml());
+        if (args.has("at")) transformReq.add("at", args.get("at"));
+        if (args.has("rotate")) transformReq.add("rotate", args.get("rotate"));
+        if (args.has("mirror")) transformReq.add("mirror", args.get("mirror"));
+        if (args.has("palette_override")) transformReq.add("palette_override", args.get("palette_override"));
+        if (args.has("part_name")) transformReq.add("part_name", args.get("part_name"));
+        if (args.has("priority")) transformReq.add("priority", args.get("priority"));
+
+        JsonObject transformed = host.server("transform_prefab", transformReq);
+        if (AgentToolResult.isErrorPayload(transformed)) {
+            return transformed;
+        }
+        String partToml = transformed.has("part_toml") ? transformed.get("part_toml").getAsString() : "";
+        String partName = transformed.has("part_name") ? transformed.get("part_name").getAsString() : "prefab";
+        if (P2SBackport.isBlank(partToml)) {
+            return error("place_prefab", "Server returned empty transformed part");
+        }
+
+        WorkspaceTomlCodec.WorkspaceTomlDocument snippet = WorkspaceTomlCodec.parse(
+                "format_version = 1\n[workspace]\nname = \"tmp\"\n[palette]\n\n" + partToml);
+        if (snippet == null || snippet.parts == null || snippet.parts.isEmpty()) {
+            return error("place_prefab", "Failed parsing transformed part TOML");
+        }
+        WorkspaceTomlCodec.WorkspacePart stampedPart = snippet.parts.get(0);
+
+        ClientVirtualFs fs = fs(host);
+        WorkspaceTomlCodec.WorkspaceTomlDocument targetDoc;
+        if (fs.exists(wsPath)) {
+            targetDoc = WorkspaceTomlCodec.parse(fs.read(wsPath));
+            if (targetDoc == null) {
+                targetDoc = new WorkspaceTomlCodec.WorkspaceTomlDocument();
+            }
+        } else {
+            targetDoc = new WorkspaceTomlCodec.WorkspaceTomlDocument();
+            targetDoc.formatVersion = WorkspaceTomlCodec.FORMAT_VERSION;
+            targetDoc.workspace = new WorkspaceTomlCodec.WorkspaceHeader();
+            String leaf = wsPath.substring(wsPath.lastIndexOf('/') + 1);
+            targetDoc.workspace.name = leaf.endsWith(".toml") ? leaf.substring(0, leaf.length() - 5) : leaf;
+            targetDoc.workspace.type = "manual";
+        }
+        if (targetDoc.parts == null) {
+            targetDoc.parts = new ArrayList<>();
+        }
+        boolean replaced = false;
+        for (int i = 0; i < targetDoc.parts.size(); i++) {
+            WorkspaceTomlCodec.WorkspacePart existing = targetDoc.parts.get(i);
+            if (existing != null && partName.equals(existing.name)) {
+                targetDoc.parts.set(i, stampedPart);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            targetDoc.parts.add(stampedPart);
+        }
+
+        fs.write(wsPath, WorkspaceTomlCodec.write(targetDoc));
+        JsonObject payload = applied("place_prefab", fs, wsPath);
+        payload.addProperty("prefab_id", entry.summary().id());
+        payload.addProperty("part_name", partName);
+        if (transformed.has("action_count")) payload.add("action_count", transformed.get("action_count"));
+        if (transformed.has("bounds_min")) payload.add("bounds_min", transformed.get("bounds_min"));
+        if (transformed.has("bounds_max")) payload.add("bounds_max", transformed.get("bounds_max"));
         return payload;
     }
 

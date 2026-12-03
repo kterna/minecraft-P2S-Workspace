@@ -181,6 +181,40 @@ public final class ToolCatalogV2 {
                         + "  \"check_lighting\":{\"type\":\"boolean\",\"description\":\"Also detect dark walkable roofed interior zones (blockLight == 0). Default false.\"},\n"
                         + "  \"max_issues_per_category\":{\"type\":\"integer\",\"description\":\"Max sample entries per category (1..50, default 12).\"}},\n"
                         + " \"additionalProperties\":false}");
+        add(tools, "list_prefabs", false, com.p2s.P2SBackport.setOf(),
+                "List reusable architectural prefabs in the player's Prefab Library (windows, doors, roofs, lamps, fences, furniture, gates, and user-extracted modules) with size, semantic palette keys, and tags.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"category\":{\"type\":\"string\",\"description\":\"Optional category filter (e.g. windows, doors, roofs, lamps, fences, furniture, gates, custom).\"},\n"
+                        + "  \"query\":{\"type\":\"string\",\"description\":\"Optional keyword search matching id, name, tags, or description.\"}},\n"
+                        + " \"additionalProperties\":false}");
+        add(tools, "read_prefab", false, com.p2s.P2SBackport.setOf(),
+                "Read the full TOML definition (metadata, semantic [palette], and [[part]] actions) of a reusable prefab by id.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"id\":{\"type\":\"string\",\"description\":\"Prefab id, e.g. windows/medieval-bay-window.\"}},\n"
+                        + " \"required\":[\"id\"],\"additionalProperties\":false}");
+        add(tools, "extract_prefab", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
+                "Extract an existing in-world structure (from/to world coords, or current selection/project bounds) into a reusable semantic-palette prefab TOML saved in the player's Prefab Library. Air blocks are omitted and coordinates are normalized to (0,0,0).",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"id\":{\"type\":\"string\",\"description\":\"Prefab id (e.g. custom/gothic-window or windows/my-bay).\"},\n"
+                        + "  \"name\":{\"type\":\"string\",\"description\":\"Human-readable prefab display name.\"},\n"
+                        + "  \"category\":{\"type\":\"string\",\"description\":\"Category folder (windows, doors, roofs, lamps, fences, furniture, gates, custom).\"},\n"
+                        + "  \"description\":{\"type\":\"string\",\"description\":\"Short description of the component.\"},\n"
+                        + "  \"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\n"
+                        + "  \"from\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional world [x, y, z] start.\"},\n"
+                        + "  \"to\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional world [x, y, z] end.\"}},\n"
+                        + " \"required\":[\"id\"],\"additionalProperties\":false}");
+        add(tools, "place_prefab", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
+                "Stamp a reusable prefab into a workspace TOML file at workspace-relative coordinates with optional Y rotation (0/90/180/270), mirroring (x/z), and semantic palette_override. Automatically transforms all directional BlockStates via Minecraft's native rotation/mirror engine and applies directly with full Undo & Checkpoint support.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"id\":{\"type\":\"string\",\"description\":\"Prefab id from list_prefabs, e.g. windows/medieval-bay-window.\"},\n"
+                        + "  \"target_path\":{\"type\":\"string\",\"description\":\"Workspace TOML path (e.g. workspace/facade.toml or facade.toml). Created if missing.\"},\n"
+                        + "  \"at\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Workspace-relative [x, y, z] where the prefab anchor is placed.\"},\n"
+                        + "  \"rotate\":{\"type\":\"integer\",\"enum\":[0,90,180,270],\"description\":\"Clockwise Y rotation in degrees. Default 0.\"},\n"
+                        + "  \"mirror\":{\"type\":\"string\",\"enum\":[\"none\",\"x\",\"z\"],\"description\":\"Optional horizontal mirror before rotation. Default none.\"},\n"
+                        + "  \"palette_override\":{\"type\":\"object\",\"description\":\"Optional map overriding semantic palette keys, e.g. {\\\"frame\\\":\\\"minecraft:dark_oak_log\\\",\\\"sill\\\":\\\"minecraft:oak_stairs\\\"}.\"},\n"
+                        + "  \"part_name\":{\"type\":\"string\",\"description\":\"Optional [[part]] name in target_path (defaults to prefab_<slug>).\"},\n"
+                        + "  \"priority\":{\"type\":\"integer\",\"description\":\"Optional part priority (default 20).\"}},\n"
+                        + " \"required\":[\"id\",\"target_path\",\"at\"],\"additionalProperties\":false}");
         tools.put("search_block_ids", ToolCatalog.find("search_block_ids"));
         add(tools, "describe_block_state", true, com.p2s.P2SBackport.setOf(),
                 "Inspect exact BlockState properties, allowed values, defaults, and parse validity for one or more blocks in the running Minecraft version. Always query before guessing unfamiliar blockstate properties (e.g. wall connections, stair half/shape, door hinge, log axis, waterlogged). Supports single 'block' or array 'blocks'.",

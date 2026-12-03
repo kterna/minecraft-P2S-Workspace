@@ -1,0 +1,82 @@
+[prefab]
+id = "roofs/gable-truss-7w"
+name = "7-Wide Gable Roof Truss"
+category = "roofs"
+tags = ["roof", "gable", "truss", "modular"]
+size = [7, 4, 3]
+anchor = [3, 0, 1]
+front_facing = "south"
+description = "Repeatable 7-wide 45-degree gable roof module (depth 3) with spruce stair slopes, dark ridge slabs, and timber tie beam."
+
+[palette]
+slope = "minecraft:spruce_stairs"
+ridge = "minecraft:dark_oak_slab"
+beam = "minecraft:spruce_log"
+gable = "minecraft:spruce_planks"
+
+[[part]]
+name = "roof_slopes"
+priority = 10
+
+[[part.action]]
+type = "line"
+block = "slope[facing=east,half=bottom]"
+from = [0, 0, 0]
+to = [0, 0, 2]
+
+[[part.action]]
+type = "line"
+block = "slope[facing=east,half=bottom]"
+from = [1, 1, 0]
+to = [1, 1, 2]
+
+[[part.action]]
+type = "line"
+block = "slope[facing=east,half=bottom]"
+from = [2, 2, 0]
+to = [2, 2, 2]
+
+[[part.action]]
+type = "line"
+block = "slope[facing=west,half=bottom]"
+from = [6, 0, 0]
+to = [6, 0, 2]
+
+[[part.action]]
+type = "line"
+block = "slope[facing=west,half=bottom]"
+from = [5, 1, 0]
+to = [5, 1, 2]
+
+[[part.action]]
+type = "line"
+block = "slope[facing=west,half=bottom]"
+from = [4, 2, 0]
+to = [4, 2, 2]
+
+[[part.action]]
+type = "line"
+block = "ridge[type=bottom]"
+from = [3, 3, 0]
+to = [3, 3, 2]
+
+[[part]]
+name = "truss_framing"
+priority = 20
+
+[[part.action]]
+type = "line"
+block = "beam[axis=x]"
+from = [1, 0, 1]
+to = [5, 0, 1]
+
+[[part.action]]
+type = "line"
+block = "gable"
+from = [2, 1, 1]
+to = [4, 1, 1]
+
+[[part.action]]
+type = "points"
+block = "gable"
+at = [[3, 2, 1]]

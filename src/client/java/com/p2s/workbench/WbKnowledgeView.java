@@ -1,9 +1,13 @@
 package com.p2s.workbench;
 
+import com.google.gson.JsonObject;
 import com.p2s.ClientSessionState;
+import com.p2s.ClientToolBridge;
 import com.p2s.P2SBackport;
 import com.p2s.P2SClientConfig;
 import com.p2s.P2SI18n;
+import com.p2s.PrefabEngine;
+import com.p2s.compat.P2SClientLifecycleCompat;
 import com.p2s.compat.P2SGameCompat;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2SInputCompat;
@@ -11,7 +15,9 @@ import com.p2s.compat.P2SWidgetCompat;
 import com.p2s.screen.widget.P2SMultiLineTextEditor;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.MemoryStore;
+import com.p2s.store.PrefabStore;
 import com.p2s.store.SkillStore;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 
 import java.util.ArrayList;
@@ -33,7 +39,12 @@ import java.util.TreeMap;
 public final class WbKnowledgeView {
     public enum SubTab {
         SKILLS,
-        MEMORY
+        MEMORY,
+        PREFABS
+    }
+
+    public interface Callbacks {
+        void insertChatPrompt(String text);
     }
 
     private enum MemoryFilter {
@@ -130,6 +141,21 @@ public final class WbKnowledgeView {
     private int memMaxScroll;
     private int memListX, memListY, memListW, memListH;
 
+    // Reusable Building Prefabs Library
+    private final P2SThemedEditBox prefabSearchBox;
+    private final P2SThemedEditBox prefabExtractIdBox;
+    private final P2SMultiLineTextEditor prefabBodyEditor;
+    private List<PrefabStore.PrefabSummary> prefabs = new ArrayList<>();
+    private String prefabCategoryFilter = "all";
+    private String selectedPrefabId = "";
+    private boolean extractingPrefab;
+    private boolean extractInFlight;
+    private int prefabScroll;
+    private int prefabMaxScroll;
+    private int prefabListX, prefabListY, prefabListW, prefabListH;
+    private int prefabEdX, prefabEdY, prefabEdW, prefabEdH;
+    private boolean prefabBodyVisible;
+
     public WbKnowledgeView(Font font) {
         this.font = font;
         this.skillNameBox = box(80, P2SI18n.tr("screen.p2s.skill_editor.name").getString());
@@ -142,7 +168,13 @@ public final class WbKnowledgeView {
         this.memKeyBox = box(MemoryStore.MAX_KEY_LENGTH, P2SI18n.tr("screen.p2s.wb.knowledge.mem_key_hint").getString());
         this.memValueBox = box(MemoryStore.MAX_ENTRY_TEXT_LENGTH, P2SI18n.tr("screen.p2s.wb.knowledge.mem_value_hint").getString());
 
+        this.prefabSearchBox = box(128, P2SI18n.tr("screen.p2s.wb.knowledge.prefab_search_hint").getString());
+        this.prefabExtractIdBox = box(96, "custom/my-module");
+        this.prefabBodyEditor = new P2SMultiLineTextEditor(font);
+        this.prefabBodyEditor.setMaxLength(262144);
+
         reloadSkills(true);
+        reloadPrefabs(true);
     }
 
     private P2SThemedEditBox box(int maxLen, String hint) {
@@ -153,11 +185,14 @@ public final class WbKnowledgeView {
     }
 
     public List<P2SThemedEditBox> widgets() {
-        return P2SBackport.listOf(skillNameBox, skillDescBox, subdocPathBox, memSearchBox, memKeyBox, memValueBox);
+        return P2SBackport.listOf(skillNameBox, skillDescBox, subdocPathBox,
+                memSearchBox, memKeyBox, memValueBox,
+                prefabSearchBox, prefabExtractIdBox);
     }
 
     public void onActivated() {
         reloadSkills(false);
+        reloadPrefabs(false);
     }
 
     public void openTab(SubTab tab) {
@@ -167,6 +202,7 @@ public final class WbKnowledgeView {
         statusMsg = "";
         hideAllWidgets();
         reloadSkills(false);
+        reloadPrefabs(false);
     }
 
     public void selectAndFocusSkill(String skillId) {
@@ -183,11 +219,13 @@ public final class WbKnowledgeView {
                 return true;
             }
         }
-        return activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.isFocused();
+        return (activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.isFocused())
+                || (activeTab == SubTab.PREFABS && prefabBodyVisible && prefabBodyEditor.isFocused());
     }
 
     public void blurEditors() {
         skillBodyEditor.setFocused(false);
+        prefabBodyEditor.setFocused(false);
         unfocusBoxes();
     }
 
@@ -198,9 +236,10 @@ public final class WbKnowledgeView {
         }
     }
 
-    public void render(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my) {
+    public void render(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h, double mx, double my, Callbacks callbacks) {
         hideAllWidgets();
         skillBodyVisible = false;
+        prefabBodyVisible = false;
 
         int tabBarH = 30;
         if (WbUi.isLiquidGlass()) {
@@ -216,14 +255,17 @@ public final class WbKnowledgeView {
 
         List<String> tabLabels = P2SBackport.listOf(
                 P2SI18n.tr("screen.p2s.wb.knowledge.tab_skills", skills.size()).getString(),
-                P2SI18n.tr("screen.p2s.wb.knowledge.tab_memory", memCount).getString()
+                P2SI18n.tr("screen.p2s.wb.knowledge.tab_memory", memCount).getString(),
+                P2SI18n.tr("screen.p2s.wb.knowledge.tab_prefabs", prefabs.size()).getString()
         );
-        int segW = Math.min(320, Math.max(180, w - 20));
+        int segW = Math.min(430, Math.max(240, w - 20));
         WbUi.drawSegmented(gfx, regions, font, mx, my, x + 10, y + 5, segW, 20, tabLabels, activeTab.ordinal(), idx -> {
             activeTab = SubTab.values()[idx];
             statusMsg = "";
             if (activeTab == SubTab.SKILLS) {
                 reloadSkills(false);
+            } else if (activeTab == SubTab.PREFABS) {
+                reloadPrefabs(false);
             }
         });
 
@@ -242,8 +284,10 @@ public final class WbKnowledgeView {
 
         if (activeTab == SubTab.SKILLS) {
             renderSkillsTab(gfx, regions, x + 10, bodyY, w - 20, bodyH, mx, my);
-        } else {
+        } else if (activeTab == SubTab.MEMORY) {
             renderMemoryTab(gfx, regions, x + 10, bodyY, w - 20, bodyH, activeProjId, memSnap, mx, my);
+        } else {
+            renderPrefabsTab(gfx, regions, x + 10, bodyY, w - 20, bodyH, mx, my, callbacks);
         }
 
         if (!statusMsg.isEmpty()) {
@@ -937,6 +981,364 @@ public final class WbKnowledgeView {
         statusField = "success";
     }
 
+    // ========================================================================= Tab 3: Reusable Prefabs Library
+
+    private void renderPrefabsTab(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h,
+                                  double mx, double my, Callbacks callbacks) {
+        int listColW = Math.min(254, Math.max(160, (int) (w * 0.37)));
+        int edX = x + listColW + 10;
+        int edW = Math.max(150, w - listColW - 10);
+
+        // Left Pane: Search + Extract / New + Category pills + Scrollable Prefab List
+        WbUi.card(gfx, x, y, listColW, h, "panel", "line");
+        int lx = x + 8;
+        int lw = listColW - 16;
+        int ly = y + 8;
+
+        // Top action row: + Extract from Selection & + New
+        int btnNewW = 46;
+        int btnExtW = Math.max(68, lw - btnNewW - 4);
+        WbUi.button(gfx, regions, font, mx, my, lx, ly, btnExtW, 18,
+                extractInFlight
+                        ? P2SI18n.tr("screen.p2s.wb.knowledge.prefab_extracting").getString()
+                        : P2SI18n.tr("screen.p2s.wb.knowledge.prefab_extract").getString(),
+                WbIcons.Icon.PLUS, WbUi.ButtonStyle.PRIMARY, !extractInFlight, extractingPrefab,
+                P2SI18n.tr("screen.p2s.wb.knowledge.prefab_extract_tip"), () -> {
+                    extractingPrefab = !extractingPrefab;
+                    if (extractingPrefab) {
+                        prefabExtractIdBox.setValue("custom/module-" + (System.currentTimeMillis() % 1000L));
+                        unfocusBoxes();
+                        P2SWidgetCompat.setFocused(prefabExtractIdBox, true);
+                    }
+                });
+        WbUi.button(gfx, regions, font, mx, my, lx + btnExtW + 4, ly, btnNewW, 18,
+                P2SI18n.tr("screen.p2s.wb.knowledge.prefab_new").getString(),
+                null, WbUi.ButtonStyle.GHOST, true, false, null, this::createBlankPrefab);
+        ly += 22;
+
+        // Optional inline extract bar
+        if (extractingPrefab) {
+            int formH = 44;
+            int fBg = WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("inset"), 72, 130) : WbUi.c("inset");
+            WbUi.box(gfx, lx, ly, lw, formH, fBg, WbUi.c("accent"));
+            placeBox(gfx, prefabExtractIdBox, lx + 4, ly + 4, lw - 8, mx, my);
+            WbUi.button(gfx, regions, font, mx, my, lx + 4, ly + 23, Math.max(60, lw - 52), 16,
+                    P2SI18n.tr("screen.p2s.wb.knowledge.prefab_extract_now").getString(),
+                    null, WbUi.ButtonStyle.PRIMARY, !extractInFlight, false, null, this::triggerExtractFromWorld);
+            WbUi.button(gfx, regions, font, mx, my, lx + lw - 44, ly + 23, 40, 16,
+                    P2SI18n.tr("screen.p2s.common.cancel").getString(),
+                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> extractingPrefab = false);
+            ly += formH + 4;
+        }
+
+        // Search input
+        placeBox(gfx, prefabSearchBox, lx, ly, lw, mx, my);
+        ly += 22;
+
+        // Category pills
+        String[][] cats = new String[][]{
+                {"all", P2SI18n.tr("screen.p2s.wb.knowledge.prefab_cat_all").getString()},
+                {"windows", P2SI18n.tr("screen.p2s.wb.knowledge.prefab_cat_windows").getString()},
+                {"doors", P2SI18n.tr("screen.p2s.wb.knowledge.prefab_cat_doors").getString()},
+                {"roofs", P2SI18n.tr("screen.p2s.wb.knowledge.prefab_cat_roofs").getString()},
+                {"furniture", P2SI18n.tr("screen.p2s.wb.knowledge.prefab_cat_furniture").getString()},
+                {"custom", P2SI18n.tr("screen.p2s.wb.knowledge.prefab_cat_custom").getString()}
+        };
+        int cx = lx;
+        int pillRowY = ly;
+        for (String[] pair : cats) {
+            String key = pair[0];
+            String label = pair[1];
+            int pw = Math.max(28, font.width(label) + 10);
+            if (cx + pw > lx + lw) {
+                cx = lx;
+                pillRowY += 17;
+            }
+            boolean sel = key.equals(prefabCategoryFilter);
+            WbUi.button(gfx, regions, font, mx, my, cx, pillRowY, pw, 15, label, null,
+                    sel ? WbUi.ButtonStyle.PRIMARY : WbUi.ButtonStyle.GHOST, true, sel, null, () -> {
+                        prefabCategoryFilter = key;
+                        prefabScroll = 0;
+                    });
+            cx += pw + 3;
+        }
+        ly = pillRowY + 20;
+
+        // Filter prefabs
+        String q = prefabSearchBox.getValue() == null ? "" : prefabSearchBox.getValue().trim().toLowerCase(Locale.ROOT);
+        List<PrefabStore.PrefabSummary> filtered = new ArrayList<>();
+        for (PrefabStore.PrefabSummary s : prefabs) {
+            if (!"all".equals(prefabCategoryFilter) && !prefabCategoryFilter.equalsIgnoreCase(s.category())) {
+                continue;
+            }
+            if (!q.isEmpty()) {
+                boolean hit = s.id().toLowerCase(Locale.ROOT).contains(q)
+                        || s.name().toLowerCase(Locale.ROOT).contains(q)
+                        || s.category().toLowerCase(Locale.ROOT).contains(q)
+                        || s.description().toLowerCase(Locale.ROOT).contains(q);
+                if (!hit) {
+                    for (String t : s.tags()) {
+                        if (t != null && t.toLowerCase(Locale.ROOT).contains(q)) { hit = true; break; }
+                    }
+                }
+                if (!hit) continue;
+            }
+            filtered.add(s);
+        }
+
+        // Scrollable list
+        prefabListX = lx;
+        prefabListY = ly;
+        prefabListW = lw;
+        prefabListH = Math.max(40, y + h - ly - 8);
+        int rowH = 34;
+        int totalH = Math.max(1, filtered.size() * (rowH + 3));
+        prefabMaxScroll = Math.max(0, totalH - prefabListH);
+        prefabScroll = Math.max(0, Math.min(prefabScroll, prefabMaxScroll));
+
+        gfx.enableScissor(prefabListX, prefabListY, prefabListX + prefabListW, prefabListY + prefabListH);
+        int ry = prefabListY - prefabScroll;
+        if (filtered.isEmpty()) {
+            gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.knowledge.prefab_empty").getString(),
+                    prefabListX + 6, prefabListY + 10, WbUi.c("muted"), false);
+        } else {
+            for (PrefabStore.PrefabSummary s : filtered) {
+                if (ry + rowH >= prefabListY && ry <= prefabListY + prefabListH) {
+                    boolean sel = s.id().equals(selectedPrefabId);
+                    boolean hov = WbUi.isHovered(mx, my, prefabListX, ry, prefabListW - 4, rowH);
+                    int bg = sel ? WbUi.c("selected") : (hov ? WbUi.c("hover")
+                            : (WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("inset"), 54, 112) : WbUi.c("inset")));
+                    WbUi.box(gfx, prefabListX, ry, prefabListW - 4, rowH, bg, sel ? WbUi.c("accent") : WbUi.c("line"));
+
+                    String sizeTag = s.sizeLabel();
+                    int sizeW = font.width(sizeTag) + 10;
+                    WbUi.pill(gfx, font, prefabListX + prefabListW - 8 - sizeW, ry + 4, sizeTag,
+                            WbUi.c("inset"), WbUi.c("text"), WbUi.c("line"));
+
+                    int titleMax = Math.max(40, prefabListW - sizeW - 18);
+                    gfx.drawString(font, WbUi.clip(font, s.name(), titleMax),
+                            prefabListX + 6, ry + 5, sel ? WbUi.c("accent") : WbUi.c("text"), false);
+                    gfx.drawString(font, WbUi.clip(font, s.id(), prefabListW - 16),
+                            prefabListX + 6, ry + 19, WbUi.c("muted"), false);
+
+                    final String pid = s.id();
+                    regions.addClick(prefabListX, Math.max(prefabListY, ry), prefabListW - 4,
+                            Math.min(ry + rowH, prefabListY + prefabListH) - Math.max(prefabListY, ry),
+                            () -> selectPrefab(pid));
+                }
+                ry += rowH + 3;
+            }
+        }
+        gfx.disableScissor();
+        if (prefabMaxScroll > 0) {
+            WbUi.drawScrollbar(gfx, prefabListX + prefabListW - 3, prefabListY, prefabListH, prefabListH, totalH, prefabScroll);
+        }
+
+        // Right Pane: Prefab Metadata + Semantic Palette Pills + Inline TOML Editor
+        WbUi.card(gfx, edX, y, edW, h, "panel", "line");
+        int rx = edX + 10;
+        int rw = edW - 20;
+        int ey = y + 8;
+
+        PrefabStore.PrefabSummary selSummary = findPrefabSummary(selectedPrefabId);
+        if (selSummary == null) {
+            gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.knowledge.prefab_select_hint").getString(),
+                    rx, ey + 12, WbUi.c("muted"), false);
+            return;
+        }
+
+        // Header line: Name + Size badge + Insert into Chat button
+        int btnInsertW = 76;
+        WbUi.button(gfx, regions, font, mx, my, rx + rw - btnInsertW, ey, btnInsertW, 18,
+                P2SI18n.tr("screen.p2s.wb.knowledge.prefab_use_chat").getString(),
+                null, WbUi.ButtonStyle.PRIMARY, callbacks != null, false,
+                P2SI18n.tr("screen.p2s.wb.knowledge.prefab_use_chat_tip"), () -> {
+                    if (callbacks != null) {
+                        callbacks.insertChatPrompt("/prefab:" + selSummary.id() + " ");
+                    }
+                });
+        String headTitle = selSummary.name() + "  [" + selSummary.sizeLabel() + "]";
+        gfx.drawString(font, WbUi.clip(font, headTitle, Math.max(40, rw - btnInsertW - 8)),
+                rx, ey + 5, WbUi.c("text"), false);
+        ey += 22;
+
+        if (!P2SBackport.isBlank(selSummary.description())) {
+            gfx.drawString(font, WbUi.clip(font, selSummary.description(), rw), rx, ey, WbUi.c("muted"), false);
+            ey += 13;
+        }
+
+        // Semantic palette key chips (single wrapped row, up to 6 pills)
+        if (!selSummary.paletteKeys().isEmpty()) {
+            int px = rx;
+            int shown = Math.min(6, selSummary.paletteKeys().size());
+            for (int i = 0; i < shown; i++) {
+                String chip = selSummary.paletteKeys().get(i);
+                int cw = font.width(chip) + 10;
+                if (px + cw > rx + rw) break;
+                int actualW = WbUi.pill(gfx, font, px, ey, chip, WbUi.c("inset"), WbUi.c("text"), WbUi.c("line"));
+                px += actualW + 4;
+            }
+            ey += 16;
+        }
+
+        // Inline TOML editor
+        int btnBarH = 22;
+        prefabEdX = rx;
+        prefabEdY = ey + 2;
+        prefabEdW = rw;
+        prefabEdH = Math.max(60, y + h - prefabEdY - btnBarH - 12);
+        prefabBodyVisible = true;
+        prefabBodyEditor.setBounds(prefabEdX, prefabEdY, prefabEdW, prefabEdH);
+        prefabBodyEditor.render(gfx);
+
+        // Bottom actions: Save (Ctrl+S) + Delete
+        int by = prefabEdY + prefabEdH + 6;
+        WbUi.button(gfx, regions, font, mx, my, rx, by, 96, 18,
+                P2SI18n.tr("screen.p2s.wb.knowledge.prefab_save").getString(),
+                null, WbUi.ButtonStyle.PRIMARY, true, false, null, this::saveSelectedPrefab);
+        WbUi.button(gfx, regions, font, mx, my, rx + rw - 64, by, 64, 18,
+                P2SI18n.tr("screen.p2s.common.delete").getString(),
+                null, WbUi.ButtonStyle.DANGER, true, false, null, this::deleteSelectedPrefab);
+    }
+
+    private void reloadPrefabs(boolean selectFirst) {
+        prefabs = PrefabStore.listPrefabs("", "");
+        if ((selectFirst || P2SBackport.isBlank(selectedPrefabId)) && !prefabs.isEmpty()) {
+            selectPrefab(prefabs.get(0).id());
+        } else if (!P2SBackport.isBlank(selectedPrefabId)) {
+            PrefabStore.PrefabEntry entry = PrefabStore.readPrefab(selectedPrefabId);
+            if (entry != null) {
+                prefabBodyEditor.setText(entry.rawToml());
+            } else if (!prefabs.isEmpty()) {
+                selectPrefab(prefabs.get(0).id());
+            } else {
+                selectedPrefabId = "";
+                prefabBodyEditor.setText("");
+            }
+        }
+    }
+
+    private void selectPrefab(String id) {
+        PrefabStore.PrefabEntry entry = PrefabStore.readPrefab(id);
+        if (entry == null) return;
+        selectedPrefabId = entry.summary().id();
+        prefabBodyEditor.setText(entry.rawToml());
+        statusMsg = "";
+    }
+
+    private PrefabStore.PrefabSummary findPrefabSummary(String id) {
+        if (P2SBackport.isBlank(id)) return null;
+        for (PrefabStore.PrefabSummary s : prefabs) {
+            if (id.equals(s.id())) return s;
+        }
+        return null;
+    }
+
+    private void createBlankPrefab() {
+        String id = "custom/new-module-" + (System.currentTimeMillis() % 1000L);
+        String template = "[prefab]\n"
+                + "id = \"" + id + "\"\n"
+                + "name = \"Custom Module\"\n"
+                + "category = \"custom\"\n"
+                + "tags = [\"custom\"]\n"
+                + "size = [3, 3, 1]\n"
+                + "anchor = [1, 0, 0]\n"
+                + "front_facing = \"south\"\n"
+                + "description = \"Custom reusable architectural module.\"\n\n"
+                + "[palette]\n"
+                + "frame = \"minecraft:spruce_log\"\n"
+                + "wall = \"minecraft:stone_bricks\"\n\n"
+                + "[[part]]\n"
+                + "name = \"body\"\n"
+                + "priority = 10\n\n"
+                + "[[part.action]]\n"
+                + "type = \"box\"\n"
+                + "block = \"wall\"\n"
+                + "from = [0, 0, 0]\n"
+                + "to = [2, 2, 0]\n"
+                + "mode = \"solid\"\n";
+        try {
+            PrefabStore.PrefabEntry saved = PrefabStore.savePrefab(id, template);
+            reloadPrefabs(false);
+            if (saved != null) {
+                selectPrefab(saved.summary().id());
+            }
+            statusMsg = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_saved", id).getString();
+            statusField = "success";
+        } catch (RuntimeException ex) {
+            statusMsg = ex.getMessage();
+            statusField = "danger";
+        }
+    }
+
+    private void saveSelectedPrefab() {
+        String raw = prefabBodyEditor.getText();
+        try {
+            PrefabEngine.PrefabDocument parsed = PrefabEngine.parsePrefabToml(raw);
+            String targetId = !P2SBackport.isBlank(parsed.meta.id) ? parsed.meta.id : selectedPrefabId;
+            PrefabStore.PrefabEntry saved = PrefabStore.savePrefab(targetId, raw);
+            if (saved != null) {
+                selectedPrefabId = saved.summary().id();
+            }
+            reloadPrefabs(false);
+            statusMsg = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_saved", selectedPrefabId).getString();
+            statusField = "success";
+        } catch (RuntimeException ex) {
+            statusMsg = ex.getMessage();
+            statusField = "danger";
+        }
+    }
+
+    private void deleteSelectedPrefab() {
+        if (P2SBackport.isBlank(selectedPrefabId)) return;
+        String removedId = selectedPrefabId;
+        if (PrefabStore.deletePrefab(removedId)) {
+            selectedPrefabId = "";
+            reloadPrefabs(true);
+            statusMsg = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_deleted", removedId).getString();
+            statusField = "success";
+        }
+    }
+
+    private void triggerExtractFromWorld() {
+        if (extractInFlight) return;
+        extractInFlight = true;
+        String reqId = prefabExtractIdBox.getValue() == null ? "" : prefabExtractIdBox.getValue().trim();
+        JsonObject args = new JsonObject();
+        if (!P2SBackport.isBlank(reqId)) {
+            args.addProperty("id", reqId);
+        }
+        statusMsg = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_extracting").getString();
+        statusField = "muted";
+        ClientToolBridge.call("extract_prefab", args).whenComplete((res, ex) -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+            extractInFlight = false;
+            if (ex != null || res == null || !res.has("ok") || !res.get("ok").getAsBoolean()) {
+                String err = (res != null && res.has("error")) ? res.get("error").getAsString()
+                        : (ex != null && ex.getMessage() != null ? ex.getMessage() : "Extract failed");
+                statusMsg = err;
+                statusField = "danger";
+                return;
+            }
+            String savedId = res.has("id") ? res.get("id").getAsString() : reqId;
+            String toml = res.has("toml") ? res.get("toml").getAsString() : "";
+            try {
+                PrefabStore.PrefabEntry saved = PrefabStore.savePrefab(savedId, toml);
+                extractingPrefab = false;
+                reloadPrefabs(false);
+                if (saved != null) {
+                    selectPrefab(saved.summary().id());
+                }
+                int nonAir = res.has("non_air") ? res.get("non_air").getAsInt() : 0;
+                statusMsg = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_extracted",
+                        saved != null ? saved.summary().id() : savedId, nonAir).getString();
+                statusField = "success";
+            } catch (RuntimeException saveErr) {
+                statusMsg = saveErr.getMessage();
+                statusField = "danger";
+            }
+        }));
+    }
+
     // ========================================================================= Input Events
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
@@ -950,6 +1352,28 @@ public final class WbKnowledgeView {
                 return true;
             }
             return skillBodyEditor.keyPressed(keyCode, modifiers);
+        }
+        if (activeTab == SubTab.PREFABS && prefabBodyEditor.isFocused()) {
+            if (P2SInputCompat.hasControlDown() && keyCode == 83) { // Ctrl+S
+                saveSelectedPrefab();
+                return true;
+            }
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
+                prefabBodyEditor.setFocused(false);
+                return true;
+            }
+            return prefabBodyEditor.keyPressed(keyCode, modifiers);
+        }
+        if (activeTab == SubTab.PREFABS && extractingPrefab && P2SWidgetCompat.isFocused(prefabExtractIdBox)) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
+                triggerExtractFromWorld();
+                return true;
+            }
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
+                extractingPrefab = false;
+                unfocusBoxes();
+                return true;
+            }
         }
         if (activeTab == SubTab.MEMORY && addingMemory
                 && (P2SWidgetCompat.isFocused(memValueBox) || P2SWidgetCompat.isFocused(memKeyBox))) {
@@ -975,6 +1399,9 @@ public final class WbKnowledgeView {
         if (activeTab == SubTab.SKILLS && skillBodyEditor.isFocused()) {
             return skillBodyEditor.charTyped(ch, modifiers);
         }
+        if (activeTab == SubTab.PREFABS && prefabBodyEditor.isFocused()) {
+            return prefabBodyEditor.charTyped(ch, modifiers);
+        }
         for (P2SThemedEditBox b : widgets()) {
             if (P2SWidgetCompat.isVisible(b) && P2SWidgetCompat.isFocused(b)) {
                 return P2SWidgetCompat.charTyped(b, ch, modifiers);
@@ -990,18 +1417,37 @@ public final class WbKnowledgeView {
             unfocusBoxes();
             return true;
         }
+        boolean inPrefabViewport = mx >= prefabEdX && mx < prefabEdX + prefabEdW && my >= prefabEdY && my < prefabEdY + prefabEdH;
+        if (activeTab == SubTab.PREFABS && prefabBodyVisible && inPrefabViewport
+                && prefabBodyEditor.mouseClicked(mx, my, button)) {
+            unfocusBoxes();
+            return true;
+        }
         if (button == P2SInputCompat.MOUSE_LEFT) {
             skillBodyEditor.setFocused(false);
+            prefabBodyEditor.setFocused(false);
         }
         return false;
     }
 
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        return activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.mouseDragged(mx, my, button);
+        if (activeTab == SubTab.SKILLS && skillBodyVisible) {
+            return skillBodyEditor.mouseDragged(mx, my, button);
+        }
+        if (activeTab == SubTab.PREFABS && prefabBodyVisible) {
+            return prefabBodyEditor.mouseDragged(mx, my, button);
+        }
+        return false;
     }
 
     public boolean mouseReleased(double mx, double my, int button) {
-        return activeTab == SubTab.SKILLS && skillBodyVisible && skillBodyEditor.mouseReleased(mx, my, button);
+        if (activeTab == SubTab.SKILLS && skillBodyVisible) {
+            return skillBodyEditor.mouseReleased(mx, my, button);
+        }
+        if (activeTab == SubTab.PREFABS && prefabBodyVisible) {
+            return prefabBodyEditor.mouseReleased(mx, my, button);
+        }
+        return false;
     }
 
     public boolean mouseScrolled(double mx, double my, double deltaY) {
@@ -1021,7 +1467,25 @@ public final class WbKnowledgeView {
                 return true;
             }
         }
+        if (activeTab == SubTab.PREFABS) {
+            if (prefabBodyVisible && mx >= prefabEdX && mx < prefabEdX + prefabEdW && my >= prefabEdY && my < prefabEdY + prefabEdH
+                    && prefabBodyEditor.contains(mx, my) && prefabBodyEditor.mouseScrolled(mx, my, deltaY)) {
+                return true;
+            }
+            if (mx >= prefabListX && mx < prefabListX + prefabListW && my >= prefabListY && my < prefabListY + prefabListH) {
+                prefabScroll = Math.max(0, Math.min(prefabMaxScroll, prefabScroll - (int) Math.round(deltaY * 22)));
+                return true;
+            }
+        }
         return false;
+    }
+
+    private void placeBox(P2SGfx gfx, P2SThemedEditBox box, int bx, int by, int bw, double mx, double my) {
+        P2SWidgetCompat.setVisible(box, true);
+        P2SWidgetCompat.setX(box, bx);
+        P2SWidgetCompat.setY(box, by);
+        P2SWidgetCompat.setWidth(box, Math.max(20, bw));
+        box.renderBox(gfx, (int) mx, (int) my, 0f);
     }
 
     private void unfocusBoxes() {

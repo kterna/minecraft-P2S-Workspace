@@ -1,0 +1,72 @@
+[prefab]
+id = "windows/medieval-bay-window"
+name = "Medieval Bay Window"
+category = "windows"
+tags = ["medieval", "window", "facade", "timber"]
+size = [5, 4, 2]
+anchor = [2, 0, 0]
+front_facing = "south"
+description = "Recessed medieval window bay with timber frame pillars, projecting stair sill, glass panes, and shutter trapdoors."
+
+[palette]
+frame = "minecraft:spruce_log"
+sill = "minecraft:spruce_stairs"
+glass = "minecraft:glass_pane"
+shutter = "minecraft:spruce_trapdoor"
+eave = "minecraft:spruce_slab"
+
+[[part]]
+name = "timber_frame"
+priority = 10
+
+[[part.action]]
+type = "line"
+block = "frame[axis=y]"
+from = [0, 0, 0]
+to = [0, 3, 0]
+
+[[part.action]]
+type = "line"
+block = "frame[axis=y]"
+from = [4, 0, 0]
+to = [4, 3, 0]
+
+[[part.action]]
+type = "line"
+block = "frame[axis=x]"
+from = [1, 3, 0]
+to = [3, 3, 0]
+
+[[part.action]]
+type = "line"
+block = "sill[facing=north,half=top]"
+from = [1, 0, 1]
+to = [3, 0, 1]
+
+[[part.action]]
+type = "line"
+block = "eave[type=bottom]"
+from = [0, 3, 1]
+to = [4, 3, 1]
+
+[[part]]
+name = "glazing_and_shutters"
+priority = 20
+
+[[part.action]]
+type = "plane"
+block = "glass"
+from = [1, 1, 0]
+to = [3, 2, 0]
+axis = "z"
+mode = "solid"
+
+[[part.action]]
+type = "points"
+block = "shutter[facing=west,half=bottom,open=true]"
+at = [[0, 1, 1], [0, 2, 1]]
+
+[[part.action]]
+type = "points"
+block = "shutter[facing=east,half=bottom,open=true]"
+at = [[4, 1, 1], [4, 2, 1]]

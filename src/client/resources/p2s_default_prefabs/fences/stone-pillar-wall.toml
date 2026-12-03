@@ -1,0 +1,48 @@
+[prefab]
+id = "fences/stone-pillar-wall"
+name = "Stone Pillar Courtyard Wall"
+category = "fences"
+tags = ["wall", "fence", "courtyard", "modular"]
+size = [5, 3, 1]
+anchor = [0, 0, 0]
+front_facing = "south"
+description = "Repeatable 5-wide estate boundary wall with stone brick end pillars, cobblestone wall infill, and slab coping."
+
+[palette]
+pillar = "minecraft:stone_bricks"
+infill = "minecraft:cobblestone_wall"
+cap = "minecraft:stone_brick_slab"
+bars = "minecraft:iron_bars"
+
+[[part]]
+name = "courtyard_wall"
+priority = 10
+
+[[part.action]]
+type = "line"
+block = "pillar"
+from = [0, 0, 0]
+to = [0, 1, 0]
+
+[[part.action]]
+type = "line"
+block = "pillar"
+from = [4, 0, 0]
+to = [4, 1, 0]
+
+[[part.action]]
+type = "points"
+block = "cap[type=bottom]"
+at = [[0, 2, 0], [4, 2, 0]]
+
+[[part.action]]
+type = "line"
+block = "infill"
+from = [1, 0, 0]
+to = [3, 0, 0]
+
+[[part.action]]
+type = "line"
+block = "bars"
+from = [1, 1, 0]
+to = [3, 1, 0]

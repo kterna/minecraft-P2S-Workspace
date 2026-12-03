@@ -301,7 +301,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                         filesView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
                         break;
                     case KNOWLEDGE:
-                        knowledgeView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY);
+                        knowledgeView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY, text -> {
+                            switchStage(Stage.CHAT);
+                            chatView.prefillInput(text);
+                        });
                         break;
                     case PROJECTS:
                         projectsView.render(gfx, regions, centerX, bodyY, centerW, bodyH, mouseX, mouseY,
@@ -881,6 +884,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             @Override
             public void openKnowledgeMemory() {
                 knowledgeView.openTab(WbKnowledgeView.SubTab.MEMORY);
+                switchStage(Stage.KNOWLEDGE);
+            }
+
+            @Override
+            public void openKnowledgePrefabs() {
+                knowledgeView.openTab(WbKnowledgeView.SubTab.PREFABS);
                 switchStage(Stage.KNOWLEDGE);
             }
 

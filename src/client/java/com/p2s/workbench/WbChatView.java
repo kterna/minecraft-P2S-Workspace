@@ -19,6 +19,7 @@ import com.p2s.image.ClientImageStore;
 import com.p2s.image.ClipboardImageReader;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.MemoryStore;
+import com.p2s.store.PrefabStore;
 import com.p2s.store.SkillStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -44,6 +45,7 @@ public final class WbChatView {
         void openInImageStudio(String imageId);
         void openKnowledgeSkills();
         void openKnowledgeMemory();
+        void openKnowledgePrefabs();
         void toast(String message);
     }
 
@@ -98,6 +100,13 @@ public final class WbChatView {
 
     public void focusInput() {
         P2SWidgetCompat.setFocused(inputBox, true);
+    }
+
+    public void prefillInput(String text) {
+        inputBox.setValue(text == null ? "" : text);
+        P2SWidgetCompat.moveCursorToEnd(inputBox, false);
+        P2SWidgetCompat.setFocused(inputBox, true);
+        slashDismissedText = inputBox.getValue();
     }
 
     public boolean hasFocusedInput() {
@@ -1068,6 +1077,7 @@ public final class WbChatView {
         List<SlashOption> all = new ArrayList<>();
         all.add(new SlashOption("/skills", P2SI18n.tr("screen.p2s.wb.chat.slash.skills").getString(), false, ""));
         all.add(new SlashOption("/memory", P2SI18n.tr("screen.p2s.wb.chat.slash.memory").getString(), false, ""));
+        all.add(new SlashOption("/prefabs", P2SI18n.tr("screen.p2s.wb.chat.slash.prefabs").getString(), false, ""));
         all.add(new SlashOption("/remember ", P2SI18n.tr("screen.p2s.wb.chat.slash.remember").getString(), true, ""));
         all.add(new SlashOption("/audit", P2SI18n.tr("screen.p2s.wb.chat.slash.audit").getString(), false, ""));
         all.add(new SlashOption("/audit light", P2SI18n.tr("screen.p2s.wb.chat.slash.audit_light").getString(), false, ""));
@@ -1078,6 +1088,11 @@ public final class WbChatView {
             String desc = !P2SBackport.isBlank(meta.description()) ? meta.description() : meta.name();
             String sub = (active ? "★ " : "") + desc;
             all.add(new SlashOption("/skill:" + meta.id(), sub, false, meta.id()));
+        }
+        for (PrefabStore.PrefabSummary pref : PrefabStore.listPrefabs("", "")) {
+            if (pref == null || P2SBackport.isBlank(pref.id())) continue;
+            all.add(new SlashOption("/prefab:" + pref.id() + " ",
+                    pref.name() + " [" + pref.sizeLabel() + "]", true, ""));
         }
         List<SlashOption> filtered = new ArrayList<>();
         for (SlashOption opt : all) {
@@ -1161,6 +1176,24 @@ public final class WbChatView {
         if ("/memory".equals(lower) || "/memories".equals(lower) || "/mem".equals(lower)) {
             if (callbacks != null) callbacks.openKnowledgeMemory();
             return true;
+        }
+        if ("/prefabs".equals(lower) || "/prefab".equals(lower)) {
+            if (callbacks != null) callbacks.openKnowledgePrefabs();
+            return true;
+        }
+        if (lower.startsWith("/prefab:")) {
+            String rest = trimmed.substring("/prefab:".length()).trim();
+            int sp = rest.indexOf(' ');
+            String prefabId = (sp >= 0 ? rest.substring(0, sp) : rest).trim();
+            String extra = sp >= 0 ? rest.substring(sp + 1).trim() : "";
+            if (prefabId.isEmpty()) {
+                if (callbacks != null) callbacks.openKnowledgePrefabs();
+                return true;
+            }
+            String expanded = "Use prefab '" + prefabId + "' via place_prefab (call read_prefab if needed)"
+                    + (extra.isEmpty() ? " and place it cleanly in the current project." : (": " + extra));
+            inputBox.setValue(expanded);
+            return false;
         }
         if ("/audit".equals(lower) || lower.startsWith("/audit ")) {
             String rest = trimmed.length() > "/audit".length() ? trimmed.substring("/audit".length()).trim().toLowerCase(Locale.ROOT) : "";
