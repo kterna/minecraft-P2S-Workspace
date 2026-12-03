@@ -21,8 +21,8 @@ import java.util.Map;
 
 /** 2D UI graphics facade for PoseStack/GuiComponent versions (MC 1.17.1-1.19.2). */
 public final class P2SGfx {
-    private static final int MAX_IMAGE_TEXTURES = 48;
-    private static final Map<String, ResourceLocation> IMAGE_TEXTURES = new LinkedHashMap<>(32, 0.75f, true);
+    private static final int MAX_IMAGE_TEXTURES = 256;
+    private static final Map<String, ResourceLocation> IMAGE_TEXTURES = new LinkedHashMap<>(64, 0.75f, true);
 
     private final PoseStack raw;
     private final Deque<int[]> scissorStack = new ArrayDeque<>();
@@ -33,6 +33,9 @@ public final class P2SGfx {
 
     public PoseStack unwrap() {
         return raw;
+    }
+
+    public void blurBackground(float delta) {
     }
 
     public void fill(int x1, int y1, int x2, int y2, int argb) {

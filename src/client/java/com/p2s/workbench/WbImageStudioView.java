@@ -154,8 +154,8 @@ public final class WbImageStudioView {
 
         // Top header bar
         int hdrH = 28;
-        WbUi.rect(gfx, x, y, w, hdrH, WbUi.c("panel"));
-        WbUi.hline(gfx, x, y + hdrH - 1, w, WbUi.c("line"));
+        WbUi.rect(gfx, x, y, w, hdrH, WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("panel"), 156, 196) : WbUi.c("panel"));
+        WbUi.hline(gfx, x, y + hdrH - 1, w, WbUi.isLiquidGlass() ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line"));
 
         int hx = x + 10;
         WbIcons.draw(gfx, WbIcons.Icon.IMAGE, hx, y + (hdrH - 9) / 2, WbUi.c("accent"));

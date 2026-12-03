@@ -351,8 +351,8 @@ public final class WbSettingsView {
 
         // Top sub-tabs strip
         int tabBarH = 30;
-        WbUi.rect(gfx, x, y, w, tabBarH, WbUi.c("panel"));
-        gfx.fill(x, y + tabBarH - 1, x + w, y + tabBarH, WbUi.c("line"));
+        WbUi.rect(gfx, x, y, w, tabBarH, WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("panel"), 156, 196) : WbUi.c("panel"));
+        gfx.fill(x, y + tabBarH - 1, x + w, y + tabBarH, WbUi.isLiquidGlass() ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line"));
 
         List<String> tabLabels = P2SBackport.listOf(
                 P2SI18n.tr("screen.p2s.wb.settings.tab_general").getString(),
@@ -405,7 +405,7 @@ public final class WbSettingsView {
         int rows = Math.max(1, (themes.size() + cols - 1) / cols);
 
         int pickerExtraH = itemPickerOpen ? 124 : 0;
-        int baseCardH = 112 + pickerExtraH;
+        int baseCardH = 140 + pickerExtraH;
         int topSectionH = baseCardH + 10;
         int totalH = topSectionH + 26 + rows * (cardH + gap);
 
@@ -470,6 +470,25 @@ public final class WbSettingsView {
             nextInfoY += pickerExtraH;
         }
 
+        // Liquid Glass UI material toggle
+        if (nextInfoY >= y && nextInfoY + 22 <= y + h) {
+            WbUi.drawToggle(
+                    gfx, regions, font, mx, my,
+                    x + 10, nextInfoY + 2, Math.min(240, w - 28), 22,
+                    P2SI18n.tr("screen.p2s.wb.settings.liquid_glass").getString(),
+                    P2SClientConfig.isLiquidGlassEnabled(),
+                    P2SI18n.tr("screen.p2s.wb.settings.liquid_glass_tip"),
+                    () -> {
+                        boolean nextVal = !P2SClientConfig.isLiquidGlassEnabled();
+                        P2SClientConfig.setLiquidGlassEnabled(nextVal);
+                        LiquidGlassPainter.clearCache();
+                        statusMsg = P2SI18n.tr("screen.p2s.wb.settings.liquid_glass").getString() + ": " + (nextVal ? "ON" : "OFF");
+                        statusField = "success";
+                    }
+            );
+        }
+        nextInfoY += 28;
+
         // Config / theme directory info + Reload Themes
         Path cfgDir = FabricLoader.getInstance().getConfigDir();
         gfx.drawString(font, WbUi.clip(font, "Config: " + cfgDir.resolve("p2s_client.json"), w - 130),
@@ -530,6 +549,7 @@ public final class WbSettingsView {
             if (y <= cy + cardH && cy <= y + h) {
                 regions.addClick(cx, cy, cardW, cardH, () -> {
                     ClientThemes.select(t.id());
+                    LiquidGlassPainter.clearCache();
                     statusMsg = P2SI18n.tr("screen.p2s.status.saved").getString() + ": " + t.name();
                     statusField = "success";
                 });

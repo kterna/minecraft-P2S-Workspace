@@ -12,6 +12,7 @@ import com.p2s.preview.OrbitCamera;
 import com.p2s.screen.widget.P2SThemedEditBox;
 import com.p2s.store.SkillStore;
 import com.p2s.theme.P2STheme;
+import com.p2s.workbench.LiquidGlassPainter;
 import com.p2s.workbench.WbChatView;
 import com.p2s.workbench.WbFilesView;
 import com.p2s.workbench.WbIcons;
@@ -226,6 +227,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
             }
             syncPreviewCameraMetrics();
         }
+        // Apply native GPU Gaussian blur behind translucent glass on non-preview stages so the 3D preview stays razor-sharp.
+        if (WbUi.isLiquidGlass() && (!showPreviewCol || !previewWindow.hasViewport())) {
+            gfx.blurBackground(partialTick);
+        }
         // Mask full screen outside (vx1, vy1, vx2, vy2), or entire screen when preview collapsed/non-preview page.
         previewWindow.renderBackdropMask(gfx, this.width, this.height, showPreviewCol);
 
@@ -326,8 +331,20 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     }
 
     private void renderTopBar(P2SGfx gfx, boolean previewAllowed, double mx, double my) {
-        WbUi.rect(gfx, 0, 0, this.width, TOP_BAR_H, WbUi.c("panel"));
-        gfx.fill(0, TOP_BAR_H - 1, this.width, TOP_BAR_H, WbUi.c("line"));
+        if (WbUi.isLiquidGlass()) {
+            LiquidGlassPainter.drawGlass(
+                    gfx, 0, 0, this.width, TOP_BAR_H, 0,
+                    WbUi.glassFill(WbUi.c("panel"), 186, 214),
+                    WbUi.glassRim(WbUi.c("line")),
+                    LiquidGlassPainter.SurfaceKind.SHELL,
+                    WbUi.isCurrentLightTheme()
+            );
+            gfx.fill(0, TOP_BAR_H - 1, this.width, TOP_BAR_H,
+                    WbUi.withAlpha(0xFFFFFFFF, WbUi.isCurrentLightTheme() ? 165 : 64));
+        } else {
+            WbUi.rect(gfx, 0, 0, this.width, TOP_BAR_H, WbUi.c("panel"));
+            gfx.fill(0, TOP_BAR_H - 1, this.width, TOP_BAR_H, WbUi.c("line"));
+        }
 
         // Left: Logo + Brand + Project Pill + Session Pill + Bounds tag
         WbIcons.drawLogo(gfx, 8, 6, 1);
@@ -464,12 +481,22 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     }
 
     private void renderLeftRail(P2SGfx gfx, int railW, int bodyY, int bodyH, double mx, double my) {
-        WbUi.rect(gfx, 0, bodyY, railW, bodyH, WbUi.c("inset"));
-        gfx.fill(railW - 1, bodyY, railW, bodyY + bodyH, WbUi.c("line"));
+        if (WbUi.isLiquidGlass()) {
+            LiquidGlassPainter.drawGlass(
+                    gfx, 4, bodyY + 4, Math.max(16, railW - 8), Math.max(20, bodyH - 8), 9,
+                    WbUi.glassFill(WbUi.c("inset"), 176, 208),
+                    WbUi.glassRim(WbUi.c("line")),
+                    LiquidGlassPainter.SurfaceKind.SHELL,
+                    WbUi.isCurrentLightTheme()
+            );
+        } else {
+            WbUi.rect(gfx, 0, bodyY, railW, bodyH, WbUi.c("inset"));
+            gfx.fill(railW - 1, bodyY, railW, bodyY + bodyH, WbUi.c("line"));
+        }
 
-        int y = bodyY + 8;
-        int pad = 6;
-        int itemW = railW - pad * 2 - 1;
+        int y = bodyY + (WbUi.isLiquidGlass() ? 11 : 8);
+        int pad = WbUi.isLiquidGlass() ? 9 : 6;
+        int itemW = railW - pad * 2 - (WbUi.isLiquidGlass() ? 0 : 1);
         int filesCount = ClientSessionState.getWorkspaceFiles().size();
         int galleryCount = ClientImageStore.galleryCount();
 
@@ -570,15 +597,31 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     private void renderBottomBar(P2SGfx gfx) {
         int by = this.height - BOT_BAR_H;
-        WbUi.rect(gfx, 0, by, this.width, BOT_BAR_H, WbUi.c("panel"));
-        gfx.fill(0, by, this.width, by + 1, WbUi.c("line"));
+        if (WbUi.isLiquidGlass()) {
+            LiquidGlassPainter.drawGlass(
+                    gfx, 0, by, this.width, BOT_BAR_H, 0,
+                    WbUi.glassFill(WbUi.c("panel"), 184, 212),
+                    WbUi.glassRim(WbUi.c("line")),
+                    LiquidGlassPainter.SurfaceKind.SHELL,
+                    WbUi.isCurrentLightTheme()
+            );
+            gfx.fill(0, by, this.width, by + 1,
+                    WbUi.withAlpha(0xFFFFFFFF, WbUi.isCurrentLightTheme() ? 155 : 58));
+        } else {
+            WbUi.rect(gfx, 0, by, this.width, BOT_BAR_H, WbUi.c("panel"));
+            gfx.fill(0, by, this.width, by + 1, WbUi.c("line"));
+        }
 
         boolean running = ClientAgentManager.isAgentRunning();
         boolean hasChoice = ClientSessionState.hasPendingChoice();
 
         int dotCol = running ? WbUi.c("tool-running")
                 : (hasChoice ? WbUi.c("info") : WbUi.c("tool-done"));
-        WbUi.rect(gfx, 8, by + 7, 6, 6, dotCol);
+        if (WbUi.isLiquidGlass()) {
+            LiquidGlassPainter.drawKnob(gfx, 8, by + 7, 6, dotCol, WbUi.withAlpha(0xFFFFFFFF, 175), WbUi.isCurrentLightTheme());
+        } else {
+            WbUi.rect(gfx, 8, by + 7, 6, 6, dotCol);
+        }
 
         String stateTxt;
         if (!quickToast.isEmpty() && System.currentTimeMillis() < quickToastUntil) {
@@ -607,9 +650,12 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     private void renderThemePopover(P2SGfx gfx, double mx, double my) {
         List<P2STheme> themes = P2STheme.available();
-        themePopoverW = 190;
+        int cols = themes.size() > 6 ? 2 : 1;
+        themePopoverW = cols == 2 ? 256 : 196;
         int rowH = 21;
-        themePopoverH = 24 + themes.size() * rowH + 26;
+        int themeRows = Math.max(1, (themes.size() + cols - 1) / cols);
+        int toggleH = 22;
+        themePopoverH = 22 + toggleH + 4 + themeRows * rowH + 26;
         themePopoverX = Math.max(8, this.width - themePopoverW - 14);
         themePopoverY = TOP_BAR_H + 4;
 
@@ -618,29 +664,50 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
         gfx.drawString(this.font, P2SI18n.tr("screen.p2s.wb.menu.appearance").getString(),
                 themePopoverX + 8, themePopoverY + 6, WbUi.c("accent"), false);
 
+        int ty = themePopoverY + 20;
+        WbUi.drawToggle(
+                gfx, regions, this.font, mx, my,
+                themePopoverX + 6, ty, themePopoverW - 12, toggleH,
+                P2SI18n.tr("screen.p2s.wb.top.liquid_glass").getString(),
+                P2SClientConfig.isLiquidGlassEnabled(),
+                P2SI18n.tr("screen.p2s.wb.settings.liquid_glass_tip"),
+                () -> {
+                    P2SClientConfig.setLiquidGlassEnabled(!P2SClientConfig.isLiquidGlassEnabled());
+                    LiquidGlassPainter.clearCache();
+                }
+        );
+
         String activeId = P2STheme.current().id();
-        int ry = themePopoverY + 22;
-        for (P2STheme t : themes) {
+        int startY = ty + toggleH + 4;
+        int colGap = 4;
+        int cellW = cols == 2 ? (themePopoverW - 12 - colGap) / 2 : (themePopoverW - 12);
+        for (int i = 0; i < themes.size(); i++) {
+            P2STheme t = themes.get(i);
+            int cIdx = i % cols;
+            int rIdx = i / cols;
+            int cx = themePopoverX + 6 + cIdx * (cellW + colGap);
+            int ry = startY + rIdx * rowH;
             boolean act = t.id().equals(activeId);
-            boolean hov = WbUi.isHovered(mx, my, themePopoverX + 4, ry, themePopoverW - 8, rowH - 2);
-            WbUi.box(gfx, themePopoverX + 4, ry, themePopoverW - 8, rowH - 2,
+            boolean hov = WbUi.isHovered(mx, my, cx, ry, cellW, rowH - 2);
+            WbUi.box(gfx, cx, ry, cellW, rowH - 2,
                     act ? WbUi.c("selected") : (hov ? WbUi.c("hover") : WbUi.c("inset")),
                     act ? WbUi.c("accent") : WbUi.c("line"));
-            WbUi.rect(gfx, themePopoverX + 8, ry + 4, 8, 10, t.color("backdrop"));
-            WbUi.rect(gfx, themePopoverX + 16, ry + 4, 8, 10, t.color("accent"));
-            gfx.drawString(this.font, WbUi.clip(this.font, t.name(), themePopoverW - 56),
-                    themePopoverX + 29, ry + 5, act ? WbUi.c("accent") : WbUi.c("text"), false);
+            WbUi.rect(gfx, cx + 4, ry + 4, 7, 10, t.color("backdrop"));
+            WbUi.rect(gfx, cx + 11, ry + 4, 7, 10, t.color("accent"));
+            gfx.drawString(this.font, WbUi.clip(this.font, t.name(), Math.max(24, cellW - 34)),
+                    cx + 22, ry + 5, act ? WbUi.c("accent") : WbUi.c("text"), false);
             if (act) {
-                WbIcons.draw(gfx, WbIcons.Icon.CHECK, themePopoverX + themePopoverW - 18, ry + 5, WbUi.c("accent"));
+                WbIcons.draw(gfx, WbIcons.Icon.CHECK, cx + cellW - 13, ry + 5, WbUi.c("accent"));
             }
-            regions.addClick(themePopoverX + 4, ry, themePopoverW - 8, rowH - 2, () -> {
+            regions.addClick(cx, ry, cellW, rowH - 2, () -> {
                 ClientThemes.select(t.id());
+                LiquidGlassPainter.clearCache();
                 themePopoverOpen = false;
             });
-            ry += rowH;
         }
 
-        WbUi.button(gfx, regions, this.font, mx, my, themePopoverX + 6, ry + 2, themePopoverW - 12, 18,
+        int footY = startY + themeRows * rowH + 2;
+        WbUi.button(gfx, regions, this.font, mx, my, themePopoverX + 6, footY, themePopoverW - 12, 18,
                 P2SI18n.tr("screen.p2s.wb.top.more_appearance").getString(),
                 WbIcons.Icon.SETTINGS, WbUi.ButtonStyle.SECONDARY, true, false, null, () -> {
                     themePopoverOpen = false;

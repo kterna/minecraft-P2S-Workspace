@@ -78,8 +78,11 @@ public final class P2SClientConfig {
     private static Integer maxTokens;
     private static boolean autoApplyPatch = DEFAULT_AUTO_APPLY_PATCH;
     /** "v2" (default) or "legacy": which agent tool set the client uses. */
-    private static String toolset = "v2";
+    private static final String DEFAULT_TOOLSET = "v2";
+    private static final boolean DEFAULT_LIQUID_GLASS = true;
+    private static String toolset = DEFAULT_TOOLSET;
     private static String themeId = "";
+    private static boolean liquidGlass = DEFAULT_LIQUID_GLASS;
     private static String extraInstructions = "";
     private static boolean autoCompactEnabled = DEFAULT_AUTO_COMPACT_ENABLED;
     private static int contextWindowTokens = DEFAULT_CONTEXT_WINDOW_TOKENS;
@@ -118,6 +121,17 @@ public final class P2SClientConfig {
     public static synchronized void setThemeId(String id) {
         if (!id.equals(themeId)) {
             themeId = id;
+            save();
+        }
+    }
+
+    public static synchronized boolean isLiquidGlassEnabled() {
+        return liquidGlass;
+    }
+
+    public static synchronized void setLiquidGlassEnabled(boolean enabled) {
+        if (liquidGlass != enabled) {
+            liquidGlass = enabled;
             save();
         }
     }
@@ -590,6 +604,7 @@ public final class P2SClientConfig {
         Boolean loadedAutoApplyPatch = null;
         String loadedToolset = null;
         String loadedTheme = "";
+        Boolean loadedLiquidGlass = null;
         Boolean loadedAutoCompactEnabled = null;
         Integer loadedContextWindowTokens = null;
         Integer loadedCompactKeepRecentTokens = null;
@@ -623,6 +638,7 @@ public final class P2SClientConfig {
                         loadedTheme = value.getAsString();
                     }
                 }
+                loadedLiquidGlass = root.has("liquidGlass") ? root.get("liquidGlass").getAsBoolean() : null;
                 loaded = root.has("selectionItem") ? root.get("selectionItem").getAsString() : null;
                 loadedApiUrl = root.has("apiUrl") ? root.get("apiUrl").getAsString() : null;
                 loadedApiKey = root.has("apiKey") ? root.get("apiKey").getAsString() : null;
@@ -702,6 +718,7 @@ public final class P2SClientConfig {
         }
         selectionItemId = normalized;
         themeId = loadedTheme;
+        liquidGlass = loadedLiquidGlass == null ? DEFAULT_LIQUID_GLASS : loadedLiquidGlass;
         apiUrl = normalizeNonBlank(loadedApiUrl);
         if (apiUrl == null) {
             apiUrl = DEFAULT_API_URL;
@@ -790,6 +807,7 @@ public final class P2SClientConfig {
             root.addProperty("autoApplyPatch", autoApplyPatch);
             root.addProperty("toolset", toolset);
             if (!P2SBackport.isBlank(themeId)) root.addProperty("theme", themeId);
+            root.addProperty("liquidGlass", liquidGlass);
             root.addProperty("extraInstructions", extraInstructions);
             root.addProperty("autoCompactEnabled", autoCompactEnabled);
             root.addProperty("contextWindowTokens", contextWindowTokens);

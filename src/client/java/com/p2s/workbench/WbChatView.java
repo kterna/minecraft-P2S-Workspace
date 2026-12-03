@@ -116,8 +116,8 @@ public final class WbChatView {
 
         int topBarH = 26;
         // Stage subheader bar
-        WbUi.rect(gfx, x, y, w, topBarH, WbUi.c("panel"));
-        gfx.fill(x, y + topBarH - 1, x + w, y + topBarH, WbUi.c("line"));
+        WbUi.rect(gfx, x, y, w, topBarH, WbUi.isLiquidGlass() ? WbUi.glassFill(WbUi.c("panel"), 156, 196) : WbUi.c("panel"));
+        gfx.fill(x, y + topBarH - 1, x + w, y + topBarH, WbUi.isLiquidGlass() ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line"));
 
         String titleText = ClientSessionState.hasProject()
                 ? ClientSessionState.getProjectName()

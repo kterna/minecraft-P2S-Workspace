@@ -103,6 +103,22 @@ public final class WbPreviewWindow {
     /** Paints the Studio backdrop around (or over) the world so only the framed viewport stays transparent. */
     public void renderBackdropMask(P2SGfx gfx, int screenW, int screenH, boolean showPreview) {
         int backdrop = WbUi.c("backdrop");
+        if (WbUi.isLiquidGlass()) {
+            boolean light = WbUi.isCurrentLightTheme();
+            if (!showPreview || !hasViewport()) {
+                // Atmospheric translucent scrim over the native Gaussian-blurred live Minecraft world
+                int scrim = WbUi.withAlpha(backdrop, light ? 124 : 106);
+                gfx.fill(0, 0, screenW, screenH, scrim);
+                return;
+            }
+            // Keep the right-side 3D Region Preview completely unobstructed while softly tinting surrounding chrome
+            int scrim = WbUi.withAlpha(backdrop, light ? 166 : 148);
+            gfx.fill(0, 0, screenW, vy1, scrim);
+            gfx.fill(0, vy2, screenW, screenH, scrim);
+            gfx.fill(0, vy1, vx1, vy2, scrim);
+            gfx.fill(vx2, vy1, screenW, vy2, scrim);
+            return;
+        }
         if (!showPreview || !hasViewport()) {
             gfx.fill(0, 0, screenW, screenH, backdrop);
             return;
@@ -132,18 +148,25 @@ public final class WbPreviewWindow {
         int topStripH = vy1 - cardY;
         int botStripY = vy2;
         int botStripH = (cardY + cardH) - botStripY;
-        int panelCol = WbUi.c("panel");
-        int lineCol = WbUi.c("line");
+        boolean glass = WbUi.isLiquidGlass();
+        int panelCol = glass ? WbUi.glassFill(WbUi.c("panel"), 198, 220) : WbUi.c("panel");
+        int lineCol = glass ? WbUi.glassRim(WbUi.c("line")) : WbUi.c("line");
 
         WbUi.rect(gfx, cardX, cardY, cardW, topStripH, panelCol);
         WbUi.rect(gfx, cardX, botStripY, cardW, botStripH, panelCol);
         WbUi.rect(gfx, cardX, vy1, vx1 - cardX, vy2 - vy1, panelCol);
         WbUi.rect(gfx, vx2, vy1, (cardX + cardW) - vx2, vy2 - vy1, panelCol);
         WbUi.border(gfx, cardX, cardY, cardW, cardH, lineCol);
+        if (glass) {
+            // Subtle Fresnel top-edge caustic highlight
+            gfx.fill(cardX + 1, cardY, cardX + cardW - 1, cardY + 1,
+                    WbUi.withAlpha(0xFFFFFFFF, WbUi.isCurrentLightTheme() ? 180 : 105));
+        }
 
         // Card Header (24px)
         int hy = cardY + 1;
-        WbUi.rect(gfx, cardX + 1, hy, cardW - 2, 23, WbUi.c("inset"));
+        WbUi.rect(gfx, cardX + 1, hy, cardW - 2, 23,
+                glass ? WbUi.glassFill(WbUi.c("inset"), 172, 206) : WbUi.c("inset"));
         gfx.fill(cardX + 1, cardY + 24, cardX + cardW - 1, cardY + 25, lineCol);
 
         int hx = cardX + 7;

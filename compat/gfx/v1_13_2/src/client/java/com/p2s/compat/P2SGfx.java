@@ -20,12 +20,15 @@ import java.util.Map;
 
 /** 2D UI graphics facade for MC 1.13.2 (DrawableHelper, GlStateManager, Minecraft.window, GL11 scissor & textures). */
 public final class P2SGfx {
-    private static final int MAX_IMAGE_TEXTURES = 48;
-    private static final Map<String, Integer> GL_TEXTURES = new LinkedHashMap<>(32, 0.75f, true);
+    private static final int MAX_IMAGE_TEXTURES = 256;
+    private static final Map<String, Integer> GL_TEXTURES = new LinkedHashMap<>(64, 0.75f, true);
 
     private final Deque<int[]> scissorStack = new ArrayDeque<>();
 
     public P2SGfx() {
+    }
+
+    public void blurBackground(float delta) {
     }
 
     public void fill(int x1, int y1, int x2, int y2, int argb) {

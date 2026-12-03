@@ -17,8 +17,8 @@ import java.util.Map;
 
 /** 2D UI graphics facade for MC 1.21.11 (RenderPipelines.GUI_TEXTURED + Identifier). */
 public final class P2SGfx {
-    private static final int MAX_IMAGE_TEXTURES = 48;
-    private static final Map<String, Identifier> IMAGE_TEXTURES = new LinkedHashMap<>(32, 0.75f, true);
+    private static final int MAX_IMAGE_TEXTURES = 256;
+    private static final Map<String, Identifier> IMAGE_TEXTURES = new LinkedHashMap<>(64, 0.75f, true);
     private static long nextId = 1L;
 
     private final GuiGraphics raw;
@@ -29,6 +29,13 @@ public final class P2SGfx {
 
     public GuiGraphics unwrap() {
         return raw;
+    }
+
+    public void blurBackground(float delta) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.level != null && mc.options != null && mc.options.getMenuBackgroundBlurriness() >= 1) {
+            raw.blurBeforeThisStratum();
+        }
     }
 
     public void fill(int x1, int y1, int x2, int y2, int argb) {

@@ -1,6 +1,7 @@
 package com.p2s.compat;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -15,8 +16,8 @@ import java.util.Map;
 
 /** 2D UI graphics facade isolating GuiGraphics / PoseStack / Matrix3x2fStack differences (MC 1.20.1-1.21.1). */
 public final class P2SGfx {
-    private static final int MAX_IMAGE_TEXTURES = 48;
-    private static final Map<String, ResourceLocation> IMAGE_TEXTURES = new LinkedHashMap<>(32, 0.75f, true);
+    private static final int MAX_IMAGE_TEXTURES = 256;
+    private static final Map<String, ResourceLocation> IMAGE_TEXTURES = new LinkedHashMap<>(64, 0.75f, true);
 
     private final GuiGraphics raw;
 
@@ -26,6 +27,14 @@ public final class P2SGfx {
 
     public GuiGraphics unwrap() {
         return raw;
+    }
+
+    public void blurBackground(float delta) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.level != null && mc.gameRenderer != null) {
+            mc.gameRenderer.processBlurEffect(delta);
+            mc.getMainRenderTarget().bindWrite(false);
+        }
     }
 
     public void fill(int x1, int y1, int x2, int y2, int argb) {
@@ -68,7 +77,10 @@ public final class P2SGfx {
         if (loc == null) {
             return false;
         }
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         raw.blit(loc, x, y, w, h, 0f, 0f, texW, texH, texW, texH);
+        RenderSystem.disableBlend();
         return true;
     }
 

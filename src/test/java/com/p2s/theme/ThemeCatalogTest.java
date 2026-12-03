@@ -28,7 +28,7 @@ class ThemeCatalogTest {
 
     @Test
     void builtinsExposeEightNamesAndEveryPreviewFieldAsArgb() {
-        assertEquals(com.p2s.P2SBackport.listOf("余烬", "冰川", "靛夜", "陶笺", "苔庭", "暮藤", "砂纸", "石墨"),
+        assertEquals(com.p2s.P2SBackport.listOf("余烬", "冰川", "靛夜", "陶笺", "苔庭", "暮藤", "砂纸", "石墨", "暮紫玫瑰", "黑曜冷晶", "冰川白晶"),
                 com.p2s.P2SBackport.toList(catalog.available().stream().map(P2STheme::name)));
         assertEquals("ember", catalog.current().id());
         assertEquals(35, ThemePack.FIELDS.size());
@@ -53,7 +53,7 @@ class ThemeCatalogTest {
         assertEquals(0x12abcdef, catalog.current().color("accent"));
         assertEquals(0xff112233, catalog.current().color("text"));
         assertEquals(0xff2b322e, catalog.current().color("panel"));
-        assertEquals(9, catalog.available().size());
+        assertEquals(12, catalog.available().size());
         assertTrue(catalog.select("my-theme"));
         assertEquals(0x00000001, catalog.current().color("accent"));
         assertEquals(0xff112233, catalog.current().color("text"));
@@ -94,7 +94,7 @@ class ThemeCatalogTest {
         write("duplicate.json", theme("dup", "First", ""), theme("dup", "Second", ""));
         catalog.reload(directory, "glacier", errors::add);
 
-        assertEquals(8, catalog.available().size());
+        assertEquals(11, catalog.available().size());
         assertEquals("glacier", catalog.current().id());
         assertEquals(5, errors.size(), errors.toString());
         for (String prefix : com.p2s.P2SBackport.listOf("syntax.json [$]", "version.json [version]", "typo.json [themes[0].colors.fonttt]", "numeric.json [themes[0].colors.info]", "duplicate.json [themes[1].id]")) {

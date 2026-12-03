@@ -4,6 +4,8 @@ import com.p2s.compat.P2SEditBoxBase;
 import com.p2s.compat.P2SGfx;
 import com.p2s.compat.P2STextLine;
 import com.p2s.mixin.client.P2SEditBoxAccess;
+import com.p2s.workbench.LiquidGlassPainter;
+import com.p2s.workbench.WbUi;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 
@@ -80,9 +82,18 @@ public class P2SThemedEditBox extends P2SEditBoxBase {
         int left = p2sIsBordered() ? x + 4 : x;
         int top = p2sIsBordered() ? y + (height - 8) / 2 : y;
         if (p2sIsBordered()) {
-            gfx.fill(x, y, x + width, y + height, color("input-bg"));
-            gfx.fill(x, y, x + width, y + height, ThemePaint.alpha(color("hover"), hover.value(active && pointerOver)));
-            ThemePaint.border(gfx, x, y, width, height, color(isFocused() ? "focus" : "input-border"));
+            if (WbUi.isLiquidGlass()) {
+                int fill = WbUi.glassFill(color("input-bg"), 198, 224);
+                int rim = WbUi.glassRim(color(isFocused() ? "focus" : "input-border"));
+                LiquidGlassPainter.drawGlass(
+                        gfx, x, y, width, height, Math.min(6, Math.min(width, height) / 3),
+                        fill, rim, LiquidGlassPainter.SurfaceKind.INSET, WbUi.isCurrentLightTheme()
+                );
+            } else {
+                gfx.fill(x, y, x + width, y + height, color("input-bg"));
+                gfx.fill(x, y, x + width, y + height, ThemePaint.alpha(color("hover"), hover.value(active && pointerOver)));
+                ThemePaint.border(gfx, x, y, width, height, color(isFocused() ? "focus" : "input-border"));
+            }
         }
         P2SEditBoxAccess state = (P2SEditBoxAccess) this;
         String value = getValue();
