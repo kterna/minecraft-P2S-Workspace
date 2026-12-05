@@ -332,7 +332,11 @@ final class AgentToolsV2 {
         ClientVirtualFs fs = fs(host);
         String pattern = str(args, "pattern");
         if (pattern.isEmpty()) {
-            return error("find", "pattern is required");
+            // Models often reach for the familiar "glob" / "name" spelling; accept them instead of failing.
+            pattern = str(args, "glob").isEmpty() ? str(args, "name") : str(args, "glob");
+        }
+        if (pattern.isEmpty()) {
+            return error("find", "pattern is required (a glob such as skills/*/subdocs/*.md)");
         }
         List<String> files = new ArrayList<>();
         if (args.has("path")) {

@@ -821,10 +821,15 @@ public final class ScriptSandbox {
             }
         }
 
+        /** Failed items still carry {@code result} ({ok:false, error}) so {@code r.result.x} never throws. */
         private static JsonObject batchError(String message) {
             JsonObject error = new JsonObject();
             error.addProperty("ok", false);
             error.addProperty("error", message);
+            JsonObject result = new JsonObject();
+            result.addProperty("ok", false);
+            result.addProperty("error", message);
+            error.add("result", result);
             return error;
         }
 

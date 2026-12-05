@@ -107,23 +107,40 @@ class MultimodalTransportTest {
         assertTrue(contents.get(2).toString().contains(TINY_B64));
     }
 
-    @Test
-    void degradesOlderImageMessagesBeyondRecentThreeWindow() {
-        ImagePayloadResolver.setLoader(id -> "B64_" + id);
+    private static String bodyWithImageTurns(int turns) {
+        ImagePayloadResolver.setLoader(id -> "B64_" + id + "_");
         List<AgentMessage> msgs = new ArrayList<>();
-        for (int i = 1; i <= 4; i++) {
+        for (int i = 1; i <= turns; i++) {
             msgs.add(AgentMessage.User.of("turn " + i, P2SBackport.listOf(ref("img_" + i))));
             msgs.add(new AgentMessage.Assistant("ack " + i, "", P2SBackport.listOf(),
                     AgentMessage.StopReason.STOP, "", i, null, null));
         }
         StreamFunction.Context ctx = new StreamFunction.Context("sys", msgs, P2SBackport.listOf());
-        JsonObject body = LlmTransports.create(cfg(LlmApi.OPENAI_COMPLETIONS)).requestBody(ctx, cfg(LlmApi.OPENAI_COMPLETIONS));
-        String json = body.toString();
+        return LlmTransports.create(cfg(LlmApi.OPENAI_COMPLETIONS)).requestBody(ctx, cfg(LlmApi.OPENAI_COMPLETIONS)).toString();
+    }
 
-        assertFalse(json.contains("B64_img_1"), "Oldest 4th-from-end image should degrade to placeholder");
+    @Test
+    void historyImagesStayInContextSoTheCachedPrefixIsStable() {
+        String json = bodyWithImageTurns(20);
+        for (int i = 1; i <= 20; i++) {
+            assertTrue(json.contains("B64_img_" + i + "_"), "image " + i + " must still be sent");
+        }
+        // Adding images below the backstop never rewrites an earlier message.
+        String next = bodyWithImageTurns(29);
+        for (int i = 1; i <= 29; i++) {
+            assertTrue(next.contains("B64_img_" + i + "_"), "image " + i + " must still be sent");
+        }
+    }
+
+    @Test
+    void backstopDegradesOldestImagesInBatches() {
+        String json = bodyWithImageTurns(30);
+        for (int i = 1; i <= 10; i++) {
+            assertFalse(json.contains("B64_img_" + i + "_"), "image " + i + " should degrade as one batch");
+        }
         assertTrue(json.contains("[Image #img_1 64x64]"), "Degraded image should retain ID/dimension placeholder");
-        assertTrue(json.contains("B64_img_2"));
-        assertTrue(json.contains("B64_img_3"));
-        assertTrue(json.contains("B64_img_4"));
+        for (int i = 11; i <= 30; i++) {
+            assertTrue(json.contains("B64_img_" + i + "_"));
+        }
     }
 }

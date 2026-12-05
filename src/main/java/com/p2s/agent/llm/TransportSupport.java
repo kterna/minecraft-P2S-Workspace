@@ -173,24 +173,34 @@ final class TransportSupport {
         return out;
     }
 
-    /** Number of most recent image-carrying messages whose full base64 bytes are sent to the model. */
-    static final int MAX_RECENT_IMAGE_MESSAGES = 3;
+    /**
+     * Images stay in the context like any other content (Claude Code / Codex style): every
+     * image-carrying message is resent with full bytes, so the prompt-cache prefix stays stable.
+     * Images leave the context through compaction, which turns them into text placeholders.
+     * Only as a backstop against request-size limits, once more than {@link #MAX_IMAGE_MESSAGES}
+     * image messages are present, the oldest are degraded in batches of
+     * {@link #IMAGE_DROP_BATCH}, so the cached prefix is broken once per batch rather than on
+     * every new screenshot.
+     */
+    static final int MAX_IMAGE_MESSAGES = 20;
+    static final int IMAGE_DROP_BATCH = 10;
 
     static java.util.Set<Integer> activeImageMessageIndices(List<AgentMessage> messages) {
         java.util.Set<Integer> active = new java.util.HashSet<>();
         if (messages == null) {
             return active;
         }
-        int found = 0;
-        for (int i = messages.size() - 1; i >= 0 && found < MAX_RECENT_IMAGE_MESSAGES; i--) {
+        List<Integer> withImages = new ArrayList<>();
+        for (int i = 0; i < messages.size(); i++) {
             AgentMessage m = messages.get(i);
-            boolean hasImg = (m instanceof AgentMessage.User && ((AgentMessage.User) m).hasImages())
-                    || (m instanceof AgentMessage.ToolResult && ((AgentMessage.ToolResult) m).hasImages());
-            if (hasImg) {
-                active.add(i);
-                found++;
+            if ((m instanceof AgentMessage.User && ((AgentMessage.User) m).hasImages())
+                    || (m instanceof AgentMessage.ToolResult && ((AgentMessage.ToolResult) m).hasImages())) {
+                withImages.add(i);
             }
         }
+        int drop = Math.max(0, withImages.size() - MAX_IMAGE_MESSAGES);
+        drop -= drop % IMAGE_DROP_BATCH;
+        active.addAll(withImages.subList(drop, withImages.size()));
         return active;
     }
 

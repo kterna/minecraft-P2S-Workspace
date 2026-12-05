@@ -297,7 +297,8 @@ public final class ClientImageStore {
             throw new IOException("Image dimensions out of bounds: " + decoded.getWidth() + "x" + decoded.getHeight());
         }
 
-        int cap = maxEdge > 64 ? Math.min(2048, maxEdge) : DEFAULT_MAX_EDGE;
+        // 2000px: Anthropic rejects larger images once a request carries more than 20 of them.
+        int cap = maxEdge > 64 ? Math.min(2000, maxEdge) : DEFAULT_MAX_EDGE;
         BufferedImage normalized = normalizeImage(decoded, cap);
         int w = normalized.getWidth();
         int h = normalized.getHeight();

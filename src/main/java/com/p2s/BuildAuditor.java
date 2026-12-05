@@ -41,6 +41,7 @@ final class BuildAuditor {
         }
         int[] from;
         int[] to;
+        boolean defaultRegion = false;
         try {
             if (args != null && args.has("path") && !args.get("path").isJsonNull()
                     && !P2SBackport.isBlank(args.get("path").getAsString())) {
@@ -57,18 +58,21 @@ final class BuildAuditor {
             } else if (args != null && (args.has("from") || args.has("to"))) {
                 from = vec(args, "from");
                 to = vec(args, "to");
-            } else if (project.boundsOrigin != null && project.boundsSize != null) {
-                from = new int[]{project.boundsOrigin.x, project.boundsOrigin.y, project.boundsOrigin.z};
-                to = new int[]{project.boundsOrigin.x + project.boundsSize.x - 1,
-                        project.boundsOrigin.y + project.boundsSize.y - 1,
-                        project.boundsOrigin.z + project.boundsSize.z - 1};
             } else {
+                // Default to what was actually built (union of workspace boxes); the selection is often far larger.
+                defaultRegion = true;
                 int[] union = workspaceUnionBounds(project);
-                if (union == null) {
+                if (union != null) {
+                    from = new int[]{union[0], union[1], union[2]};
+                    to = new int[]{union[3], union[4], union[5]};
+                } else if (project.boundsOrigin != null && project.boundsSize != null) {
+                    from = new int[]{project.boundsOrigin.x, project.boundsOrigin.y, project.boundsOrigin.z};
+                    to = new int[]{project.boundsOrigin.x + project.boundsSize.x - 1,
+                            project.boundsOrigin.y + project.boundsSize.y - 1,
+                            project.boundsOrigin.z + project.boundsSize.z - 1};
+                } else {
                     return error("Project has no bounds or workspace files; provide path or from/to world coordinates [x, y, z]");
                 }
-                from = new int[]{union[0], union[1], union[2]};
-                to = new int[]{union[3], union[4], union[5]};
             }
         } catch (RuntimeException ex) {
             return error("Invalid audit region: " + ex.getMessage());
@@ -97,7 +101,12 @@ final class BuildAuditor {
         long dzL = (long) maxZ - (long) minZ + 1L;
         if (dxL <= 0L || dyL <= 0L || dzL <= 0L || dxL > MAX_AUDIT_VOLUME || dyL > MAX_AUDIT_VOLUME || dzL > MAX_AUDIT_VOLUME
                 || dxL * dyL > MAX_AUDIT_VOLUME || (dxL * dyL) * dzL > MAX_AUDIT_VOLUME) {
-            return error("Region exceeds the audit limit of " + MAX_AUDIT_VOLUME + " blocks. Audit a smaller box or a single workspace path");
+            String message = "Region " + dxL + "x" + dyL + "x" + dzL + " exceeds the audit limit of " + MAX_AUDIT_VOLUME
+                    + " blocks. Audit a smaller from/to box or one workspace path at a time";
+            if (defaultRegion) {
+                message += auditablePathsHint(project);
+            }
+            return error(message);
         }
         int dx = (int) dxL;
         int dy = (int) dyL;
@@ -727,6 +736,31 @@ final class BuildAuditor {
 
     private static long packCoord(int x, int y, int z) {
         return (((long) x & 0x3FFFFFFL) << 38) | (((long) z & 0x3FFFFFFL) << 12) | ((long) y & 0xFFFL);
+    }
+
+    private static String auditablePathsHint(ProjectPersistence.ProjectRecord project) {
+        if (project.workspaceFiles == null || project.workspaceFiles.isEmpty()) {
+            return "";
+        }
+        StringBuilder hint = new StringBuilder();
+        int listed = 0;
+        for (java.util.Map.Entry<String, ProjectPersistence.WorkspaceFileRecord> entry : project.workspaceFiles.entrySet()) {
+            ProjectPersistence.WorkspaceFileRecord ws = entry.getValue();
+            if (ws == null || ws.size == null) {
+                continue;
+            }
+            long volume = (long) ws.size.x * ws.size.y * ws.size.z;
+            if (volume <= 0L || volume > MAX_AUDIT_VOLUME) {
+                continue;
+            }
+            if (listed == 20) {
+                hint.append(", ...");
+                break;
+            }
+            hint.append(listed == 0 ? "" : ", ").append(entry.getKey());
+            listed++;
+        }
+        return listed == 0 ? "" : ". Auditable paths: " + hint;
     }
 
     private static int[] workspaceUnionBounds(ProjectPersistence.ProjectRecord project) {

@@ -22,6 +22,8 @@
   - 预制件 id 统一为相对路径；`palette_override` 校验未知键并兼容属性；`[prefab]` 头部支持多行数组、注释与转义；修复内置 `doors/arch-oak-entry` 门下方悬空。
   - 默认子 Agent 可使用预制件：`general-planner` 可查阅（`list_prefabs` / `read_prefab`），`patch-planner` 还可 `place_prefab`；未改动过的旧版 profile 会自动升级。
 - **知识库界面**：未保存修改在切换文档、切换页面、关闭工作台时统一提示保存 / 放弃 / 取消；删除与清空全部二次确认，修复「新建子文档」时按钮实为「删除技能」、「清空记忆」无视搜索条件的问题；Ctrl+S 保存后保留光标与滚动；Agent 写入后列表自动刷新，同一文档被外部修改时提示重新加载；去掉每帧读盘；窄窗口自动切换单栏布局；补齐中英文本地化。
+- **工具易用性（26.3 实测反馈）**：`find` 兼容模型常用的 `glob` / `name` 参数名；`audit_build` 不传范围时默认审查所有工作区文件的并集（而不是可能远超 262144 方块上限的整个选区），超限时报出实际尺寸并列出可逐个审查的工作区路径；脚本 `batch` 失败项也带 `result: {ok:false, error}`，`q.result.xxx` 不再抛 `TypeError`，工具说明补充返回结构示例。
+- **历史图片改为常驻上下文（对齐 Claude Code / Codex）**：去掉「只给最近 3 条含图消息发送完整图像」的滑动窗口。原来每来一张新截图，最旧的一张就会变成占位，导致之前缓存的提示词前缀失效（26.3 实测这一轮缓存命中率从 99% 掉到 10%）。现在历史图片原样保留，离开上下文只通过压缩（被摘要的部分只保留图片 id 与尺寸等文字信息）。另加兜底：含图消息超过 20 条时，最旧的图片按 10 条一批降级为占位，不再每轮滑动。图片入库时长边上限由 2048 调整为 2000px，满足 Anthropic 多图请求限制。
 - **验证**：新增 `MemoryStoreTest`、`SkillStoreKnowledgeTest`、`PrefabLibraryTest` 并扩展 `ClientPersistentMemoryManagerTest`。
 - **构建**：`gradle.properties` 的 Gradle 堆内存由 2G 提高到 4G（`-Xmx4G -XX:MaxMetaspaceSize=1G`），避免 16 版本并行构建时守护进程因 GC 抖动退出。
 

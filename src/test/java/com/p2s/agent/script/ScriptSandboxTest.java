@@ -111,6 +111,14 @@ class ScriptSandboxTest {
     }
 
     @Test
+    void failedBatchItemsStillExposeAResultObject() {
+        ScriptSandbox.Result result = run("const r = batch([{tool:'read',args:{path:'a'}},{tool:'fail',args:{}},{tool:'nope',args:{}}]);"
+                + " return r.map(q => q.result.text || ('E:' + q.result.ok + ':' + (q.result.error === q.error))).join(',')");
+        assertTrue(result.ok(), result.error());
+        assertEquals("T:a,E:false:true,E:false:true", result.output());
+    }
+
+    @Test
     void promiseAllStyleScriptsStillWork() {
         assertEquals("T:1T:2", run("const [a, b] = await Promise.all([tools.read({path:'1'}), tools.read({path:'2'})]); return a.text + b.text").output());
     }
