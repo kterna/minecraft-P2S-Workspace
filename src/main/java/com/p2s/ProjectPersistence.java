@@ -11,6 +11,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -22,9 +25,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 
 public final class ProjectPersistence {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    /** Project / baseline / history files: compact, they are machine state rather than hand-edited documents. */
+    private static final Gson GSON = new GsonBuilder().create();
+    /** The small project index stays readable. */
+    private static final Gson INDEX_GSON = new GsonBuilder().setPrettyPrinting().create();
+    static final String HISTORY_SUFFIX = ".history.json.gz";
     private static Path baseDirOverride = null;
 
     static synchronized void setBaseDirForTesting(Path baseDir) {
@@ -122,6 +131,7 @@ public final class ProjectPersistence {
             }
             ProjectRecord project = GSON.fromJson(P2SBackport.readString(file), ProjectRecord.class);
             normalizeProject(project);
+            loadHistory(project);
             loadWorkspaceFiles(project);
             return project;
         } catch (Exception e) {
@@ -170,8 +180,11 @@ public final class ProjectPersistence {
         Path tempProjectFile = null;
         try {
             saveWorkspaceFiles(project);
+            saveHistory(project);
+            JsonObject json = GSON.toJsonTree(project).getAsJsonObject();
+            stripHistory(json);
             tempProjectFile = projectFile.resolveSibling(projectFile.getFileName().toString() + ".tmp-" + UUID.randomUUID());
-            P2SBackport.writeString(tempProjectFile, GSON.toJson(project));
+            P2SBackport.writeString(tempProjectFile, GSON.toJson(json));
             Files.move(tempProjectFile, projectFile, StandardCopyOption.REPLACE_EXISTING);
             tempProjectFile = null;
         } catch (Exception e) {
@@ -201,6 +214,10 @@ public final class ProjectPersistence {
                 return false;
             }
             Files.deleteIfExists(projectFile);
+            Path history = historyPath(id);
+            if (history != null) {
+                Files.deleteIfExists(history);
+            }
             deleteDirectoryRecursively(wsRoot);
             Files.deleteIfExists(baseline);
             List<ProjectIndexEntry> entries = listProjects();
@@ -264,6 +281,99 @@ public final class ProjectPersistence {
 
     private static Path projectJsonPath(String projectId) {
         return resolveProjectChild(projectsDir(), projectId, ".json");
+    }
+
+    private static Path historyPath(String projectId) {
+        return resolveProjectChild(projectsDir(), projectId, HISTORY_SUFFIX);
+    }
+
+    /**
+     * Undo/redo stacks live in {@code projects/<id>.history.json.gz} so the project JSON stays small. The project
+     * records the file name in {@link ProjectRecord#historyFile}; a project without it (older format, or rewritten by
+     * an older mod version that dropped the field) keeps using the stacks stored inline in its JSON.
+     */
+    private static void saveHistory(ProjectRecord project) throws IOException {
+        Path path = historyPath(project.id);
+        if (path == null) {
+            throw new IllegalArgumentException("Invalid project id: " + project.id);
+        }
+        JsonObject root = new JsonObject();
+        root.addProperty("version", 1);
+        JsonObject workspaces = new JsonObject();
+        if (project.workspaceFiles != null) {
+            for (WorkspaceFileRecord workspace : project.workspaceFiles.values()) {
+                if (workspace == null || P2SBackport.isBlank(workspace.path)) {
+                    continue;
+                }
+                boolean hasUndo = workspace.undoStack != null && !workspace.undoStack.isEmpty();
+                boolean hasRedo = workspace.redoStack != null && !workspace.redoStack.isEmpty();
+                if (!hasUndo && !hasRedo) {
+                    continue;
+                }
+                JsonObject entry = new JsonObject();
+                entry.add("undo", GSON.toJsonTree(hasUndo ? workspace.undoStack : new ArrayList<CommitRecord>()));
+                entry.add("redo", GSON.toJsonTree(hasRedo ? workspace.redoStack : new ArrayList<CommitRecord>()));
+                workspaces.add(workspace.path, entry);
+            }
+        }
+        root.add("workspaces", workspaces);
+        Path temp = path.resolveSibling(path.getFileName().toString() + ".tmp-" + UUID.randomUUID());
+        try {
+            try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(temp))) {
+                out.write(GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
+            }
+            Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            temp = null;
+        } finally {
+            if (temp != null) {
+                Files.deleteIfExists(temp);
+            }
+        }
+        project.historyFile = path.getFileName().toString();
+    }
+
+    private static void stripHistory(JsonObject projectJson) {
+        JsonElement files = projectJson.get("workspaceFiles");
+        if (files == null || !files.isJsonObject()) {
+            return;
+        }
+        for (Map.Entry<String, JsonElement> entry : files.getAsJsonObject().entrySet()) {
+            if (entry.getValue() != null && entry.getValue().isJsonObject()) {
+                entry.getValue().getAsJsonObject().remove("undoStack");
+                entry.getValue().getAsJsonObject().remove("redoStack");
+            }
+        }
+    }
+
+    private static void loadHistory(ProjectRecord project) {
+        if (project == null || P2SBackport.isBlank(project.historyFile)) {
+            return;
+        }
+        Path path = historyPath(project.id);
+        if (path == null || !Files.exists(path)) {
+            P2SMod.LOGGER.warn("Undo history file for project {} is missing; undo/redo starts empty", project.id);
+            return;
+        }
+        try (InputStream in = new GZIPInputStream(Files.newInputStream(path))) {
+            JsonElement root = P2SJson.parse(new String(P2SBackport.readAllBytes(in), StandardCharsets.UTF_8));
+            JsonElement workspaces = root != null && root.isJsonObject() ? root.getAsJsonObject().get("workspaces") : null;
+            if (workspaces == null || !workspaces.isJsonObject() || project.workspaceFiles == null) {
+                return;
+            }
+            java.lang.reflect.Type listType = new com.google.gson.reflect.TypeToken<List<CommitRecord>>() { }.getType();
+            for (WorkspaceFileRecord workspace : project.workspaceFiles.values()) {
+                JsonElement entry = workspace == null ? null : workspaces.getAsJsonObject().get(workspace.path);
+                if (entry == null || !entry.isJsonObject()) {
+                    continue;
+                }
+                List<CommitRecord> undo = GSON.fromJson(entry.getAsJsonObject().get("undo"), listType);
+                List<CommitRecord> redo = GSON.fromJson(entry.getAsJsonObject().get("redo"), listType);
+                workspace.undoStack = undo == null ? new ArrayList<>() : undo;
+                workspace.redoStack = redo == null ? new ArrayList<>() : redo;
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed reading undo history for project {}: {}", project.id, e.getMessage());
+        }
     }
 
     private static Path baselinePath(String projectId) {
@@ -580,7 +690,7 @@ public final class ProjectPersistence {
                     arr.add(obj);
                 });
         try {
-            P2SBackport.writeString(indexPath(), GSON.toJson(arr));
+            P2SBackport.writeString(indexPath(), INDEX_GSON.toJson(arr));
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing project index: {}", e.getMessage());
         }
@@ -847,6 +957,8 @@ public final class ProjectPersistence {
         public Vec3Data boundsSize;
         public Map<String, WorkspaceFileRecord> workspaceFiles = new LinkedHashMap<>();
         public JsonObject metadata = new JsonObject();
+        /** Undo/redo stacks file next to the project JSON; blank = stacks are inline (older format). */
+        public String historyFile;
     }
 
     public static final class WorkspaceFileRecord {
@@ -884,7 +996,9 @@ public final class ProjectPersistence {
         public String revisionAfter;
         public StructureBuilder.VbsScriptV2 beforeScript;
         public StructureBuilder.VbsScriptV2 afterScript;
+        @com.google.gson.annotations.JsonAdapter(WorldSnapshotListAdapter.class)
         public List<WorldBlockSnapshot> worldBefore;
+        @com.google.gson.annotations.JsonAdapter(WorldSnapshotListAdapter.class)
         public List<WorldBlockSnapshot> worldAfter;
         public String summary;
         public PatchModels.StructurePatch patch;

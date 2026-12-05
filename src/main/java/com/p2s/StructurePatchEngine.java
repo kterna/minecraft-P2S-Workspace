@@ -622,12 +622,54 @@ public final class StructurePatchEngine {
             return;
         }
         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
+        List<BlockPos> placed = new ArrayList<>(ops.size());
         for (PatchModels.BlockOp op : ops) {
             if (op == null) {
                 continue;
             }
             mutable.set(origin.getX() + op.x(), origin.getY() + op.y(), origin.getZ() + op.z());
             world.setBlockAndUpdate(mutable, op.state() == null ? Blocks.AIR.defaultBlockState() : op.state());
+            placed.add(new BlockPos(mutable.getX(), mutable.getY(), mutable.getZ()));
+        }
+        settleNeighbourShapes(world, placed);
+    }
+
+    /** Passes over placed blocks: a stair corner can change once its neighbour's shape settles. */
+    static final int SETTLE_PASSES = 2;
+
+    /**
+     * Recomputes neighbour-dependent properties (fence/pane/wall connections, stair shapes, redstone wire, ...)
+     * of every placed block from the blocks actually around it once the whole batch is in the world.
+     * Ops are written in arbitrary order with the properties declared in the TOML, so a block placed before
+     * its neighbours keeps stale connections; vanilla only fixes the earlier neighbour, never the block itself.
+     * A recomputation that would turn the block into a different block (e.g. an unsupported plant into air)
+     * is ignored: that is a placement problem for the audit to report, not something to delete silently.
+     */
+    public static void settleNeighbourShapes(ServerLevel world, List<BlockPos> placed) {
+        if (world == null || placed == null || placed.isEmpty()) {
+            return;
+        }
+        for (int pass = 0; pass < SETTLE_PASSES; pass++) {
+            boolean changed = false;
+            for (BlockPos pos : placed) {
+                BlockState current = world.getBlockState(pos);
+                if (current == null || current.isAir()) {
+                    continue;
+                }
+                BlockState settled;
+                try {
+                    settled = com.p2s.compat.P2SGameCompat.updateFromNeighbourShapes(world, pos, current);
+                } catch (RuntimeException e) {
+                    continue;
+                }
+                if (settled != null && settled != current && settled.getBlock() == current.getBlock()) {
+                    world.setBlockAndUpdate(pos, settled);
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                break;
+            }
         }
     }
 
@@ -683,6 +725,7 @@ public final class StructurePatchEngine {
             return;
         }
         BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
+        List<BlockPos> placed = new ArrayList<>(snapshots.size());
         for (ProjectPersistence.WorldBlockSnapshot snap : snapshots) {
             if (snap == null) {
                 continue;
@@ -693,7 +736,9 @@ public final class StructurePatchEngine {
                 state = com.p2s.compat.P2SGameCompat.parseBlockState(snap.state);
             }
             world.setBlockAndUpdate(mutable, state == null ? Blocks.AIR.defaultBlockState() : state);
+            placed.add(new BlockPos(mutable.getX(), mutable.getY(), mutable.getZ()));
         }
+        settleNeighbourShapes(world, placed);
     }
 
     /**

@@ -39,6 +39,7 @@ P2S Workspace 是一个在 Minecraft 内用对话建造和编辑结构的 Fabric
 - 支持在聊天输入框直接按 `Ctrl+V`（或点击图片按钮）粘贴参考图（最多 4 张），四套原生 LLM 协议均已支持多模态视觉输入；本地图片归档于 `config/p2s_images_v1/`，会话 JSON 不存 base64。
 - Studio 左侧导航提供独立的「图像工坊」（`Alt+2`），支持「文生图」与「图生图」、原图/成图对比、大图预览、历史图库筛选与一键「引用到对话建造」；在「系统设置 → LLM」启用并配置生图模型后，Agent 也可按需调用 `generate_reference_image` 工具生成参考图辅助建造。
 - 可以让 Agent 按世界坐标拍指定建筑，例如从桥面看两侧店铺，或在二楼取室内近景。`capture_build_view` 支持取景范围、绝对机位、看向点、自定义角度、缩放、视场和分辨率。默认四个视角拼成 2×2，三个视角拼成一行 1×3；画面过暗（例如夜间）时，结果里会提示 Agent 照片可能看不清细节。
+- 应用到世界后，栅栏、玻璃板、墙、楼梯拐角、红石线等连接状态会按实际相邻方块重新计算，不再沿用 TOML 里写错或过时的连接属性；如果重算会把方块变成别的方块（例如悬空的花变成空气），则保留原样，留给审查报告。
 - 不再需要额外的“暂存 → 逐文件审阅 → Apply/Discard”中间门禁；若效果不满意，可一键 `Undo`、回滚任意检查点，或直接继续发消息让 AI 修正。
 - AI 工作时也可以继续发消息：新消息会排队，在它当前这一步结束后送达。
 - AI 工作时输入框为空，发送按钮会变成 `■`，点击即可停止；已发往服务端的操作可能已生效，需要时可一键 `Undo` 撤回。
@@ -121,7 +122,7 @@ Google Gemini、Vertex、Bedrock 等连接的地址、鉴权和各协议支持�
 如果你想迁移环境、做备份或排查问题，优先关注这些路径。除 `config/p2s_client.json` 外，其余都是项目/会话数据目录，不是服务端配置项：
 
 - `config/p2s_client.json`
-- `config/p2s_projects_v2/`
+- `config/p2s_projects_v2/`（`projects/<id>.json` 为项目本体，`projects/<id>.history.json.gz` 为撤销/重做历史；备份时两者需一起复制）
 - `config/p2s_sessions_v2/`
 - `config/p2s_memories_v1/`
 - `config/p2s_images_v1/`

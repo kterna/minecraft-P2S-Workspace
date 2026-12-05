@@ -412,4 +412,13 @@ public final class P2SGameCompat {
         }
         return state.isCollisionShapeFullBlock(level, pos);
     }
+
+    /**
+     * Recomputes {@code state}'s neighbour-dependent properties (fence/pane/wall connections, stair shape,
+     * redstone wire sides, ...) from the blocks currently around {@code pos}.
+     */
+    public static BlockState updateFromNeighbourShapes(net.minecraft.server.level.ServerLevel level,
+                                                       net.minecraft.core.BlockPos pos, BlockState state) {
+        return Block.updateFromNeighbourShapes(state, level, pos);
+    }
 }
