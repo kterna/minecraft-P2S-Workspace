@@ -99,6 +99,22 @@ public class P2SMultiLineTextEditor {
         ensureCursorVisible();
     }
 
+    /**
+     * Replaces the text like {@link #setText(String)} but keeps the cursor and scroll position
+     * (clamped to the new content), e.g. after a background reload of an unchanged-by-user document.
+     */
+    public void setTextPreservingView(String text) {
+        int keepScroll = scroll;
+        int keepLine = cursorLine;
+        int keepColumn = cursorColumn;
+        setText(text);
+        cursorLine = keepLine;
+        cursorColumn = keepColumn;
+        clampCursor();
+        scroll = keepScroll;
+        clampScroll();
+    }
+
     public String getText() {
         if (lines.isEmpty()) {
             return "";

@@ -37,7 +37,8 @@ public final class PrefabEngine {
         public String description = "";
         public int[] size = new int[]{1, 1, 1};
         public int[] anchor = new int[]{0, 0, 0};
-        public String frontFacing = "south";
+        /** Author-declared front direction; empty when unknown (e.g. freshly extracted prefabs). */
+        public String frontFacing = "";
     }
 
     public static final class PrefabDocument {
@@ -54,57 +55,61 @@ public final class PrefabEngine {
         StringBuilder body = new StringBuilder();
         body.append("format_version = 1\n[workspace]\nname = \"prefab\"\n\n");
 
-        boolean inPrefab = false;
+        // 0 = body ([palette] / [[part]] / root), 1 = [prefab] header, 2 = skipped duplicate [workspace]
+        int section = 0;
+        String pendingKey = null;
+        StringBuilder pendingValue = null;
         String[] lines = text.split("\n", -1);
         for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.equals("[prefab]")) {
-                inPrefab = true;
+            if (pendingValue != null) {
+                // Continuation of a multi-line [prefab] array value (e.g. tags = [ ... ])
+                pendingValue.append('\n').append(WorkspaceTomlCodec.stripTomlComment(line));
+                if (bracketDepth(pendingValue) <= 0) {
+                    applyMetaValue(doc.meta, pendingKey, pendingValue.toString().trim());
+                    pendingKey = null;
+                    pendingValue = null;
+                }
                 continue;
             }
-            if (trimmed.startsWith("[")) {
-                inPrefab = false;
-                // Skip duplicate [workspace] header if present; keep [palette] and [[part]]
-                if (trimmed.equals("[workspace]")) {
+            String code = WorkspaceTomlCodec.stripTomlComment(line).trim();
+            if (code.equals("[prefab]")) {
+                section = 1;
+                continue;
+            }
+            if (code.startsWith("[")) {
+                // Skip duplicate [workspace] header (and its keys) if present; keep [palette] and [[part]]
+                if (code.equals("[workspace]")) {
+                    section = 2;
                     continue;
                 }
+                section = 0;
                 body.append(line).append('\n');
                 continue;
             }
-            if (inPrefab) {
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+            if (section == 1) {
+                if (code.isEmpty()) {
                     continue;
                 }
-                int eq = trimmed.indexOf('=');
+                int eq = WorkspaceTomlCodec.findTomlAssignment(code);
                 if (eq <= 0) {
                     continue;
                 }
-                String key = trimmed.substring(0, eq).trim().toLowerCase(Locale.ROOT);
-                String val = stripInlineComment(trimmed.substring(eq + 1).trim());
-                if ("id".equals(key)) {
-                    doc.meta.id = unquote(val);
-                } else if ("name".equals(key)) {
-                    doc.meta.name = unquote(val);
-                } else if ("category".equals(key)) {
-                    doc.meta.category = normalizeCategory(unquote(val));
-                } else if ("description".equals(key)) {
-                    doc.meta.description = unquote(val);
-                } else if ("front_facing".equals(key)) {
-                    doc.meta.frontFacing = unquote(val);
-                } else if ("tags".equals(key)) {
-                    doc.meta.tags = parseStringArray(val);
-                } else if ("size".equals(key)) {
-                    int[] arr = parseIntTriple(val);
-                    if (arr != null) doc.meta.size = arr;
-                } else if ("anchor".equals(key)) {
-                    int[] arr = parseIntTriple(val);
-                    if (arr != null) doc.meta.anchor = arr;
+                String key = unquote(code.substring(0, eq).trim()).toLowerCase(Locale.ROOT);
+                String val = code.substring(eq + 1).trim();
+                if (bracketDepth(val) > 0) {
+                    pendingKey = key;
+                    pendingValue = new StringBuilder(val);
+                    continue;
                 }
-            } else {
-                if (!trimmed.startsWith("format_version")) {
+                applyMetaValue(doc.meta, key, val);
+            } else if (section == 0) {
+                if (!code.startsWith("format_version")) {
                     body.append(line).append('\n');
                 }
             }
+        }
+        if (pendingValue != null) {
+            throw new IllegalArgumentException("Unterminated array for [prefab] key '" + pendingKey + "'");
         }
 
         WorkspaceTomlCodec.WorkspaceTomlDocument parsed = WorkspaceTomlCodec.parse(body.toString());
@@ -155,6 +160,67 @@ public final class PrefabEngine {
             sb.append("[palette]\n");
         }
         return sb.toString();
+    }
+
+    /**
+     * Rewrites (or inserts) the {@code id} and {@code category} keys of the {@code [prefab]} header while preserving
+     * every other line, comment, and formatting of the raw TOML.
+     */
+    public static String rewritePrefabIdentity(String rawToml, String id, String category) {
+        String text = rawToml == null ? "" : rawToml.replace("\r\n", "\n").replace('\r', '\n');
+        String idLine = "id = " + tomlString(id);
+        String catLine = "category = " + tomlString(normalizeCategory(category));
+        String[] lines = text.split("\n", -1);
+        StringBuilder out = new StringBuilder();
+        boolean sawHeader = false;
+        boolean inPrefab = false;
+        boolean wroteId = false;
+        boolean wroteCat = false;
+        int headerInsertAt = -1;
+        for (String line : lines) {
+            String code = WorkspaceTomlCodec.stripTomlComment(line).trim();
+            if (code.startsWith("[")) {
+                if (inPrefab && bracketDepth(code) == 0 && code.endsWith("]")) {
+                    inPrefab = false;
+                }
+                if (code.equals("[prefab]") && !sawHeader) {
+                    sawHeader = true;
+                    inPrefab = true;
+                    out.append(line).append('\n');
+                    headerInsertAt = out.length();
+                    continue;
+                }
+            }
+            if (inPrefab) {
+                int eq = WorkspaceTomlCodec.findTomlAssignment(code);
+                if (eq > 0) {
+                    String key = unquote(code.substring(0, eq).trim()).toLowerCase(Locale.ROOT);
+                    if ("id".equals(key)) {
+                        if (!wroteId) out.append(idLine).append('\n');
+                        wroteId = true;
+                        continue;
+                    }
+                    if ("category".equals(key)) {
+                        if (!wroteCat) out.append(catLine).append('\n');
+                        wroteCat = true;
+                        continue;
+                    }
+                }
+            }
+            out.append(line).append('\n');
+        }
+        String missing = (wroteId ? "" : idLine + "\n") + (wroteCat ? "" : catLine + "\n");
+        if (sawHeader && !missing.isEmpty()) {
+            out.insert(headerInsertAt, missing);
+        }
+        // Every split element got a '\n'; the last element is the text after the final newline, so drop one.
+        if (out.length() > 0) {
+            out.setLength(out.length() - 1);
+        }
+        if (!sawHeader) {
+            return "[prefab]\n" + missing + "\n" + out;
+        }
+        return out.toString();
     }
 
     // ---------------------------------------------------------------- Palette Resolution & Semantic Inference
@@ -358,45 +424,78 @@ public final class PrefabEngine {
         if (level == null) {
             return error("extract_prefab", "Server world is unavailable");
         }
+        // Resolve id/category first so bad ids fail fast before any world scan.
+        IdResolution idRes;
+        try {
+            idRes = resolveExtractId(jsonString(args, "id"), jsonString(args, "category"));
+        } catch (IllegalArgumentException ex) {
+            return error("extract_prefab", ex.getMessage());
+        }
+
+        SelectionManager.Selection sel = SelectionManager.get(player.getUUID());
+        int[] selMin = null;
+        int[] selMax = null;
+        if (sel != null && sel.isComplete()) {
+            BlockPos sMin = sel.min();
+            BlockPos sMax = sel.max();
+            selMin = new int[]{sMin.getX(), sMin.getY(), sMin.getZ()};
+            selMax = new int[]{sMax.getX(), sMax.getY(), sMax.getZ()};
+        }
+        int[] projMin = null;
+        int[] projMax = null;
+        boolean projectDimOk = true;
+        if (project != null && project.boundsOrigin != null && project.boundsSize != null) {
+            String playerDim = P2SGameCompat.dimensionId(player);
+            projectDimOk = P2SBackport.isBlank(project.dimension) || P2SBackport.isBlank(playerDim)
+                    || project.dimension.equals(playerDim);
+            projMin = new int[]{project.boundsOrigin.x, project.boundsOrigin.y, project.boundsOrigin.z};
+            projMax = new int[]{
+                    clampToInt((long) project.boundsOrigin.x + project.boundsSize.x - 1L),
+                    clampToInt((long) project.boundsOrigin.y + project.boundsSize.y - 1L),
+                    clampToInt((long) project.boundsOrigin.z + project.boundsSize.z - 1L)};
+        }
+
         int[] from;
         int[] to;
         try {
-            if (args != null && args.has("from") && args.has("to")) {
+            if (args != null && (args.has("from") || args.has("to"))) {
                 from = vec(args, "from");
                 to = vec(args, "to");
+            } else if (selMin != null) {
+                from = selMin;
+                to = selMax;
+            } else if (projMin != null && projectDimOk) {
+                from = projMin;
+                to = projMax;
             } else {
-                SelectionManager.Selection sel = SelectionManager.get(player.getUUID());
-                if (sel != null && sel.isComplete()) {
-                    BlockPos p1 = sel.pos1();
-                    BlockPos p2 = sel.pos2();
-                    from = new int[]{Math.min(p1.getX(), p2.getX()), Math.min(p1.getY(), p2.getY()), Math.min(p1.getZ(), p2.getZ())};
-                    to = new int[]{Math.max(p1.getX(), p2.getX()), Math.max(p1.getY(), p2.getY()), Math.max(p1.getZ(), p2.getZ())};
-                } else if (project != null && project.boundsOrigin != null && project.boundsSize != null) {
-                    from = new int[]{project.boundsOrigin.x, project.boundsOrigin.y, project.boundsOrigin.z};
-                    to = new int[]{project.boundsOrigin.x + project.boundsSize.x - 1,
-                            project.boundsOrigin.y + project.boundsSize.y - 1,
-                            project.boundsOrigin.z + project.boundsSize.z - 1};
-                } else {
-                    return error("extract_prefab", "No selection, project bounds, or from/to coordinates provided");
-                }
+                return error("extract_prefab", "No selection, project bounds, or from/to coordinates provided");
             }
         } catch (RuntimeException ex) {
             return error("extract_prefab", "Invalid extraction region: " + ex.getMessage());
         }
 
-        int minX = Math.min(from[0], to[0]);
-        int minY = Math.min(from[1], to[1]);
-        int minZ = Math.min(from[2], to[2]);
-        int maxX = Math.max(from[0], to[0]);
-        int maxY = Math.max(from[1], to[1]);
-        int maxZ = Math.max(from[2], to[2]);
-
-        long dxL = (long) maxX - (long) minX + 1L;
-        long dyL = (long) maxY - (long) minY + 1L;
-        long dzL = (long) maxZ - (long) minZ + 1L;
-        if (dxL <= 0 || dyL <= 0 || dzL <= 0 || dxL * dyL > MAX_EXTRACT_VOLUME || dxL * dyL * dzL > MAX_EXTRACT_VOLUME) {
-            return error("extract_prefab", "Prefab extraction region exceeds max volume " + MAX_EXTRACT_VOLUME);
+        int[] regionMin = new int[]{Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.min(from[2], to[2])};
+        int[] regionMax = new int[]{Math.max(from[0], to[0]), Math.max(from[1], to[1]), Math.max(from[2], to[2])};
+        String regionError = validateExtractRegion(regionMin, regionMax);
+        if (regionError != null) {
+            return error("extract_prefab", regionError);
         }
+        String boundsError = checkExtractAllowed(regionMin, regionMax,
+                projectDimOk ? projMin : null, projectDimOk ? projMax : null, selMin, selMax);
+        if (boundsError != null) {
+            if (projMin != null && !projectDimOk) {
+                boundsError += " (the active project belongs to dimension '" + project.dimension
+                        + "', not the one you are in)";
+            }
+            return error("extract_prefab", boundsError);
+        }
+        int minX = regionMin[0];
+        int minY = regionMin[1];
+        int minZ = regionMin[2];
+        // validateExtractRegion guarantees every axis <= MAX_EXTRACT_VOLUME and coordinates far from int overflow.
+        int dx = regionMax[0] - minX + 1;
+        int dy = regionMax[1] - minY + 1;
+        int dz = regionMax[2] - minZ + 1;
 
         List<WorldCaptureEngine.VoxelEntry> rawVoxels = new ArrayList<>();
         Map<String, Integer> blockIdCounts = new LinkedHashMap<>();
@@ -405,9 +504,12 @@ public final class PrefabEngine {
         int unloaded = 0;
 
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int wy = minY; wy <= maxY; wy++) {
-            for (int wz = minZ; wz <= maxZ; wz++) {
-                for (int wx = minX; wx <= maxX; wx++) {
+        for (int ly = 0; ly < dy; ly++) {
+            int wy = minY + ly;
+            for (int lz = 0; lz < dz; lz++) {
+                int wz = minZ + lz;
+                for (int lx = 0; lx < dx; lx++) {
+                    int wx = minX + lx;
                     cursor.set(wx, wy, wz);
                     if (!level.isLoaded(cursor)) {
                         unloaded++;
@@ -420,7 +522,8 @@ public final class PrefabEngine {
                     String blockId = P2SGameCompat.blockId(state);
                     Map<String, String> allProps = P2SGameCompat.statePropertyValues(state);
                     Map<String, String> defProps = P2SGameCompat.statePropertyValues(state.getBlock().defaultBlockState());
-                    String compact = formatCompactCommonProps(blockId, allProps, defProps);
+                    // Keep every non-default property (rotation, persistent, connections, waterlogged, delay, mode, ...)
+                    String compact = formatNonDefaultProps(blockId, allProps, defProps);
                     String canonical = BlockStateSupport.formatCanonical(state);
 
                     rawVoxels.add(new WorldCaptureEngine.VoxelEntry(wx, wy, wz, blockId, allProps, compact, canonical));
@@ -483,10 +586,8 @@ public final class PrefabEngine {
             }
         }
 
-        String rawId = args != null && args.has("id") && !args.get("id").isJsonNull() ? args.get("id").getAsString() : "";
-        String category = args != null && args.has("category") && !args.get("category").isJsonNull()
-                ? normalizeCategory(args.get("category").getAsString()) : "custom";
-        String id = normalizePrefabId(rawId, category);
+        String id = idRes.id;
+        String category = idRes.category;
         String name = args != null && args.has("name") && !args.get("name").isJsonNull()
                 && !P2SBackport.isBlank(args.get("name").getAsString())
                 ? args.get("name").getAsString().trim()
@@ -515,7 +616,8 @@ public final class PrefabEngine {
         prefab.meta.tags = tags;
         prefab.meta.size = new int[]{sx, sy, sz};
         prefab.meta.anchor = new int[]{sx / 2, 0, sz / 2};
-        prefab.meta.frontFacing = "south";
+        // front_facing is author-declared; extraction cannot infer it, so it is omitted from the header.
+        prefab.meta.frontFacing = "";
         prefab.meta.description = description;
         prefab.palette = semanticPalette;
         prefab.parts = rewrittenParts;
@@ -538,6 +640,11 @@ public final class PrefabEngine {
         }
         out.add("palette", palJson);
         out.addProperty("toml", prefabToml);
+        if (!P2SBackport.isBlank(idRes.note)) {
+            out.addProperty("id_note", idRes.note);
+        }
+        out.addProperty("front_facing_note",
+                "front_facing is not inferred from the world; declare it in the [prefab] header if the module has a front side.");
         return out;
     }
 
@@ -573,15 +680,49 @@ public final class PrefabEngine {
         String partName = args.has("part_name") && !args.get("part_name").isJsonNull()
                 && !P2SBackport.isBlank(args.get("part_name").getAsString())
                 ? args.get("part_name").getAsString().trim()
-                : ("prefab_" + slugify(doc.meta.id));
+                // The client (place_prefab) resolves a unique name against the target file before calling us.
+                : uniqueDefaultPartName(doc.meta.id, null);
         int priority = args.has("priority") && !args.get("priority").isJsonNull() ? args.get("priority").getAsInt() : 20;
 
         Map<String, String> mergedPalette = new LinkedHashMap<>(doc.palette);
-        if (args.has("palette_override") && args.get("palette_override").isJsonObject()) {
-            for (Map.Entry<String, JsonElement> e : args.getAsJsonObject("palette_override").entrySet()) {
-                if (e.getKey() != null && !P2SBackport.isBlank(e.getKey()) && e.getValue() != null && e.getValue().isJsonPrimitive()) {
-                    mergedPalette.put(e.getKey().trim(), e.getValue().getAsString().trim());
+        Set<String> overriddenKeys = new HashSet<>();
+        List<String> warnings = new ArrayList<>();
+        if (args.has("palette_override") && !args.get("palette_override").isJsonNull()) {
+            if (!args.get("palette_override").isJsonObject()) {
+                return error("transform_prefab", "palette_override must be an object mapping palette keys to block ids");
+            }
+            JsonObject overrides = args.getAsJsonObject("palette_override");
+            List<String> keys = new ArrayList<>();
+            for (Map.Entry<String, JsonElement> e : overrides.entrySet()) {
+                keys.add(e.getKey() == null ? "" : e.getKey().trim());
+            }
+            String keyError = validatePaletteOverrideKeys(doc.palette, keys);
+            if (keyError != null) {
+                return error("transform_prefab", keyError);
+            }
+            for (Map.Entry<String, JsonElement> e : overrides.entrySet()) {
+                String key = e.getKey().trim();
+                JsonElement v = e.getValue();
+                if (v == null || !v.isJsonPrimitive() || P2SBackport.isBlank(v.getAsString())) {
+                    return error("transform_prefab", "palette_override '" + key + "' must be a non-empty block id string");
                 }
+                String overrideSpec = v.getAsString().trim();
+                String[] overrideParts = splitBlockSpec(overrideSpec);
+                BlockStateSupport.RawParseResult probe = P2SGameCompat.parseBlockStateRaw(overrideParts[0]);
+                if (probe == null || probe.state() == null) {
+                    return error("transform_prefab", "palette_override '" + key + "': unknown block '" + overrideParts[0]
+                            + "'" + (probe == null || P2SBackport.isBlank(probe.error()) ? "" : " (" + probe.error() + ")"));
+                }
+                String original = doc.palette.get(key);
+                String[] originalParts = splitBlockSpec(original);
+                String merged = overrideSpec;
+                if (overrideParts[1].isEmpty() && !originalParts[1].isEmpty()) {
+                    // Bare override id: carry over the original block's properties that the new block also has.
+                    Map<String, String> carried = parseStateProps(originalParts[1]);
+                    merged = formatStateProps(overrideParts[0], carried);
+                }
+                mergedPalette.put(key, merged);
+                overriddenKeys.add(key);
             }
         }
 
@@ -606,10 +747,21 @@ public final class PrefabEngine {
             for (WorkspaceTomlCodec.WorkspaceAction srcAction : srcPart.actions) {
                 if (srcAction == null) continue;
                 String resolvedSpec = resolveBlockExpression(srcAction.block, mergedPalette);
+                String actionKey = splitBlockSpec(srcAction.block)[0];
+                boolean overridden = overriddenKeys.contains(actionKey);
+                if (overridden) {
+                    resolvedSpec = dropUnsupportedProps(resolvedSpec, actionKey, warnings);
+                }
                 BlockStateSupport.RawParseResult parsedState = P2SGameCompat.parseBlockStateRaw(resolvedSpec);
                 if (parsedState == null || parsedState.state() == null) {
+                    String why = parsedState == null ? "parse failed" : parsedState.error();
+                    if (overridden) {
+                        return error("transform_prefab", "palette_override '" + actionKey + "' produced invalid block state '"
+                                + resolvedSpec + "' (" + why + "); choose a block with compatible properties or include "
+                                + "explicit properties in the override, e.g. minecraft:oak_stairs[half=top]");
+                    }
                     return error("transform_prefab", "Invalid block '" + resolvedSpec + "' in prefab '"
-                            + doc.meta.id + "': " + (parsedState == null ? "parse failed" : parsedState.error()));
+                            + doc.meta.id + "': " + why);
                 }
                 BlockState state = parsedState.state();
                 if (!P2SBackport.isBlank(srcAction.facing)) {
@@ -684,6 +836,11 @@ public final class PrefabEngine {
         res.addProperty("part_name", partName);
         res.addProperty("action_count", outPart.actions.size());
         res.addProperty("part_toml", partToml);
+        if (!warnings.isEmpty()) {
+            JsonArray warn = new JsonArray();
+            for (String w : warnings) warn.add(w);
+            res.add("warnings", warn);
+        }
         if (minX <= maxX) {
             res.add("bounds_min", arr(minX, minY, minZ));
             res.add("bounds_max", arr(maxX, maxY, maxZ));
@@ -692,6 +849,36 @@ public final class PrefabEngine {
     }
 
     // ---------------------------------------------------------------- Helpers
+
+    /**
+     * Drops properties the (overridden) block does not have, e.g. {@code facing/half} when a stairs key is overridden
+     * with a full block. Unknown/invalid block ids are left untouched so the caller reports a clear parse error.
+     */
+    private static String dropUnsupportedProps(String spec, String paletteKey, List<String> warnings) {
+        String[] parts = splitBlockSpec(spec);
+        if (parts[1].isEmpty()) {
+            return spec;
+        }
+        BlockStateSupport.RawParseResult probe = P2SGameCompat.parseBlockStateRaw(parts[0]);
+        if (probe == null || probe.state() == null) {
+            return spec;
+        }
+        Set<String> supported = P2SGameCompat.statePropertyValues(probe.state()).keySet();
+        Map<String, String> props = parseStateProps(parts[1]);
+        List<String> dropped = new ArrayList<>();
+        for (String k : new ArrayList<>(props.keySet())) {
+            if (!supported.contains(k)) {
+                dropped.add(k + "=" + props.remove(k));
+            }
+        }
+        if (!dropped.isEmpty()) {
+            String msg = "palette_override '" + paletteKey + "': " + parts[0] + " has no properties " + dropped + "; dropped";
+            if (!warnings.contains(msg)) {
+                warnings.add(msg);
+            }
+        }
+        return formatStateProps(parts[0], props);
+    }
 
     private static String compactTransformedState(BlockState state) {
         String id = P2SGameCompat.blockId(state);
@@ -707,17 +894,210 @@ public final class PrefabEngine {
         return diff.isEmpty() ? id : formatStateProps(id, diff);
     }
 
-    private static String formatCompactCommonProps(String blockId, Map<String, String> allProps, Map<String, String> defProps) {
+    /** Formats {@code blockId[...]} keeping every property whose value differs from the block's default state. */
+    static String formatNonDefaultProps(String blockId, Map<String, String> allProps, Map<String, String> defProps) {
         Map<String, String> kept = new LinkedHashMap<>();
-        for (String key : WorldCaptureEngine.COMMON_STATE_KEYS) {
-            String val = allProps.get(key);
-            if (val == null) continue;
-            String defVal = defProps.get(key);
-            if (defVal == null || !defVal.equals(val)) {
-                kept.put(key, val);
+        if (allProps != null) {
+            for (Map.Entry<String, String> e : allProps.entrySet()) {
+                String val = e.getValue();
+                if (e.getKey() == null || val == null) continue;
+                String defVal = defProps == null ? null : defProps.get(e.getKey());
+                if (defVal == null || !defVal.equals(val)) {
+                    kept.put(e.getKey(), val);
+                }
             }
         }
         return kept.isEmpty() ? blockId : formatStateProps(blockId, kept);
+    }
+
+    // ---------------------------------------------------------------- Pure validation helpers (unit-tested)
+
+    /** Vanilla dimension-type limits: min_y >= -2032 and min_y + height <= 2032. */
+    public static final int WORLD_Y_LIMIT_MIN = -2032;
+    public static final int WORLD_Y_LIMIT_MAX = 2031;
+    public static final int WORLD_XZ_LIMIT = 30_000_000;
+
+    /**
+     * Validates an extraction box (inclusive, already min/max ordered) against world coordinate limits and
+     * {@link #MAX_EXTRACT_VOLUME} using overflow-safe long math. Returns an error message or {@code null}.
+     */
+    public static String validateExtractRegion(int[] min, int[] max) {
+        if (min == null || max == null || min.length != 3 || max.length != 3) {
+            return "Extraction region must be two [x, y, z] corners";
+        }
+        for (int i = 0; i < 3; i++) {
+            if (min[i] > max[i]) {
+                return "Extraction region min corner must not exceed max corner";
+            }
+        }
+        if (min[0] < -WORLD_XZ_LIMIT || max[0] > WORLD_XZ_LIMIT || min[2] < -WORLD_XZ_LIMIT || max[2] > WORLD_XZ_LIMIT) {
+            return "Extraction region X/Z must lie within +/-" + WORLD_XZ_LIMIT;
+        }
+        if (min[1] < WORLD_Y_LIMIT_MIN || max[1] > WORLD_Y_LIMIT_MAX) {
+            return "Extraction region Y must lie within world height limits [" + WORLD_Y_LIMIT_MIN + ", "
+                    + WORLD_Y_LIMIT_MAX + "]";
+        }
+        long dx = (long) max[0] - (long) min[0] + 1L;
+        long dy = (long) max[1] - (long) min[1] + 1L;
+        long dz = (long) max[2] - (long) min[2] + 1L;
+        if (dx > MAX_EXTRACT_VOLUME || dy > MAX_EXTRACT_VOLUME || dz > MAX_EXTRACT_VOLUME
+                || dx * dy > MAX_EXTRACT_VOLUME || dx * dy * dz > MAX_EXTRACT_VOLUME) {
+            return "Prefab extraction region " + dx + "x" + dy + "x" + dz + " exceeds max volume " + MAX_EXTRACT_VOLUME
+                    + " blocks; extract a smaller box";
+        }
+        return null;
+    }
+
+    /** True when the inclusive box [min,max] lies fully inside the inclusive box [outerMin,outerMax]. */
+    public static boolean boxContains(int[] outerMin, int[] outerMax, int[] min, int[] max) {
+        if (outerMin == null || outerMax == null || min == null || max == null) {
+            return false;
+        }
+        for (int i = 0; i < 3; i++) {
+            if (min[i] < outerMin[i] || max[i] > outerMax[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Requires the extraction box to lie within the active project bounds or the player's current selection
+     * (either may be {@code null} when unavailable). Returns an error message or {@code null}.
+     */
+    public static String checkExtractAllowed(int[] min, int[] max, int[] projMin, int[] projMax,
+                                             int[] selMin, int[] selMax) {
+        if (boxContains(projMin, projMax, min, max) || boxContains(selMin, selMax, min, max)) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder("Extraction region ").append(fmtBox(min, max))
+                .append(" must lie inside ");
+        if (projMin == null && selMin == null) {
+            return sb.append("the active project bounds or your current selection, but neither is available. ")
+                    .append("Open a project or select the structure first").toString();
+        }
+        boolean first = true;
+        if (projMin != null) {
+            sb.append("the project bounds ").append(fmtBox(projMin, projMax));
+            first = false;
+        }
+        if (selMin != null) {
+            sb.append(first ? "" : " or ").append("your selection ").append(fmtBox(selMin, selMax));
+        }
+        return sb.toString();
+    }
+
+    private static String fmtBox(int[] min, int[] max) {
+        return "[" + min[0] + "," + min[1] + "," + min[2] + "]..[" + max[0] + "," + max[1] + "," + max[2] + "]";
+    }
+
+    private static int clampToInt(long v) {
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, v));
+    }
+
+    /** Result of resolving an extract id + category into a canonical {@code category/slug} id. */
+    public static final class IdResolution {
+        public final String id;
+        public final String category;
+        public final String note;
+
+        IdResolution(String id, String category, String note) {
+            this.id = id;
+            this.category = category;
+            this.note = note;
+        }
+    }
+
+    /**
+     * Canonicalizes an extract id: the category is always the id's first segment. If the id has no category
+     * prefix the {@code category} argument (default custom) is used. Ids with more than two segments are rejected.
+     */
+    public static IdResolution resolveExtractId(String rawId, String rawCategory) {
+        boolean hasCategoryArg = rawCategory != null && !P2SBackport.isBlank(rawCategory);
+        String id = normalizePrefabId(rawId, hasCategoryArg ? rawCategory : "custom");
+        String category = id.substring(0, id.indexOf('/'));
+        String note = null;
+        if (hasCategoryArg && !normalizeCategory(rawCategory).equals(category)) {
+            note = "category '" + normalizeCategory(rawCategory) + "' was ignored: a prefab's category always equals "
+                    + "its id prefix ('" + category + "')";
+        }
+        return new IdResolution(id, category, note);
+    }
+
+    /**
+     * Picks a unique default part name ({@code prefab_<slug>}, {@code prefab_<slug>_2}, ...) that does not collide
+     * with any existing part name.
+     */
+    public static String uniqueDefaultPartName(String prefabId, java.util.Collection<String> existingNames) {
+        String slug = slugify(prefabId == null ? "" : prefabId);
+        String base = "prefab_" + (slug.isEmpty() ? "component" : slug);
+        Set<String> used = new HashSet<>();
+        if (existingNames != null) {
+            for (String n : existingNames) {
+                if (n != null) used.add(n);
+            }
+        }
+        return uniqueKey(base, used);
+    }
+
+    /** Outcome of choosing the target [[part]] name for {@code place_prefab}. */
+    public static final class PartNameDecision {
+        public final String name;
+        public final boolean replace;
+        public final String error;
+
+        PartNameDecision(String name, boolean replace, String error) {
+            this.name = name;
+            this.replace = replace;
+            this.error = error;
+        }
+    }
+
+    /**
+     * Without an explicit name a unique default is generated (never replaces). An explicit name that collides with an
+     * existing part is an error unless {@code replaceExisting} is true.
+     */
+    public static PartNameDecision decidePlacePartName(String prefabId, String explicitName,
+                                                       java.util.Collection<String> existingNames,
+                                                       boolean replaceExisting) {
+        if (explicitName == null || P2SBackport.isBlank(explicitName)) {
+            return new PartNameDecision(uniqueDefaultPartName(prefabId, existingNames), false, null);
+        }
+        String name = explicitName.trim();
+        boolean exists = existingNames != null && existingNames.contains(name);
+        if (exists && !replaceExisting) {
+            return new PartNameDecision(name, false, "Part '" + name + "' already exists in the target file. "
+                    + "Pass replace_existing=true to replace it, or omit part_name to get a unique default name");
+        }
+        return new PartNameDecision(name, exists, null);
+    }
+
+    /** Returns an error listing valid keys when {@code overrideKeys} contains keys absent from {@code palette}. */
+    public static String validatePaletteOverrideKeys(Map<String, String> palette, java.util.Collection<String> overrideKeys) {
+        if (overrideKeys == null || overrideKeys.isEmpty()) {
+            return null;
+        }
+        List<String> unknown = new ArrayList<>();
+        for (String k : overrideKeys) {
+            if (k == null || palette == null || !palette.containsKey(k.trim())) {
+                unknown.add(String.valueOf(k));
+            }
+        }
+        if (unknown.isEmpty()) {
+            return null;
+        }
+        List<String> valid = palette == null ? new ArrayList<String>() : new ArrayList<>(palette.keySet());
+        return "Unknown palette_override key(s) " + unknown + "; valid keys for this prefab: " + valid;
+    }
+
+    /** Splits {@code id[k=v,...]} into its block id (index 0) and bracketed property suffix (index 1, may be empty). */
+    static String[] splitBlockSpec(String spec) {
+        String s = spec == null ? "" : spec.trim();
+        int br = s.indexOf('[');
+        if (br > 0 && s.endsWith("]")) {
+            return new String[]{s.substring(0, br).trim(), s.substring(br)};
+        }
+        return new String[]{s, ""};
     }
 
     private static String rewriteToSemanticBlockExpr(String spec, Map<String, String> blockIdToSemKey) {
@@ -792,6 +1172,11 @@ public final class PrefabEngine {
         return c.isEmpty() ? "custom" : c;
     }
 
+    /**
+     * Canonical prefab id {@code <category>/<slug>}. A bare name gets {@code fallbackCategory} as prefix.
+     *
+     * @throws IllegalArgumentException when the id has more than two path segments
+     */
     public static String normalizePrefabId(String rawId, String fallbackCategory) {
         String cat = normalizeCategory(fallbackCategory);
         if (rawId == null || P2SBackport.isBlank(rawId)) {
@@ -799,11 +1184,17 @@ public final class PrefabEngine {
         }
         String clean = rawId.trim().replace('\\', '/');
         while (clean.startsWith("/")) clean = clean.substring(1);
-        if (clean.endsWith(".toml")) clean = clean.substring(0, clean.length() - 5);
-        String[] segs = clean.split("/");
-        if (segs.length >= 2) {
+        while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+        if (clean.toLowerCase(Locale.ROOT).endsWith(".toml")) clean = clean.substring(0, clean.length() - 5);
+        String[] segs = clean.split("/+");
+        if (segs.length > 2) {
+            throw new IllegalArgumentException("Prefab id '" + rawId.trim() + "' has " + segs.length
+                    + " path segments; use <category>/<name>, e.g. " + normalizeCategory(segs[0]) + "/"
+                    + slugify(segs[segs.length - 1]));
+        }
+        if (segs.length == 2) {
             String c = normalizeCategory(segs[0]);
-            String slug = slugify(segs[segs.length - 1]);
+            String slug = slugify(segs[1]);
             return c + "/" + (slug.isEmpty() ? "prefab" : slug);
         }
         String slug = slugify(clean);
@@ -833,46 +1224,157 @@ public final class PrefabEngine {
         return sb.length() == 0 ? "Prefab" : sb.toString();
     }
 
-    private static String stripInlineComment(String val) {
-        boolean inQuotes = false;
-        boolean escaped = false;
-        for (int i = 0; i < val.length(); i++) {
-            char c = val.charAt(i);
-            if (escaped) {
-                escaped = false;
-                continue;
-            }
-            if (c == '\\' && inQuotes) {
-                escaped = true;
-                continue;
-            }
-            if (c == '"') {
-                inQuotes = !inQuotes;
-            } else if (c == '#' && !inQuotes) {
-                return val.substring(0, i).trim();
-            }
+    private static void applyMetaValue(PrefabMeta meta, String key, String val) {
+        if ("id".equals(key)) {
+            meta.id = unquote(val);
+        } else if ("name".equals(key)) {
+            meta.name = unquote(val);
+        } else if ("category".equals(key)) {
+            meta.category = normalizeCategory(unquote(val));
+        } else if ("description".equals(key)) {
+            meta.description = unquote(val);
+        } else if ("front_facing".equals(key)) {
+            meta.frontFacing = unquote(val);
+        } else if ("tags".equals(key)) {
+            meta.tags = parseStringArray(val);
+        } else if ("size".equals(key)) {
+            int[] arr = parseIntTriple(val);
+            if (arr != null) meta.size = arr;
+        } else if ("anchor".equals(key)) {
+            int[] arr = parseIntTriple(val);
+            if (arr != null) meta.anchor = arr;
         }
-        return val;
     }
 
-    private static String unquote(String val) {
+    /** Net '[' minus ']' depth outside of quoted strings. */
+    private static int bracketDepth(CharSequence s) {
+        int depth = 0;
+        char quote = 0;
+        boolean escaped = false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (quote != 0) {
+                if (escaped) {
+                    escaped = false;
+                } else if (quote == '"' && c == '\\') {
+                    escaped = true;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == '[') {
+                depth++;
+            } else if (c == ']') {
+                depth--;
+            }
+        }
+        return depth;
+    }
+
+    /** Unquotes a TOML basic ("...", with escapes) or literal ('...') string; bare values are returned trimmed. */
+    static String unquote(String val) {
         if (val == null) return "";
         String v = val.trim();
-        if (v.length() >= 2 && ((v.startsWith("\"") && v.endsWith("\"")) || (v.startsWith("'") && v.endsWith("'")))) {
-            v = v.substring(1, v.length() - 1);
+        if (v.length() >= 2 && v.startsWith("'") && v.endsWith("'")) {
+            return v.substring(1, v.length() - 1);
         }
-        return v.replace("\\\"", "\"").replace("\\\\", "\\");
+        if (v.length() >= 2 && v.startsWith("\"") && v.endsWith("\"")) {
+            return unescapeBasic(v.substring(1, v.length() - 1));
+        }
+        return v;
     }
 
-    private static List<String> parseStringArray(String val) {
+    private static String unescapeBasic(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '\\' || i + 1 >= s.length()) {
+                sb.append(c);
+                continue;
+            }
+            char n = s.charAt(++i);
+            switch (n) {
+                case 'n': sb.append('\n'); break;
+                case 't': sb.append('\t'); break;
+                case 'r': sb.append('\r'); break;
+                case 'b': sb.append('\b'); break;
+                case 'f': sb.append('\f'); break;
+                case '"': sb.append('"'); break;
+                case '\\': sb.append('\\'); break;
+                case 'u':
+                    if (i + 4 < s.length()) {
+                        try {
+                            sb.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16));
+                            i += 4;
+                            break;
+                        } catch (NumberFormatException ignored) {
+                            // fall through to literal
+                        }
+                    }
+                    sb.append('\\').append(n);
+                    break;
+                default:
+                    sb.append('\\').append(n);
+                    break;
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Splits the inside of a TOML array on top-level commas, respecting quoted strings. */
+    private static List<String> splitArrayItems(String val) {
         List<String> out = new ArrayList<>();
         if (val == null) return out;
         String v = val.trim();
         if (v.startsWith("[") && v.endsWith("]")) {
-            v = v.substring(1, v.length() - 1).trim();
+            v = v.substring(1, v.length() - 1);
         }
-        if (v.isEmpty()) return out;
-        for (String item : v.split(",")) {
+        StringBuilder cur = new StringBuilder();
+        char quote = 0;
+        boolean escaped = false;
+        int depth = 0;
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (quote != 0) {
+                cur.append(c);
+                if (escaped) {
+                    escaped = false;
+                } else if (quote == '"' && c == '\\') {
+                    escaped = true;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+                cur.append(c);
+            } else if (c == '[') {
+                depth++;
+                cur.append(c);
+            } else if (c == ']') {
+                depth--;
+                cur.append(c);
+            } else if (c == ',' && depth == 0) {
+                out.add(cur.toString().trim());
+                cur.setLength(0);
+            } else {
+                cur.append(c);
+            }
+        }
+        String last = cur.toString().trim();
+        if (!last.isEmpty()) {
+            out.add(last);
+        }
+        return out;
+    }
+
+    static List<String> parseStringArray(String val) {
+        List<String> out = new ArrayList<>();
+        for (String item : splitArrayItems(val)) {
             String s = unquote(item).trim();
             if (!s.isEmpty()) out.add(s);
         }
@@ -881,11 +1383,7 @@ public final class PrefabEngine {
 
     private static int[] parseIntTriple(String val) {
         if (val == null) return null;
-        String v = val.trim();
-        if (v.startsWith("[") && v.endsWith("]")) {
-            v = v.substring(1, v.length() - 1).trim();
-        }
-        String[] parts = v.split(",");
+        String[] parts = splitArrayItems(val).toArray(new String[0]);
         if (parts.length != 3) return null;
         try {
             return new int[]{
@@ -899,7 +1397,8 @@ public final class PrefabEngine {
     }
 
     private static String tomlString(String s) {
-        String safe = s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
+        String safe = s == null ? "" : s.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
         return "\"" + safe + "\"";
     }
 
@@ -920,6 +1419,14 @@ public final class PrefabEngine {
         int y = a != null && a.length == 3 ? a[1] : 0;
         int z = a != null && a.length == 3 ? a[2] : 0;
         return "[" + x + ", " + y + ", " + z + "]";
+    }
+
+    private static String jsonString(JsonObject args, String key) {
+        try {
+            return args != null && args.has(key) && !args.get(key).isJsonNull() ? args.get(key).getAsString() : "";
+        } catch (RuntimeException ex) {
+            return "";
+        }
     }
 
     private static int[] vec(JsonObject args, String key) {

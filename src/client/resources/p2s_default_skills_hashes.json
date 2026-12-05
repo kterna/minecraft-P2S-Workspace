@@ -162,24 +162,12 @@
   "size-planner/SKILL.md": [
     "c9a428a3ca47253d661ee79b9bf2c3b39319d541454cc26c981601da85fa4f84"
   ],
-  "size-planner/subdocs/floor-height.md": [
-    "b1872988ddeab924100ba829da55f64543d82a656e6af640155d187d3a258703"
-  ],
-  "size-planner/subdocs/footprint-presets.md": [
-    "7120a5f8d7d1d061286d2f81b3cd59f83bececde69187c306ffbd02e45a35e06"
-  ],
-  "size-planner/subdocs/proportion-rules.md": [
-    "c623b92abc98cc72265216a45dd62cb38713e935af634986172ec145aa11d0c5"
-  ],
-  "size-planner/subdocs/quick-size-recipes.md": [
-    "47d8b7d4cf810e607d6c4f282ebf91ff016125eb7695ff427d9d248e826a2857"
-  ],
-  "size-planner/subdocs/scaling-and-fit.md": [
-    "e5b0e0117d6f0ba74946757bc453e42435090dc8245622905c04cda7cc3e7d17"
-  ],
-  "size-planner/subdocs/zoning-grids.md": [
-    "6a69ab055bbcfab9a4d0ac2a3a9843eaa756da881f27c5af7f7252097b0f6027"
-  ],
+  "size-planner/subdocs/floor-height.md": [],
+  "size-planner/subdocs/footprint-presets.md": [],
+  "size-planner/subdocs/proportion-rules.md": [],
+  "size-planner/subdocs/quick-size-recipes.md": [],
+  "size-planner/subdocs/scaling-and-fit.md": [],
+  "size-planner/subdocs/zoning-grids.md": [],
   "style-knowledge/SKILL.md": [
     "86c21ee09a85ff1a9617c7d31b8187ffe58a247dfc6ee09746e634d3982d1981"
   ],
@@ -293,22 +281,15 @@
     "61eb9c086dfd35a21fdaf7cabfbc25493873f4e973ec02160602cab9e6865a48",
     "4b7b7aa465a4079ff8915ab181a854dbc129fd6b122d1ffb29bb964b57f9c9f5"
   ],
-  "style-knowledge/subdocs/type-landscape.md": [
-    "6cc1ab07489a1a1322b30ddfc3837825c0faac268444f2a80ac5937a7c616a0f"
-  ],
-  "style-knowledge/subdocs/type-statue.md": [
-    "fced004df9e2f90a381fb86eed1dac3cc11da66c0bfa65d54ee6120e8d909c65"
-  ],
-  "style-knowledge/subdocs/type-vehicle.md": [
-    "be518045c19827b101f93374689e1a4e328a88f12ce857f3cb8a5dfb1ea25c5c"
-  ],
+  "style-knowledge/subdocs/type-landscape.md": [],
+  "style-knowledge/subdocs/type-statue.md": [],
+  "style-knowledge/subdocs/type-vehicle.md": [],
   "style-knowledge/subdocs/underwater-atlantis.md": [
     "adad9d522a39e8c3fd45a0ff85fa405a909355d2e3abf3e02d2407de1c974551",
     "b03295cc33fe8d3f52f2273e43d4bff3a8b377d6f56acd187716a1a65323c55e",
     "3476bfba6a91274df2614df0dfd0cae086e7c436d830a7278012826748fef746"
   ],
   "subagent-orchestrator/SKILL.md": [
-    "a9732ddcf1489ab765e923f790b62ed36646db9808f93617c2c82dec7597897c",
-    "207a284ab07fbc5f9c3f00da13c4b17d0b892352c89fb8c203b0c57b7bb1f420"
+    "a9732ddcf1489ab765e923f790b62ed36646db9808f93617c2c82dec7597897c"
   ]
 }

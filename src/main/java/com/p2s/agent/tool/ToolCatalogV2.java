@@ -193,15 +193,16 @@ public final class ToolCatalogV2 {
                         + "  \"id\":{\"type\":\"string\",\"description\":\"Prefab id, e.g. windows/medieval-bay-window.\"}},\n"
                         + " \"required\":[\"id\"],\"additionalProperties\":false}");
         add(tools, "extract_prefab", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
-                "Extract an existing in-world structure (from/to world coords, or current selection/project bounds) into a reusable semantic-palette prefab TOML saved in the player's Prefab Library. Air blocks are omitted and coordinates are normalized to (0,0,0).",
+                "Extract an existing in-world structure (from/to world coords, or current selection/project bounds) into a reusable semantic-palette prefab TOML saved in the player's Prefab Library. The region must lie inside the active project bounds or the player's current selection (max 32768 blocks). Air blocks are omitted, coordinates are normalized to (0,0,0), and full block states are preserved. The id is <category>/<name>; its first segment is the category. Existing ids are not replaced unless overwrite=true, and built-in prefab ids can never be overwritten. front_facing is author-declared and is not inferred by extraction.",
                 "{\"type\":\"object\",\"properties\":{\n"
-                        + "  \"id\":{\"type\":\"string\",\"description\":\"Prefab id (e.g. custom/gothic-window or windows/my-bay).\"},\n"
+                        + "  \"id\":{\"type\":\"string\",\"description\":\"Prefab id <category>/<name> (e.g. custom/gothic-window or windows/my-bay). At most two segments; a bare name is prefixed with category.\"},\n"
                         + "  \"name\":{\"type\":\"string\",\"description\":\"Human-readable prefab display name.\"},\n"
-                        + "  \"category\":{\"type\":\"string\",\"description\":\"Category folder (windows, doors, roofs, lamps, fences, furniture, gates, custom).\"},\n"
+                        + "  \"category\":{\"type\":\"string\",\"description\":\"Category folder (windows, doors, roofs, lamps, fences, furniture, gates, custom). Only used when id has no category prefix; otherwise the id prefix wins.\"},\n"
                         + "  \"description\":{\"type\":\"string\",\"description\":\"Short description of the component.\"},\n"
                         + "  \"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\n"
                         + "  \"from\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional world [x, y, z] start.\"},\n"
-                        + "  \"to\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional world [x, y, z] end.\"}},\n"
+                        + "  \"to\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional world [x, y, z] end.\"},\n"
+                        + "  \"overwrite\":{\"type\":\"boolean\",\"description\":\"Replace an existing non-built-in prefab with the same id. Default false.\"}},\n"
                         + " \"required\":[\"id\"],\"additionalProperties\":false}");
         add(tools, "place_prefab", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
                 "Stamp a reusable prefab into a workspace TOML file at workspace-relative coordinates with optional Y rotation (0/90/180/270), mirroring (x/z), and semantic palette_override. Automatically transforms all directional BlockStates via Minecraft's native rotation/mirror engine and applies directly with full Undo & Checkpoint support.",
@@ -211,8 +212,9 @@ public final class ToolCatalogV2 {
                         + "  \"at\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Workspace-relative [x, y, z] where the prefab anchor is placed.\"},\n"
                         + "  \"rotate\":{\"type\":\"integer\",\"enum\":[0,90,180,270],\"description\":\"Clockwise Y rotation in degrees. Default 0.\"},\n"
                         + "  \"mirror\":{\"type\":\"string\",\"enum\":[\"none\",\"x\",\"z\"],\"description\":\"Optional horizontal mirror before rotation. Default none.\"},\n"
-                        + "  \"palette_override\":{\"type\":\"object\",\"description\":\"Optional map overriding semantic palette keys, e.g. {\\\"frame\\\":\\\"minecraft:dark_oak_log\\\",\\\"sill\\\":\\\"minecraft:oak_stairs\\\"}.\"},\n"
-                        + "  \"part_name\":{\"type\":\"string\",\"description\":\"Optional [[part]] name in target_path (defaults to prefab_<slug>).\"},\n"
+                        + "  \"palette_override\":{\"type\":\"object\",\"description\":\"Optional map overriding this prefab's own semantic palette keys (unknown keys are rejected), e.g. {\\\"frame\\\":\\\"minecraft:dark_oak_log\\\",\\\"sill\\\":\\\"minecraft:oak_stairs\\\"}. A bare block id keeps the original properties the new block supports; unsupported ones are dropped with a warning.\"},\n"
+                        + "  \"part_name\":{\"type\":\"string\",\"description\":\"Optional [[part]] name in target_path. Defaults to a unique prefab_<slug>, prefab_<slug>_2, ... so repeated stamps never replace each other. An explicit name that already exists is an error unless replace_existing=true.\"},\n"
+                        + "  \"replace_existing\":{\"type\":\"boolean\",\"description\":\"Allow an explicit part_name to replace the existing part of that name. Default false.\"},\n"
                         + "  \"priority\":{\"type\":\"integer\",\"description\":\"Optional part priority (default 20).\"}},\n"
                         + " \"required\":[\"id\",\"target_path\",\"at\"],\"additionalProperties\":false}");
         tools.put("search_block_ids", ToolCatalog.find("search_block_ids"));
@@ -308,31 +310,31 @@ public final class ToolCatalogV2 {
                         + " \"additionalProperties\":false}");
         add(tools, "memory_upsert", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
                 "Create or update one concise persistent memory entry injected into the system prompt across sessions and compaction. "
-                        + "Use primarily for knowledge-base index pointers (e.g. 'roof-stairs -> skills/component-library/subdocs/roofs.md'), "
+                        + "Use primarily for knowledge-base index pointers (e.g. 'roof-stairs -> skills/component-library/subdocs/roof-gable.md'), "
                         + "skill usage notes, stable player preferences, or durable cross-session project decisions. "
-                        + "Do NOT store long Minecraft mechanics, raw tool output, transient progress, or attempt to edit player-only global rules.",
+                        + "An existing entry with the same key is updated in place; when the bucket exceeds its cap the least recently updated entries are evicted. Do NOT store long Minecraft mechanics, raw tool output, transient progress, or attempt to edit player-only global rules.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"scope\":{\"type\":\"string\",\"enum\":[\"global\",\"project\"],\"description\":\"global (cross-project index, skill usage, or player preference) or project (durable fact for this project only). Default global.\"},\n"
-                        + "  \"key\":{\"type\":\"string\",\"description\":\"Short stable slug key, e.g. idx-roof-stairs, idx-agriculture, pref-roof-style.\"},\n"
+                        + "  \"key\":{\"type\":\"string\",\"description\":\"Short stable slug key (lowercase a-z, 0-9, '-', '_', '.', ':', '/'; max 64 chars), e.g. idx-roof-stairs, idx-agriculture, pref-roof-style. Reuse the same key to update an entry.\"},\n"
                         + "  \"value\":{\"type\":\"string\",\"description\":\"Single concise sentence (<= 240 chars) including skill subdoc path when indexing knowledge.\"}},\n"
                         + " \"required\":[\"key\",\"value\"],\"additionalProperties\":false}");
         add(tools, "memory_remove", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
-                "Remove an obsolete or incorrect persistent memory entry by key (or exact text).",
+                "Remove an obsolete or incorrect persistent memory entry by key. The exact entry text is only matched when the argument is not the key of any entry.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"scope\":{\"type\":\"string\",\"enum\":[\"global\",\"project\"],\"description\":\"Memory bucket scope. Default global.\"},\n"
-                        + "  \"key\":{\"type\":\"string\",\"description\":\"The memory key (or exact text) to remove.\"}},\n"
+                        + "  \"key\":{\"type\":\"string\",\"description\":\"The memory key to remove (exact entry text is accepted as a fallback when no key matches).\"}},\n"
                         + " \"required\":[\"key\"],\"additionalProperties\":false}");
         add(tools, "skill_upsert_subdoc", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
                 "Create or update a categorized skill knowledge subdoc under skills/<skill_id>/subdocs/<topic>.md following Skills YAML frontmatter + Markdown format. "
-                        + "Use after verifying a building correction (e.g. roof stair facing -> component-library/subdocs/roofs.md) or when recording reusable Minecraft mechanics (e.g. sugar cane placement -> mc-mechanics/subdocs/agriculture.md). "
-                        + "Prefer mode='append' to preserve existing notes, or read the existing subdoc first before mode='replace'. Creates skills/<skill_id>/SKILL.md if skill_id is a new custom skill. Never modifies SKILL.md of existing skills or player-only global rules.",
+                        + "Use after verifying a building correction (e.g. roof stair facing -> component-library/subdocs/roof-gable.md) or when recording reusable Minecraft mechanics (e.g. sugar cane placement -> mc-mechanics/subdocs/agriculture.md). "
+                        + "Prefer mode='append' to preserve existing notes (a duplicate block is reported as unchanged; frontmatter in appended content is stripped), or read the existing subdoc first before mode='replace'. Built-in default subdocs reject mode='replace'; append to them or write a new subdoc instead. The path must stay under subdocs/. Creates skills/<skill_id>/SKILL.md if skill_id is a new custom skill. Never modifies SKILL.md of existing skills or player-only global rules.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"skill_id\":{\"type\":\"string\",\"description\":\"Target skill directory slug (lowercase a-z, 0-9, '-', '_'), e.g. component-library or mc-mechanics.\"},\n"
-                        + "  \"path\":{\"type\":\"string\",\"description\":\"Subdoc path under subdocs/, e.g. subdocs/roofs.md or subdocs/agriculture.md.\"},\n"
+                        + "  \"path\":{\"type\":\"string\",\"description\":\"Subdoc path under subdocs/, e.g. subdocs/roof-notes.md or subdocs/agriculture.md ('..' segments may not leave subdocs/).\"},\n"
                         + "  \"name\":{\"type\":\"string\",\"description\":\"Short human-readable subdoc title.\"},\n"
                         + "  \"description\":{\"type\":\"string\",\"description\":\"One-line summary of when to consult this subdoc.\"},\n"
                         + "  \"content\":{\"type\":\"string\",\"description\":\"Concise, reusable Markdown rules/examples to store.\"},\n"
-                        + "  \"mode\":{\"type\":\"string\",\"enum\":[\"append\",\"replace\"],\"description\":\"append (default, safe additive update) or replace (after reading existing file).\"},\n"
+                        + "  \"mode\":{\"type\":\"string\",\"enum\":[\"append\",\"replace\"],\"description\":\"append (default, safe additive update) or replace (after reading existing file; keeps the existing name/description when omitted; not allowed on built-in default subdocs).\"},\n"
                         + "  \"skill_name\":{\"type\":\"string\",\"description\":\"Optional display name when creating a brand-new custom skill.\"},\n"
                         + "  \"skill_description\":{\"type\":\"string\",\"description\":\"Optional description when creating a brand-new custom skill.\"}},\n"
                         + " \"required\":[\"skill_id\",\"path\",\"content\"],\"additionalProperties\":false}");

@@ -6,6 +6,8 @@ import com.p2s.store.MemoryStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -139,5 +141,59 @@ class ClientPersistentMemoryManagerTest {
         assertFalse(result.changed());
         assertEquals(0, calls.get());
         assertFalse(result.promptSnapshot().hasContent());
+    }
+
+    @Test
+    void keyedEntriesRoundTripAndConcurrentEditsSurviveWriteBack(@TempDir Path memoryRoot) throws Exception {
+        MemoryStore.upsertGlobal(memoryRoot, "idx-roof", "roof stair rules -> skills/component-library/subdocs/roof-gable.md", 8);
+        MemoryStore.upsertGlobal(memoryRoot, "", "Obsolete preference", 8);
+        ClientPersistentMemoryManager.UpdateInput input = new ClientPersistentMemoryManager.UpdateInput(
+                "", "", "", "", "Use birch for interiors from now on.", "Noted.");
+
+        String response = "{\"global_memories\":["
+                + "\"[idx-roof] roof stair rules -> skills/component-library/subdocs/roof-gable.md\","
+                + "\"Prefer birch for interiors\"],"
+                + "\"project_memories\":[],\"summary\":\"ok\"}";
+        ClientPersistentMemoryManager.UpdateResult result = ClientPersistentMemoryManager.updateFromTurn(
+                input, sampleConfig(), 30L, memoryRoot, 8, 8,
+                (messages, cfg, signal) -> {
+                    assertTrue(messages.get(1).get("content").getAsString()
+                            .contains("[idx-roof] roof stair rules -> skills/component-library/subdocs/roof-gable.md"));
+                    // Player edits memory while the extraction request is in flight.
+                    MemoryStore.upsertGlobal(memoryRoot, "manual", "Player added this during the request", 8);
+                    return response;
+                });
+
+        assertTrue(result.changed());
+        List<MemoryStore.MemoryEntry> entries = MemoryStore.load(memoryRoot, "").globalEntries();
+        MemoryStore.MemoryEntry roof = entries.stream().filter(e -> "idx-roof".equals(e.key())).findFirst().orElse(null);
+        assertNotNull(roof, "keyed entry must keep its key");
+        assertFalse(roof.text().startsWith("["), roof.text());
+        assertTrue(entries.stream().anyMatch(e -> "manual".equals(e.key())), "concurrent manual edit must survive");
+        assertTrue(entries.stream().anyMatch(e -> e.text().equals("Prefer birch for interiors")));
+        assertFalse(entries.stream().anyMatch(e -> e.text().equals("Obsolete preference")), "dropped entry is removed");
+        assertEquals(3, entries.size());
+    }
+
+    @Test
+    void promptSnapshotKeepsFullTextAndPrefersMostRecentEntries(@TempDir Path memoryRoot) throws Exception {
+        StringBuilder longText = new StringBuilder("Roof rule");
+        while (longText.length() < 150) {
+            longText.append(" detail");
+        }
+        longText.append(" -> skills/component-library/subdocs/roof-gable.md");
+        String text = longText.toString();
+        assertTrue(text.length() <= MemoryStore.MAX_ENTRY_TEXT_LENGTH);
+        Files.createDirectories(memoryRoot);
+        Files.write(memoryRoot.resolve("global.json"), ("{\"entries\":["
+                + "{\"key\":\"old\",\"text\":\"oldest entry\",\"createdAt\":1,\"updatedAt\":10},"
+                + "{\"key\":\"idx-a-very-long-key-name\",\"text\":\"" + text + "\",\"createdAt\":2,\"updatedAt\":30},"
+                + "{\"key\":\"mid\",\"text\":\"middle entry\",\"createdAt\":3,\"updatedAt\":20}]}").getBytes(StandardCharsets.UTF_8));
+
+        ClientPersistentMemoryManager.PromptSnapshot snap = ClientPersistentMemoryManager.loadPromptSnapshot(memoryRoot, "", 2, 2);
+        assertEquals(2, snap.globalMemories().size());
+        assertTrue(snap.systemMessage().contains("[idx-a-very-long-key-name] " + text), snap.systemMessage());
+        assertTrue(snap.systemMessage().contains("middle entry"));
+        assertFalse(snap.systemMessage().contains("oldest entry"));
     }
 }

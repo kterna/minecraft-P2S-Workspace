@@ -44,7 +44,7 @@ P2S Workspace 是一个把 Minecraft 结构编辑做成“聊天式工作流”�
 
 ### 4. Agent 的工具
 
-- Agent 通过一套虚拟文件读写项目：`workspace/` 是工作区文件，`skills/`、`agents/` 是只读参考资料。
+- Agent 通过一套虚拟文件读写项目：`workspace/` 是工作区文件，`skills/`、`agents/` 是参考资料，只能用 `read`/`grep` 等读取，不能用普通写入工具修改。
 - 它可以写脚本：用 JavaScript 一次完成很多查找、计算出曲面形状，或者用类 bash 命令批量替换文本。
 - 所有通过校验的工作区写入（`write`、`edit`、`set_part`、`script`、`sh`、`propose_patch`）都会直接提交并即时应用到世界，同时自动写入组合感知的撤销栈与检查点。
 - 想用旧的工具集，在 `config/p2s_client.json` 里设置 `"toolset": "legacy"`。
@@ -52,7 +52,16 @@ P2S Workspace 是一个把 Minecraft 结构编辑做成“聊天式工作流”�
 - 多个 Agent 分工时，可让子任务独占指定文件。规划用的 `general-planner` 只读，负责写文件的 `patch-planner` 可以直接执行最小改动。运行中的子任务可等待或停止。
 - 整份覆盖已有文件前，先读当前版本，或明确提供其版本号。创建 TOML 文件时，头部的 `origin` 使用世界坐标，动作中的坐标相对于文件原点；`size` 和原点要落在项目选区内。
 
-### 5. 会话恢复与检查点
+### 5. 知识库：Skills、持久记忆与预制件
+
+在 Studio 左侧导航打开「知识库」，也可以在聊天中输入 `/skills`、`/memory`。
+
+- **Skills**：按技能浏览、编辑 `SKILL.md` 和 `subdocs/` 子文档。有未保存的修改时，切换文档、离开知识库或关闭工作台都会先询问保存、放弃或取消；Agent 在你编辑期间改了同一文件时，会提示重新加载或保留你的版本。内置 Skill 和子文档只能「隐藏」，可以随时「恢复默认」。
+- **持久记忆**：分「全局记忆」和「项目记忆」两组，每组显示容量进度。每条记忆显示全文、来源（Agent、我、自动提取）和更新时间，可以直接编辑内容、标签，或在全局和项目之间移动。记忆中的 `skills/…/xxx.md` 路径可点击跳转到对应文档，目标不存在时会标红。启用时，每组最近更新的条目（默认全局 16 条、项目 24 条，上限 64）会注入 Agent 提示词；写满后淘汰最久未更新的条目，并告诉你和 Agent 淘汰了哪条。聊天中输入 `/remember <内容>` 可快速添加。
+- **Agent 维护知识**：开启持久记忆时，主 Agent 可以用 `memory_upsert` / `memory_remove` 维护记忆，用 `skill_upsert_subdoc` 把纠错经验写进 Skill 子文档。内置子文档只能追加、不能整篇替换；子 Agent 和脚本只能读取。
+- **预制件库**：内置窗、门、屋架、路灯等模块，Agent 可用 `list_prefabs` / `read_prefab` 查找，用 `place_prefab` 放进工作区文件（支持旋转、镜像、`palette_override` 换材质；同一预制件多次放置会自动生成不重名的部件，覆盖已有部件需显式传 `replace_existing`）。`extract_prefab` 可把项目或选区内的现成建筑提取为预制件，保留完整方块状态；已有 id 需传 `overwrite` 才会覆盖，内置预制件不会被 Agent 覆盖。删除内置预制件只是隐藏，可在知识库中恢复。
+
+### 6. 会话恢复与检查点
 
 - 会话存档保留完整对话、工具和审批结果。压缩只影响发送给模型的内容。默认模型窗口为 128000 token，尽量保留最近 20000 token 和第一条任务。可以在 LLM 设置里按实际模型窗口调整，也可以在聊天面板手动压缩。
 - LLM 设置中的「额外指令」填写你对建筑风格或协作的要求；工具说明由模组提供。旧配置会自动识别已知默认提示词。
@@ -60,7 +69,7 @@ P2S Workspace 是一个把 Minecraft 结构编辑做成“聊天式工作流”�
 - 可以创建检查点，便于在多个版本之间来回试验。
 - 适合用来做“先试一个方案，不满意再回滚”的迭代工作流。
 
-### 6. 导出测试记录
+### 7. 导出测试记录
 
 打开项目和会话，在聊天面板点「导出诊断」，也可以在游戏聊天中输入 `/p2s export`。完成后聊天会显示 ZIP 的绝对路径，位于当前游戏运行目录的 `config/p2s_exports/`。用 IDEA 启动时直接按消息里的路径找即可。
 
@@ -111,7 +120,8 @@ Google Gemini、Vertex、Bedrock 等连接的地址、鉴权和各协议支持�
 - `config/p2s_sessions_v2/`
 - `config/p2s_memories_v1/`
 - `config/p2s_images_v1/`
-- `config/p2s_skills/`
+- `config/p2s_skills/`（含 `hidden_defaults.json`：被隐藏的内置 Skill）
+- `config/p2s_prefabs/`（含 `hidden_defaults.json`：被隐藏的内置预制件）
 - `config/p2s_storage/`
 
 ## 常见问题

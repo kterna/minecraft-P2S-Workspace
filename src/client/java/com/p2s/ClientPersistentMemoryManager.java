@@ -16,12 +16,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class ClientPersistentMemoryManager {
     static final String MEMORY_SYSTEM_MARKER = "[P2S_PERSISTENT_MEMORY]";
 
     private static final String MEMORY_SYSTEM_PREFIX = "These durable memories are injected into the system prompt across session restore and context compaction. They primarily hold knowledge-base index pointers (topic -> skills/...), custom skill usage notes, stable player preferences, and durable project facts. Global rules in player settings are player-only; detailed Minecraft mechanics and building procedures belong in skills/<id>/subdocs/*.md and should be queried on demand via ls/find/grep/read.";
-    private static final int MAX_MEMORY_TEXT_LENGTH = 240;
+    private static final int MAX_MEMORY_TEXT_LENGTH = MemoryStore.MAX_ENTRY_TEXT_LENGTH;
+    private static final Pattern KEYED_LINE = Pattern.compile("^\\[([A-Za-z0-9_.:/-]{1,64})\\]\\s*(.+)$");
     private static final int MAX_TURN_TEXT_LENGTH = 4_000;
 
     @FunctionalInterface
@@ -142,8 +145,15 @@ final class ClientPersistentMemoryManager {
 
     static PromptSnapshot loadPromptSnapshot(Path memoryRoot, String projectId, int maxGlobal, int maxProject) {
         MemoryStore.MemorySnapshot snapshot = MemoryStore.load(memoryRoot, projectId);
-        List<String> global = normalizeMemories(texts(snapshot.globalEntries()), maxGlobal);
-        List<String> project = normalizeMemories(texts(snapshot.projectEntries()), maxProject);
+        return snapshotOf(
+                selectMostRecent(snapshot.globalEntries(), MemoryStore.clampCap(maxGlobal)),
+                selectMostRecent(snapshot.projectEntries(), MemoryStore.clampCap(maxProject))
+        );
+    }
+
+    private static PromptSnapshot snapshotOf(List<MemoryStore.MemoryEntry> globalEntries, List<MemoryStore.MemoryEntry> projectEntries) {
+        List<String> global = displayLines(globalEntries);
+        List<String> project = displayLines(projectEntries);
         return new PromptSnapshot(global, project, buildSystemMessage(global, project));
     }
 
@@ -179,10 +189,20 @@ final class ClientPersistentMemoryManager {
             return new UpdateResult(false, loadPromptSnapshot(memoryRoot, input.projectId(), maxGlobal, maxProject), "");
         }
 
-        PromptSnapshot current = loadPromptSnapshot(memoryRoot, input.projectId(), maxGlobal, maxProject);
+        int capGlobal = MemoryStore.clampCap(maxGlobal);
+        int capProject = MemoryStore.clampCap(maxProject);
+        boolean hasProject = !P2SBackport.isBlank(input.projectId());
+        // The exact entries the model sees; the write-back only applies the delta relative to this snapshot.
+        MemoryStore.MemorySnapshot stored = MemoryStore.load(memoryRoot, input.projectId());
+        List<MemoryStore.MemoryEntry> seenGlobal = selectMostRecent(stored.globalEntries(), capGlobal);
+        List<MemoryStore.MemoryEntry> seenProject = hasProject
+                ? selectMostRecent(stored.projectEntries(), capProject)
+                : Collections.<MemoryStore.MemoryEntry>emptyList();
+        PromptSnapshot current = snapshotOf(seenGlobal, seenProject);
+
         List<JsonObject> messages = new ArrayList<>();
         messages.add(buildMessage("system", buildExtractionSystemPrompt()));
-        messages.add(buildMessage("user", buildExtractionUserPrompt(input, current, maxGlobal, maxProject)));
+        messages.add(buildMessage("user", buildExtractionUserPrompt(input, current, capGlobal, capProject)));
 
         int requestTimeout = (int) Math.max(1L, Math.min(Integer.MAX_VALUE, timeoutSeconds));
         String raw = completer.complete(messages, config.withTimeoutSeconds(requestTimeout), AbortSignal.none());
@@ -192,24 +212,119 @@ final class ClientPersistentMemoryManager {
             return new UpdateResult(false, current, "");
         }
 
-        List<String> nextGlobal = normalizeMemories(payload.globalMemories(), maxGlobal);
-        List<String> nextProject = P2SBackport.isBlank(input.projectId())
-                ? Collections.emptyList()
-                : normalizeMemories(payload.projectMemories(), maxProject);
-
-        boolean changed = !sameMemories(current.globalMemories(), nextGlobal)
-                || !sameMemories(current.projectMemories(), nextProject);
+        List<MemoryStore.MemoryEntry> nextGlobal = parseMemoryLines(payload.globalMemories(), capGlobal);
+        Delta globalDelta = computeDelta(seenGlobal, nextGlobal);
+        boolean changed = false;
+        if (!globalDelta.isEmpty()) {
+            changed = MemoryStore.applyGlobalDelta(memoryRoot, globalDelta.removals, globalDelta.upserts, capGlobal);
+        }
+        if (hasProject) {
+            List<MemoryStore.MemoryEntry> nextProject = parseMemoryLines(payload.projectMemories(), capProject);
+            Delta projectDelta = computeDelta(seenProject, nextProject);
+            if (!projectDelta.isEmpty()) {
+                changed |= MemoryStore.applyProjectDelta(
+                        memoryRoot, input.projectId(), projectDelta.removals, projectDelta.upserts, capProject);
+            }
+        }
         if (!changed) {
             return new UpdateResult(false, current, normalizeSummary(payload.summary()));
         }
 
-        MemoryStore.replaceGlobal(memoryRoot, nextGlobal);
-        if (!P2SBackport.isBlank(input.projectId())) {
-            MemoryStore.replaceProject(memoryRoot, input.projectId(), nextProject);
-        }
-
         PromptSnapshot updated = loadPromptSnapshot(memoryRoot, input.projectId(), maxGlobal, maxProject);
         return new UpdateResult(true, updated, normalizeSummary(payload.summary()));
+    }
+
+    /** Additions/updates and removals the model made relative to the entries it was shown. */
+    private static final class Delta {
+        final List<MemoryStore.MemoryEntry> removals = new ArrayList<>();
+        final List<MemoryStore.MemoryEntry> upserts = new ArrayList<>();
+
+        boolean isEmpty() {
+            return removals.isEmpty() && upserts.isEmpty();
+        }
+    }
+
+    private static Delta computeDelta(List<MemoryStore.MemoryEntry> seen, List<MemoryStore.MemoryEntry> next) {
+        Delta delta = new Delta();
+        boolean[] kept = new boolean[seen.size()];
+        for (MemoryStore.MemoryEntry item : next) {
+            int match = -1;
+            boolean keyed = !P2SBackport.isBlank(item.key());
+            for (int i = 0; i < seen.size() && match < 0; i++) {
+                if (kept[i]) {
+                    continue;
+                }
+                MemoryStore.MemoryEntry e = seen.get(i);
+                if (keyed && item.key().equalsIgnoreCase(e.key())) {
+                    match = i;
+                }
+            }
+            for (int i = 0; i < seen.size() && match < 0; i++) {
+                if (!kept[i] && sameText(seen.get(i).text(), item.text())) {
+                    match = i;
+                }
+            }
+            if (match < 0) {
+                delta.upserts.add(item);
+                continue;
+            }
+            kept[match] = true;
+            MemoryStore.MemoryEntry e = seen.get(match);
+            if (!sameText(e.text(), item.text())) {
+                if (!P2SBackport.isBlank(e.key())) {
+                    delta.upserts.add(new MemoryStore.MemoryEntry(e.key(), item.text(), 0L, 0L));
+                } else {
+                    delta.removals.add(e);
+                    delta.upserts.add(item);
+                }
+            }
+        }
+        for (int i = 0; i < seen.size(); i++) {
+            if (!kept[i]) {
+                delta.removals.add(seen.get(i));
+            }
+        }
+        return delta;
+    }
+
+    private static boolean sameText(String a, String b) {
+        return normalizeMemoryText(a).equalsIgnoreCase(normalizeMemoryText(b));
+    }
+
+    /** Keeps the {@code max} most recently updated entries, preserving their stored order. */
+    static List<MemoryStore.MemoryEntry> selectMostRecent(List<MemoryStore.MemoryEntry> entries, int max) {
+        List<MemoryStore.MemoryEntry> valid = new ArrayList<>();
+        if (entries != null) {
+            for (MemoryStore.MemoryEntry entry : entries) {
+                if (entry != null && !P2SBackport.isBlank(entry.text())) {
+                    valid.add(entry);
+                }
+            }
+        }
+        int cap = Math.max(1, max);
+        if (valid.size() <= cap) {
+            return valid;
+        }
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < valid.size(); i++) {
+            order.add(i);
+        }
+        final List<MemoryStore.MemoryEntry> source = valid;
+        order.sort((a, b) -> {
+            int byRecency = Long.compare(recency(source.get(b)), recency(source.get(a)));
+            return byRecency != 0 ? byRecency : Integer.compare(b, a);
+        });
+        List<Integer> chosen = new ArrayList<>(order.subList(0, cap));
+        Collections.sort(chosen);
+        List<MemoryStore.MemoryEntry> result = new ArrayList<>(cap);
+        for (int idx : chosen) {
+            result.add(valid.get(idx));
+        }
+        return result;
+    }
+
+    private static long recency(MemoryStore.MemoryEntry entry) {
+        return entry.updatedAt() > 0 ? entry.updatedAt() : entry.createdAt();
     }
 
     private static String buildExtractionSystemPrompt() {
@@ -232,6 +347,7 @@ final class ClientPersistentMemoryManager {
                 + "- secrets, tokens, or credentials\n"
                 + "\n"
                 + "If a new fact conflicts with an old memory, replace the old memory.\n"
+                + "Existing memories written as \"[key] text\" are keyed index entries: keep the \"[key] \" prefix unchanged when you keep or update them.\n"
                 + "Return strict JSON only, with this exact shape:\n"
                 + "{\n"
                 + "  \"global_memories\": [\"...\"],\n"
@@ -349,7 +465,7 @@ final class ClientPersistentMemoryManager {
         return values;
     }
 
-    private static List<String> texts(List<MemoryStore.MemoryEntry> entries) {
+    private static List<String> displayLines(List<MemoryStore.MemoryEntry> entries) {
         List<String> values = new ArrayList<>();
         if (entries == null) {
             return values;
@@ -358,26 +474,38 @@ final class ClientPersistentMemoryManager {
             if (entry == null || P2SBackport.isBlank(entry.text())) {
                 continue;
             }
+            // MemoryStore already bounds the text; never truncate here or trailing skills/ paths get cut off.
             if (!P2SBackport.isBlank(entry.key())) {
                 values.add("[" + entry.key() + "] " + entry.text());
             } else {
                 values.add(entry.text());
             }
         }
-        return values;
+        return P2SBackport.listCopyOf(values);
     }
 
-    private static List<String> normalizeMemories(List<String> memories, int maxEntries) {
-        Map<String, String> deduped = new LinkedHashMap<>();
+    /** Parses model output lines, splitting a leading "[key] " prefix back into the entry key. */
+    static List<MemoryStore.MemoryEntry> parseMemoryLines(List<String> memories, int maxEntries) {
+        Map<String, MemoryStore.MemoryEntry> deduped = new LinkedHashMap<>();
         if (memories != null) {
             for (String memory : memories) {
                 String normalized = normalizeMemoryText(memory);
                 if (P2SBackport.isBlank(normalized)) {
                     continue;
                 }
-                String key = normalized.toLowerCase(Locale.ROOT);
-                if (!deduped.containsKey(key)) {
-                    deduped.put(key, normalized);
+                String key = "";
+                Matcher matcher = KEYED_LINE.matcher(normalized);
+                if (matcher.matches()) {
+                    key = matcher.group(1).trim().toLowerCase(Locale.ROOT);
+                    normalized = normalizeMemoryText(matcher.group(2));
+                    if (P2SBackport.isBlank(normalized)) {
+                        continue;
+                    }
+                }
+                String text = clampMemoryText(normalized);
+                String dedupeKey = text.toLowerCase(Locale.ROOT);
+                if (!deduped.containsKey(dedupeKey)) {
+                    deduped.put(dedupeKey, new MemoryStore.MemoryEntry(key, text, 0L, 0L));
                 }
                 if (deduped.size() >= Math.max(1, maxEntries)) {
                     break;
@@ -393,26 +521,16 @@ final class ClientPersistentMemoryManager {
         }
         String normalized = text.replace("\r\n", "\n").replace('\r', '\n').trim();
         normalized = normalized.replaceAll("[\\t\\n ]+", " ");
-        normalized = normalized.replaceAll("^[\\-•*\\d.()\\s]+", "");
-        normalized = normalized.trim();
-        if (normalized.length() > MAX_MEMORY_TEXT_LENGTH) {
-            normalized = normalized.substring(0, MAX_MEMORY_TEXT_LENGTH - 3).trim() + "...";
-        }
-        return normalized;
+        // Strip only a genuine list marker; "2x2 window" or "1.21 rules" must keep their leading digits.
+        normalized = normalized.replaceFirst("^(?:[-•*]\\s+|\\d+[.)]\\s+)", "");
+        return normalized.trim();
     }
 
-    private static boolean sameMemories(List<String> left, List<String> right) {
-        List<String> a = left == null ? Collections.emptyList() : left;
-        List<String> b = right == null ? Collections.emptyList() : right;
-        if (a.size() != b.size()) {
-            return false;
+    private static String clampMemoryText(String text) {
+        if (text.length() > MAX_MEMORY_TEXT_LENGTH) {
+            return text.substring(0, MAX_MEMORY_TEXT_LENGTH - 3).trim() + "...";
         }
-        for (int i = 0; i < a.size(); i++) {
-            if (!normalizeMemoryText(a.get(i)).equalsIgnoreCase(normalizeMemoryText(b.get(i)))) {
-                return false;
-            }
-        }
-        return true;
+        return text;
     }
 
     private static JsonObject buildMessage(String role, String content) {

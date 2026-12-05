@@ -19,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -30,15 +31,44 @@ public final class SkillStore {
     private static final String SKILL_FILE_NAME = "SKILL.md";
     private static final String ACTIVE_FILE_NAME = "active.json";
     private static final List<DefaultSkillTemplate> DEFAULT_SKILL_TEMPLATES = com.p2s.P2SBackport.listOf(new DefaultSkillTemplate("default-builder", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/default-builder/SKILL.md"))), new DefaultSkillTemplate("size-planner", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/size-planner/SKILL.md"), new TemplateFile("subdocs/footprint-presets.md", "/p2s_default_skills/size-planner/subdocs/footprint-presets.md"), new TemplateFile("subdocs/floor-height.md", "/p2s_default_skills/size-planner/subdocs/floor-height.md"), new TemplateFile("subdocs/proportion-rules.md", "/p2s_default_skills/size-planner/subdocs/proportion-rules.md"), new TemplateFile("subdocs/zoning-grids.md", "/p2s_default_skills/size-planner/subdocs/zoning-grids.md"), new TemplateFile("subdocs/scaling-and-fit.md", "/p2s_default_skills/size-planner/subdocs/scaling-and-fit.md"), new TemplateFile("subdocs/quick-size-recipes.md", "/p2s_default_skills/size-planner/subdocs/quick-size-recipes.md"))), new DefaultSkillTemplate("style-knowledge", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/style-knowledge/SKILL.md"), new TemplateFile("subdocs/modern-minimalist.md", "/p2s_default_skills/style-knowledge/subdocs/modern-minimalist.md"), new TemplateFile("subdocs/modern-skyscraper.md", "/p2s_default_skills/style-knowledge/subdocs/modern-skyscraper.md"), new TemplateFile("subdocs/modern-eco.md", "/p2s_default_skills/style-knowledge/subdocs/modern-eco.md"), new TemplateFile("subdocs/medieval-castle.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-castle.md"), new TemplateFile("subdocs/medieval-rustic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-rustic.md"), new TemplateFile("subdocs/medieval-gothic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-gothic.md"), new TemplateFile("subdocs/japanese-general.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-general.md"), new TemplateFile("subdocs/japanese-shrine.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-shrine.md"), new TemplateFile("subdocs/japanese-castle.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-castle.md"), new TemplateFile("subdocs/japanese-vernacular.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-vernacular.md"), new TemplateFile("subdocs/chinese-royal.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-royal.md"), new TemplateFile("subdocs/chinese-garden.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-garden.md"), new TemplateFile("subdocs/classical-roman.md", "/p2s_default_skills/style-knowledge/subdocs/classical-roman.md"), new TemplateFile("subdocs/nordic-viking.md", "/p2s_default_skills/style-knowledge/subdocs/nordic-viking.md"), new TemplateFile("subdocs/cyberpunk.md", "/p2s_default_skills/style-knowledge/subdocs/cyberpunk.md"), new TemplateFile("subdocs/steampunk-industrial.md", "/p2s_default_skills/style-knowledge/subdocs/steampunk-industrial.md"), new TemplateFile("subdocs/desert-egyptian.md", "/p2s_default_skills/style-knowledge/subdocs/desert-egyptian.md"), new TemplateFile("subdocs/rustic-farmhouse.md", "/p2s_default_skills/style-knowledge/subdocs/rustic-farmhouse.md"), new TemplateFile("subdocs/gothic-noir.md", "/p2s_default_skills/style-knowledge/subdocs/gothic-noir.md"), new TemplateFile("subdocs/fantasy-floating.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-floating.md"), new TemplateFile("subdocs/fantasy-magic.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-magic.md"), new TemplateFile("subdocs/fantasy-nature.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-nature.md"), new TemplateFile("subdocs/underwater-atlantis.md", "/p2s_default_skills/style-knowledge/subdocs/underwater-atlantis.md"), new TemplateFile("subdocs/type-landscape.md", "/p2s_default_skills/style-knowledge/subdocs/type-landscape.md"), new TemplateFile("subdocs/type-statue.md", "/p2s_default_skills/style-knowledge/subdocs/type-statue.md"), new TemplateFile("subdocs/type-vehicle.md", "/p2s_default_skills/style-knowledge/subdocs/type-vehicle.md"))), new DefaultSkillTemplate("interior-furniture", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/interior-furniture/SKILL.md"), new TemplateFile("subdocs/table.md", "/p2s_default_skills/interior-furniture/subdocs/table.md"), new TemplateFile("subdocs/chair.md", "/p2s_default_skills/interior-furniture/subdocs/chair.md"), new TemplateFile("subdocs/bed.md", "/p2s_default_skills/interior-furniture/subdocs/bed.md"), new TemplateFile("subdocs/sofa.md", "/p2s_default_skills/interior-furniture/subdocs/sofa.md"), new TemplateFile("subdocs/storage.md", "/p2s_default_skills/interior-furniture/subdocs/storage.md"), new TemplateFile("subdocs/kitchen.md", "/p2s_default_skills/interior-furniture/subdocs/kitchen.md"), new TemplateFile("subdocs/bathroom.md", "/p2s_default_skills/interior-furniture/subdocs/bathroom.md"), new TemplateFile("subdocs/lighting.md", "/p2s_default_skills/interior-furniture/subdocs/lighting.md"), new TemplateFile("subdocs/outdoor.md", "/p2s_default_skills/interior-furniture/subdocs/outdoor.md"))), new DefaultSkillTemplate("component-library", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/component-library/SKILL.md"), new TemplateFile("subdocs/box-modes.md", "/p2s_default_skills/component-library/subdocs/box-modes.md"), new TemplateFile("subdocs/plane-modes.md", "/p2s_default_skills/component-library/subdocs/plane-modes.md"), new TemplateFile("subdocs/line-and-points.md", "/p2s_default_skills/component-library/subdocs/line-and-points.md"), new TemplateFile("subdocs/hollow-frame.md", "/p2s_default_skills/component-library/subdocs/hollow-frame.md"), new TemplateFile("subdocs/solid-frame.md", "/p2s_default_skills/component-library/subdocs/solid-frame.md"), new TemplateFile("subdocs/window-module.md", "/p2s_default_skills/component-library/subdocs/window-module.md"), new TemplateFile("subdocs/door-module.md", "/p2s_default_skills/component-library/subdocs/door-module.md"), new TemplateFile("subdocs/roof-gable.md", "/p2s_default_skills/component-library/subdocs/roof-gable.md"), new TemplateFile("subdocs/roof-hip.md", "/p2s_default_skills/component-library/subdocs/roof-hip.md"), new TemplateFile("subdocs/stairs-spiral.md", "/p2s_default_skills/component-library/subdocs/stairs-spiral.md"), new TemplateFile("subdocs/geometry-cylinder.md", "/p2s_default_skills/component-library/subdocs/geometry-cylinder.md"), new TemplateFile("subdocs/geometry-sphere.md", "/p2s_default_skills/component-library/subdocs/geometry-sphere.md"), new TemplateFile("subdocs/geometry-pyramid.md", "/p2s_default_skills/component-library/subdocs/geometry-pyramid.md"), new TemplateFile("subdocs/geometry-polygon.md", "/p2s_default_skills/component-library/subdocs/geometry-polygon.md"), new TemplateFile("subdocs/geometry-torus.md", "/p2s_default_skills/component-library/subdocs/geometry-torus.md"), new TemplateFile("subdocs/curve-bezier.md", "/p2s_default_skills/component-library/subdocs/curve-bezier.md"), new TemplateFile("subdocs/scatter-patterns.md", "/p2s_default_skills/component-library/subdocs/scatter-patterns.md"), new TemplateFile("subdocs/geometry-ellipsoid.md", "/p2s_default_skills/component-library/subdocs/geometry-ellipsoid.md"), new TemplateFile("subdocs/hanging-decor.md", "/p2s_default_skills/component-library/subdocs/hanging-decor.md"), new TemplateFile("subdocs/roof-poly.md", "/p2s_default_skills/component-library/subdocs/roof-poly.md"))), new DefaultSkillTemplate("subagent-orchestrator", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/subagent-orchestrator/SKILL.md"))));
+    private static final String HIDDEN_DEFAULTS_FILE_NAME = "hidden_defaults.json";
+    private static final long READ_CACHE_TTL_MS = 2_000L;
+    private static final AtomicLong REVISION = new AtomicLong();
     // Client-global root, resolved lazily so pure unit tests don't require FabricLoader at class init.
     private static Path cachedRoot;
     private static Path cachedSkillsRoot;
+    // Default template sync runs once per JVM (per root); directories are still ensured on every call.
+    private static Path bootstrappedSkillsRoot;
+    private static List<SkillMeta> cachedSkillList;
+    private static long cachedSkillListRevision = -1L;
+    private static long cachedSkillListAt;
+    private static String cachedActiveSkillId;
+    private static long cachedActiveRevision = -1L;
+    private static long cachedActiveAt;
 
     private SkillStore() {
     }
 
+    /**
+     * Monotonic counter incremented after every successful skill/subdoc write, delete, hide or active-skill change.
+     * Cheap enough to poll every frame to detect when cached views must refresh.
+     */
+    public static long revision() {
+        return REVISION.get();
+    }
+
+    private static void bumpRevision() {
+        REVISION.incrementAndGet();
+    }
+
     public static synchronized List<SkillMeta> listSkills() {
         ensureBootstrap();
+        long now = System.currentTimeMillis();
+        if (cachedSkillList != null && cachedSkillListRevision == REVISION.get()
+                && now - cachedSkillListAt >= 0 && now - cachedSkillListAt < READ_CACHE_TTL_MS) {
+            return new ArrayList<>(cachedSkillList);
+        }
+        long revisionAtScan = REVISION.get();
         Path root = skillsRoot();
         List<SkillMeta> result = new ArrayList<>();
         try (Stream<Path> stream = Files.list(root)) {
@@ -55,6 +85,9 @@ public final class SkillStore {
             P2SMod.LOGGER.warn("Failed listing skills in {}: {}", root, e.getMessage());
         }
         result.sort(Comparator.comparing(SkillMeta::id));
+        cachedSkillList = new ArrayList<>(result);
+        cachedSkillListRevision = revisionAtScan;
+        cachedSkillListAt = now;
         return result;
     }
 
@@ -212,77 +245,177 @@ public final class SkillStore {
             return new AgentSubdocWriteResult(false, "error", skillId, "", false, 0,
                     "Invalid skill_id (use lowercase letters, digits, '-' or '_')");
         }
-        String contentBody = rawContent == null ? "" : rawContent.replace("\r\n", "\n").replace('\r', '\n').trim();
+        String contentBody = stripBom(rawContent == null ? "" : rawContent).replace("\r\n", "\n").replace('\r', '\n').trim();
         if (P2SBackport.isBlank(contentBody)) {
             return new AgentSubdocWriteResult(false, "error", skillId, "", false, 0, "Subdoc content must not be empty");
         }
-        String normalizedPath = normalizeSubdocWritePath(rawSubdocPath);
-        if (normalizedPath == null || !normalizedPath.startsWith("subdocs/")) {
+        String requestedPath = rawSubdocPath == null ? "" : rawSubdocPath.trim().replace('\\', '/');
+        String skillPrefix = "skills/" + skillId + "/";
+        if (requestedPath.startsWith(skillPrefix)) {
+            requestedPath = requestedPath.substring(skillPrefix.length());
+        }
+        String normalizedPath = normalizeSubdocWritePath(requestedPath);
+        Path root = skillDir(skillId);
+        if (normalizedPath == null || root == null) {
             return new AgentSubdocWriteResult(false, "error", skillId, "", false, 0,
                     "Subdoc path must resolve under subdocs/<topic>.md");
         }
-
-        boolean createdSkill = false;
-        if (!existsSkill(skillId)) {
-            Path dir = skillDir(skillId);
-            ensureDir(dir);
-            String finalSkillName = normalizeLabel(skillName, skillId);
-            String finalSkillDesc = normalizeLabel(skillDescription, "Custom Minecraft knowledge skill");
-            String initialBody = "# " + finalSkillName + "\n\n"
-                    + "## Usage\n"
-                    + "- Query topic subdocs under `subdocs/` via `ls`, `find`, `grep`, and `read` before applying rules.\n";
-            writeSkillFile(dir.resolve(SKILL_FILE_NAME), finalSkillName, finalSkillDesc, initialBody);
-            createdSkill = true;
-        }
-
-        Path root = skillDir(skillId);
         Path resolved = resolveSubdocPath(root, normalizedPath);
         if (resolved == null) {
-            return new AgentSubdocWriteResult(false, "error", skillId, normalizedPath, createdSkill, 0,
+            return new AgentSubdocWriteResult(false, "error", skillId, normalizedPath, false, 0,
                     "Invalid subdoc path outside skill directory");
         }
+        // Validate the normalized RESOLVED path: "subdocs/../notes.md" must not slip through a prefix check.
         String rel = normalizeRelativePath(root, resolved);
-        if (!isSubdocPath(rel)) {
-            return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, 0,
-                    "Target must be a .md subdoc (cannot overwrite SKILL.md)");
+        if (!rel.startsWith("subdocs/") || rel.length() <= "subdocs/".length() || !isSubdocPath(rel)) {
+            return new AgentSubdocWriteResult(false, "error", skillId, rel, false, 0,
+                    "Subdoc path must resolve under subdocs/<topic>.md (cannot overwrite SKILL.md)");
         }
+
+        boolean skillExists = existsSkill(skillId);
         try {
-            Path realRoot = root.toRealPath();
-            ensureDir(resolved.getParent());
-            Path realParent = resolved.getParent().toRealPath();
-            if (!realParent.startsWith(realRoot)) {
-                return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, 0,
-                        "Subdoc path escapes skill root via symlink");
+            if (skillExists && Files.isDirectory(resolved.getParent())) {
+                Path realRoot = root.toRealPath();
+                if (!resolved.getParent().toRealPath().startsWith(realRoot)) {
+                    return new AgentSubdocWriteResult(false, "error", skillId, rel, false, 0,
+                            "Subdoc path escapes skill root via symlink");
+                }
             }
-            String existing = Files.isRegularFile(resolved)
-                    ? P2SBackport.readString(resolved).replace("\r\n", "\n")
+            boolean fileExists = skillExists && Files.isRegularFile(resolved);
+            if (!append && fileExists && isDefaultSubdoc(skillId, rel)) {
+                return new AgentSubdocWriteResult(false, "error", skillId, rel, false, 0,
+                        "skills/" + skillId + "/" + rel + " is a built-in default subdoc and cannot be replaced; "
+                                + "use mode='append' to add notes, or write a new subdoc (e.g. subdocs/<topic>-notes.md)");
+            }
+            String existing = fileExists
+                    ? stripBom(P2SBackport.readString(resolved)).replace("\r\n", "\n")
                     : "";
             String finalText;
             if (append && !P2SBackport.isBlank(existing)) {
-                if (existing.contains(contentBody)) {
-                    return new AgentSubdocWriteResult(true, "unchanged", skillId, rel, createdSkill, existing.length(), "");
+                String appendBody = contentBody;
+                Matcher fm = FRONTMATTER_PATTERN.matcher(appendBody);
+                if (fm.matches()) {
+                    appendBody = (fm.group(2) == null ? "" : fm.group(2)).trim();
+                }
+                if (P2SBackport.isBlank(appendBody) || containsWholeBlock(existing, appendBody)) {
+                    return new AgentSubdocWriteResult(true, "unchanged", skillId, rel, false, existing.length(), "");
                 }
                 String base = existing.endsWith("\n") ? existing : (existing + "\n");
                 if (!base.endsWith("\n\n")) {
                     base = base + "\n";
                 }
-                finalText = base + contentBody + "\n";
+                finalText = base + appendBody + "\n";
             } else {
-                finalText = formatSubdocWithFrontmatter(title, description, rel, contentBody);
+                String effectiveTitle = title;
+                String effectiveDesc = description;
+                if (!P2SBackport.isBlank(existing)) {
+                    // Replace without name/description keeps the existing frontmatter labels.
+                    String[] front = readFrontmatterLabels(existing);
+                    if (P2SBackport.isBlank(effectiveTitle) && !P2SBackport.isBlank(front[0])) {
+                        effectiveTitle = front[0];
+                    }
+                    if (P2SBackport.isBlank(effectiveDesc) && !P2SBackport.isBlank(front[1])) {
+                        effectiveDesc = front[1];
+                    }
+                }
+                finalText = formatSubdocWithFrontmatter(effectiveTitle, effectiveDesc, rel, contentBody);
                 if (finalText.equals(existing)) {
-                    return new AgentSubdocWriteResult(true, "unchanged", skillId, rel, createdSkill, existing.length(), "");
+                    return new AgentSubdocWriteResult(true, "unchanged", skillId, rel, false, existing.length(), "");
                 }
             }
             if (finalText.length() > MAX_AGENT_SUBDOC_CHARS) {
-                return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, finalText.length(),
+                return new AgentSubdocWriteResult(false, "error", skillId, rel, false, finalText.length(),
                         "Subdoc exceeds 32768 character limit; split into separate topic subdocs");
             }
-            writeFileAtomic(resolved, finalText);
+
+            // Only create the skill once the subdoc write has been validated, so errors never leave orphan skills.
+            boolean createdSkill = false;
+            if (!skillExists) {
+                String finalSkillName = singleLine(normalizeLabel(singleLine(skillName), skillId));
+                String finalSkillDesc = singleLine(normalizeLabel(singleLine(skillDescription), "Custom Minecraft knowledge skill"));
+                String initialBody = "# " + finalSkillName + "\n\n"
+                        + "## Usage\n"
+                        + "- Query topic subdocs under `subdocs/` via `ls`, `find`, `grep`, and `read` before applying rules.\n";
+                ensureDir(root);
+                writeSkillFile(root.resolve(SKILL_FILE_NAME), finalSkillName, finalSkillDesc, initialBody);
+                createdSkill = true;
+            }
+            try {
+                ensureDir(resolved.getParent());
+                Path realRoot = root.toRealPath();
+                if (!resolved.getParent().toRealPath().startsWith(realRoot)) {
+                    throw new IllegalStateException("Subdoc path escapes skill root via symlink");
+                }
+                writeFileAtomic(resolved, finalText);
+            } catch (Exception writeError) {
+                if (createdSkill) {
+                    deleteTreeQuietly(root);
+                }
+                throw writeError;
+            }
             return new AgentSubdocWriteResult(true, "applied", skillId, rel, createdSkill, finalText.length(), "");
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed agent upsert subdoc {} for skill {}: {}", rel, skillId, e.getMessage());
-            return new AgentSubdocWriteResult(false, "error", skillId, rel, createdSkill, 0, e.getMessage());
+            return new AgentSubdocWriteResult(false, "error", skillId, rel, false, 0, e.getMessage());
         }
+    }
+
+    /** True when {@code body} already appears in {@code existing} as a whole line-aligned block, not a mere substring. */
+    private static boolean containsWholeBlock(String existing, String body) {
+        String haystack = "\n" + P2SBackport.stripTrailing(existing.replace("\r\n", "\n")) + "\n";
+        return haystack.contains("\n" + body.trim() + "\n");
+    }
+
+    /** Returns {name, description} from a leading YAML frontmatter block (empty strings when absent). */
+    private static String[] readFrontmatterLabels(String markdown) {
+        String[] out = new String[]{"", ""};
+        Matcher matcher = FRONTMATTER_PATTERN.matcher(stripBom(markdown));
+        if (!matcher.matches()) {
+            return out;
+        }
+        String front = matcher.group(1) == null ? "" : matcher.group(1);
+        for (String line : front.split("\\R")) {
+            if (line == null || !line.contains(":")) {
+                continue;
+            }
+            int idx = line.indexOf(':');
+            String key = line.substring(0, idx).trim();
+            String value = unquoteYaml(line.substring(idx + 1).trim());
+            if ("name".equals(key)) {
+                out[0] = value;
+            } else if ("description".equals(key)) {
+                out[1] = value;
+            }
+        }
+        return out;
+    }
+
+    private static String stripBom(String text) {
+        if (text == null) {
+            return "";
+        }
+        return !text.isEmpty() && text.charAt(0) == '﻿' ? text.substring(1) : text;
+    }
+
+    private static String singleLine(String raw) {
+        return (raw == null ? "" : raw).replace("\r", " ").replace("\n", " ").replaceAll(" {2,}", " ").trim();
+    }
+
+    private static void deleteTreeQuietly(Path dir) {
+        if (dir == null || !Files.exists(dir)) {
+            return;
+        }
+        try (Stream<Path> stream = Files.walk(dir)) {
+            for (Path path : stream.sorted(Comparator.reverseOrder()).collect(Collectors.toList())) {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed cleaning up {}: {}", dir, e.getMessage());
+        }
+        bumpRevision();
     }
 
     private static String formatSubdocWithFrontmatter(String title, String description, String relPath, String body) {
@@ -301,7 +434,7 @@ public final class SkillStore {
         sb.append("description: ").append(yamlQuote(finalDesc)).append('\n');
         sb.append("---\n\n");
         if (!body.startsWith("#")) {
-            sb.append("# ").append(finalTitle).append("\n\n");
+            sb.append("# ").append(singleLine(finalTitle)).append("\n\n");
         }
         sb.append(body);
         if (!body.endsWith("\n")) {
@@ -325,6 +458,7 @@ public final class SkillStore {
             } catch (Exception atomicFallback) {
                 Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
             }
+            bumpRevision();
         } catch (Exception e) {
             try {
                 Files.deleteIfExists(tmp);
@@ -353,7 +487,18 @@ public final class SkillStore {
             return false;
         }
         try {
-            return Files.deleteIfExists(resolved);
+            boolean deleted = Files.deleteIfExists(resolved);
+            if (deleted) {
+                if (isDefaultSubdoc(skillId, rel)) {
+                    // Tombstone so the default bootstrap does not resurrect a built-in subdoc the player deleted.
+                    HiddenDefaults hidden = readHiddenDefaults();
+                    if (hidden.files.add(skillId + "/" + rel)) {
+                        writeHiddenDefaults(hidden);
+                    }
+                }
+                bumpRevision();
+            }
+            return deleted;
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed deleting subdoc {} for skill {}: {}", path, skillId, e.getMessage());
             return false;
@@ -393,14 +538,21 @@ public final class SkillStore {
 
     public static synchronized String activeSkillId() {
         ensureBootstrap();
+        long now = System.currentTimeMillis();
+        if (cachedActiveSkillId != null && cachedActiveRevision == REVISION.get()
+                && now - cachedActiveAt >= 0 && now - cachedActiveAt < READ_CACHE_TTL_MS) {
+            return cachedActiveSkillId;
+        }
+        long revisionAtRead = REVISION.get();
         ActiveIndex idx = readActiveIndex();
-        if (idx.activeSkillId == null || com.p2s.P2SBackport.isBlank(idx.activeSkillId)) {
-            return "";
-        }
-        if (!existsSkill(idx.activeSkillId)) {
-            return "";
-        }
-        return idx.activeSkillId;
+        String result = idx.activeSkillId == null || com.p2s.P2SBackport.isBlank(idx.activeSkillId)
+                || !existsSkill(idx.activeSkillId)
+                ? ""
+                : idx.activeSkillId;
+        cachedActiveSkillId = result;
+        cachedActiveRevision = revisionAtRead;
+        cachedActiveAt = now;
+        return result;
     }
 
     public static synchronized boolean setActiveSkill(String id) {
@@ -478,6 +630,8 @@ public final class SkillStore {
             P2SMod.LOGGER.warn("Failed renaming skill {} -> {}: {}", id, targetSlug, e.getMessage());
             return null;
         }
+        bumpRevision();
+        hideDefaultSkill(id);
 
         if (id.equals(activeBefore)) {
             setActiveSkill(targetSlug);
@@ -503,11 +657,14 @@ public final class SkillStore {
         } catch (RuntimeException e) {
             Throwable cause = e.getCause() == null ? e : e.getCause();
             P2SMod.LOGGER.warn("Failed deleting skill {}: {}", id, cause.getMessage());
+            bumpRevision();
             return false;
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed deleting skill {}: {}", id, e.getMessage());
             return false;
         }
+        bumpRevision();
+        hideDefaultSkill(id);
 
         if (id.equals(activeBefore)) {
             List<SkillMeta> skills = listSkills();
@@ -674,7 +831,7 @@ public final class SkillStore {
     }
 
     private static SkillDocument parseSkillMarkdown(String id, String markdown, long updatedAt) {
-        String text = markdown == null ? "" : markdown;
+        String text = stripBom(markdown);
         String name = id;
         String description = "";
         String body = text;
@@ -719,6 +876,7 @@ public final class SkillStore {
                 sb.append('\n');
             }
             com.p2s.P2SBackport.writeString(file, sb.toString());
+            bumpRevision();
         } catch (Exception e) {
             throw new IllegalStateException("Failed writing skill file: " + e.getMessage(), e);
         }
@@ -749,6 +907,7 @@ public final class SkillStore {
             root.addProperty("activeSkillId", idx.activeSkillId == null ? "" : idx.activeSkillId);
             root.addProperty("updatedAt", idx.updatedAt);
             com.p2s.P2SBackport.writeString(file, GSON.toJson(root));
+            bumpRevision();
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed writing active skill index: {}", e.getMessage());
         }
@@ -837,6 +996,10 @@ public final class SkillStore {
     public static synchronized void setRootForTests(Path customRoot) {
         cachedRoot = customRoot;
         cachedSkillsRoot = customRoot == null ? null : customRoot.resolve("skills");
+        bootstrappedSkillsRoot = null;
+        cachedSkillList = null;
+        cachedActiveSkillId = null;
+        bumpRevision();
     }
 
     private static Path rootDir() {
@@ -858,9 +1021,25 @@ public final class SkillStore {
     }
 
     private static void ensureBootstrap() {
-        ensureDir(rootDir());
-        ensureDir(skillsRoot());
-        ensureDefaultSkillDocuments();
+        Path skillsRoot;
+        try {
+            ensureDir(rootDir());
+            skillsRoot = skillsRoot();
+            ensureDir(skillsRoot);
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed preparing skill directories: {}", e.getMessage());
+            return;
+        }
+        if (skillsRoot.equals(bootstrappedSkillsRoot)) {
+            return;
+        }
+        // Mark first so a failing template never makes every read path retry (and log) the full sync.
+        bootstrappedSkillsRoot = skillsRoot;
+        try {
+            ensureDefaultSkillDocuments();
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed syncing default skill templates: {}", e.getMessage());
+        }
     }
 
     private static final String LEGACY_HASHES_RESOURCE = "/p2s_default_skills_hashes.json";
@@ -868,25 +1047,207 @@ public final class SkillStore {
 
     private static void ensureDefaultSkillDocuments() {
         java.util.Map<String, java.util.Set<String>> legacyHashes = loadLegacyTemplateHashes();
+        HiddenDefaults hidden = readHiddenDefaults();
         for (DefaultSkillTemplate template : DEFAULT_SKILL_TEMPLATES) {
+            if (hidden.skills.contains(template.id())) {
+                continue;
+            }
+            Path dir = skillDir(template.id());
+            if (dir == null) {
+                continue;
+            }
             for (TemplateFile templateFile : template.files()) {
-                Path targetFile = skillDir(template.id()).resolve(templateFile.relativePath());
                 String templateKey = template.id() + "/" + templateFile.relativePath();
+                if (hidden.files.contains(templateKey)) {
+                    continue;
+                }
+                Path targetFile = dir.resolve(templateFile.relativePath());
                 if (!shouldOverwriteWithDefaultTemplate(templateKey, targetFile, legacyHashes)) {
                     continue;
                 }
                 try {
-                    ensureDir(targetFile.getParent());
-                    String content = loadTemplate(templateFile.resourcePath());
-                    if (!content.endsWith("\n")) {
-                        content = content + "\n";
-                    }
-                    com.p2s.P2SBackport.writeString(targetFile, content);
+                    writeDefaultTemplate(templateFile, targetFile);
                 } catch (Exception e) {
-                    throw new IllegalStateException("Failed writing default skill template (" + templateKey + "): " + e.getMessage(), e);
+                    P2SMod.LOGGER.warn("Failed writing default skill template ({}): {}", templateKey, e.getMessage());
                 }
             }
         }
+    }
+
+    private static void writeDefaultTemplate(TemplateFile templateFile, Path targetFile) throws Exception {
+        ensureDir(targetFile.getParent());
+        String content = loadTemplate(templateFile.resourcePath());
+        if (!content.endsWith("\n")) {
+            content = content + "\n";
+        }
+        com.p2s.P2SBackport.writeString(targetFile, content);
+        bumpRevision();
+    }
+
+    /** Test hook: every bundled default file as {@code "<skillId>/<relativePath>" -> classpath resource path}. */
+    static java.util.Map<String, String> defaultTemplateResources() {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (DefaultSkillTemplate template : DEFAULT_SKILL_TEMPLATES) {
+            for (TemplateFile file : template.files()) {
+                out.put(template.id() + "/" + file.relativePath(), file.resourcePath());
+            }
+        }
+        return out;
+    }
+
+    /** True when {@code id} names one of the bundled default skills. */
+    public static boolean isDefaultSkill(String id) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id)) {
+            return false;
+        }
+        String skillId = id.trim();
+        for (DefaultSkillTemplate template : DEFAULT_SKILL_TEMPLATES) {
+            if (template.id().equals(skillId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when {@code path} (e.g. {@code subdocs/roof-gable.md}, optionally prefixed with {@code skills/<id>/})
+     * is a bundled default subdoc of default skill {@code id}. SKILL.md itself is not a subdoc.
+     */
+    public static boolean isDefaultSubdoc(String id, String path) {
+        if (id == null || com.p2s.P2SBackport.isBlank(id) || path == null || com.p2s.P2SBackport.isBlank(path)) {
+            return false;
+        }
+        String skillId = id.trim();
+        String rel = path.trim().replace('\\', '/');
+        while (rel.startsWith("/") || rel.startsWith("./")) {
+            rel = rel.startsWith("/") ? rel.substring(1) : rel.substring(2);
+        }
+        String prefix = "skills/" + skillId + "/";
+        if (rel.startsWith(prefix)) {
+            rel = rel.substring(prefix.length());
+        }
+        if (SKILL_FILE_NAME.equals(rel)) {
+            return false;
+        }
+        for (DefaultSkillTemplate template : DEFAULT_SKILL_TEMPLATES) {
+            if (!template.id().equals(skillId)) {
+                continue;
+            }
+            for (TemplateFile file : template.files()) {
+                if (file.relativePath().equals(rel)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Clears every "hidden default" tombstone and rewrites missing default skill files (existing files are kept).
+     * Returns the number of files written.
+     */
+    public static synchronized int restoreDefaults() {
+        try {
+            ensureDir(rootDir());
+            ensureDir(skillsRoot());
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed preparing skill directories: {}", e.getMessage());
+            return 0;
+        }
+        try {
+            if (Files.deleteIfExists(hiddenDefaultsFile())) {
+                bumpRevision();
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed clearing hidden default skills: {}", e.getMessage());
+        }
+        int written = 0;
+        for (DefaultSkillTemplate template : DEFAULT_SKILL_TEMPLATES) {
+            Path dir = skillDir(template.id());
+            if (dir == null) {
+                continue;
+            }
+            for (TemplateFile templateFile : template.files()) {
+                Path targetFile = dir.resolve(templateFile.relativePath());
+                if (Files.exists(targetFile)) {
+                    continue;
+                }
+                try {
+                    writeDefaultTemplate(templateFile, targetFile);
+                    written++;
+                } catch (Exception e) {
+                    P2SMod.LOGGER.warn("Failed restoring default skill template ({}/{}): {}",
+                            template.id(), templateFile.relativePath(), e.getMessage());
+                }
+            }
+        }
+        return written;
+    }
+
+    private static void hideDefaultSkill(String id) {
+        if (!isDefaultSkill(id)) {
+            return;
+        }
+        HiddenDefaults hidden = readHiddenDefaults();
+        if (hidden.skills.add(id.trim())) {
+            writeHiddenDefaults(hidden);
+        }
+    }
+
+    private static Path hiddenDefaultsFile() {
+        return rootDir().resolve(HIDDEN_DEFAULTS_FILE_NAME);
+    }
+
+    private static HiddenDefaults readHiddenDefaults() {
+        HiddenDefaults hidden = new HiddenDefaults();
+        Path file = hiddenDefaultsFile();
+        if (!Files.exists(file)) {
+            return hidden;
+        }
+        try {
+            JsonObject root = com.p2s.P2SJson.parse(com.p2s.P2SBackport.readString(file)).getAsJsonObject();
+            readStringSet(root, "skills", hidden.skills);
+            readStringSet(root, "files", hidden.files);
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed reading hidden default skills {}: {}", file, e.getMessage());
+        }
+        return hidden;
+    }
+
+    private static void readStringSet(JsonObject root, String key, java.util.Set<String> out) {
+        if (root == null || !root.has(key) || !root.get(key).isJsonArray()) {
+            return;
+        }
+        for (com.google.gson.JsonElement item : root.getAsJsonArray(key)) {
+            if (item != null && item.isJsonPrimitive() && !com.p2s.P2SBackport.isBlank(item.getAsString())) {
+                out.add(item.getAsString().trim());
+            }
+        }
+    }
+
+    private static void writeHiddenDefaults(HiddenDefaults hidden) {
+        try {
+            JsonObject root = new JsonObject();
+            com.google.gson.JsonArray skills = new com.google.gson.JsonArray();
+            for (String id : hidden.skills) {
+                skills.add(id);
+            }
+            com.google.gson.JsonArray files = new com.google.gson.JsonArray();
+            for (String file : hidden.files) {
+                files.add(file);
+            }
+            root.add("skills", skills);
+            root.add("files", files);
+            root.addProperty("updatedAt", Instant.now().toEpochMilli());
+            writeFileAtomic(hiddenDefaultsFile(), GSON.toJson(root));
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed writing hidden default skills: {}", e.getMessage());
+        }
+    }
+
+    private static final class HiddenDefaults {
+        final java.util.Set<String> skills = new java.util.TreeSet<>();
+        final java.util.Set<String> files = new java.util.TreeSet<>();
     }
 
     static boolean shouldOverwriteWithDefaultTemplate(String templateKey, Path targetFile,

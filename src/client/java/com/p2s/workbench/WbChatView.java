@@ -1078,7 +1078,9 @@ public final class WbChatView {
         all.add(new SlashOption("/skills", P2SI18n.tr("screen.p2s.wb.chat.slash.skills").getString(), false, ""));
         all.add(new SlashOption("/memory", P2SI18n.tr("screen.p2s.wb.chat.slash.memory").getString(), false, ""));
         all.add(new SlashOption("/prefabs", P2SI18n.tr("screen.p2s.wb.chat.slash.prefabs").getString(), false, ""));
-        all.add(new SlashOption("/remember ", P2SI18n.tr("screen.p2s.wb.chat.slash.remember").getString(), true, ""));
+        if (P2SClientConfig.isPersistentMemoryEnabled()) {
+            all.add(new SlashOption("/remember ", P2SI18n.tr("screen.p2s.wb.chat.slash.remember").getString(), true, ""));
+        }
         all.add(new SlashOption("/audit", P2SI18n.tr("screen.p2s.wb.chat.slash.audit").getString(), false, ""));
         all.add(new SlashOption("/audit light", P2SI18n.tr("screen.p2s.wb.chat.slash.audit_light").getString(), false, ""));
         String activeSkill = SkillStore.activeSkillId();
@@ -1201,7 +1203,14 @@ public final class WbChatView {
             runInstantBuildAudit(checkLight, callbacks);
             return true;
         }
-        if (lower.startsWith("/remember")) {
+        if ("/remember".equals(lower) || lower.startsWith("/remember ")) {
+            if (!P2SClientConfig.isPersistentMemoryEnabled()) {
+                if (callbacks != null) {
+                    callbacks.toast(trOr("screen.p2s.wb.chat.slash.remember_disabled",
+                            "Persistent memory is disabled; enable it in Settings to use /remember."));
+                }
+                return true;
+            }
             String body = trimmed.substring("/remember".length()).trim();
             if (body.isEmpty()) {
                 if (callbacks != null) callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.slash.remember_usage").getString());
@@ -1215,12 +1224,18 @@ public final class WbChatView {
             String projId = ClientSessionState.getProjectId();
             boolean useGlobal = forceGlobal || P2SBackport.isBlank(projId);
             MemoryStore.UpsertResult res = useGlobal
-                    ? MemoryStore.upsertGlobal(null, "", body, P2SClientConfig.getPersistentMemoryMaxGlobalEntries())
-                    : MemoryStore.upsertProject(null, projId, "", body, P2SClientConfig.getPersistentMemoryMaxProjectEntries());
+                    ? MemoryStore.upsertGlobal(null, "", body, P2SClientConfig.getPersistentMemoryMaxGlobalEntries(), MemoryStore.SOURCE_USER)
+                    : MemoryStore.upsertProject(null, projId, "", body, P2SClientConfig.getPersistentMemoryMaxProjectEntries(), MemoryStore.SOURCE_USER);
             if (callbacks != null) {
                 if (res != null && res.ok()) {
-                    callbacks.toast(P2SI18n.tr("screen.p2s.wb.chat.slash.remembered",
-                            useGlobal ? "G" : "P", res.key()).getString());
+                    String msg = P2SI18n.tr("screen.p2s.wb.chat.slash.remembered",
+                            useGlobal ? "G" : "P", res.key()).getString();
+                    if (!res.evicted().isEmpty()) {
+                        int n = res.evicted().size();
+                        msg = msg + " " + trOr("screen.p2s.wb.chat.slash.remember_evicted",
+                                "(" + n + " least recently updated memory entries were evicted to stay within the cap)", n);
+                    }
+                    callbacks.toast(msg);
                 } else {
                     callbacks.toast(res != null && !P2SBackport.isBlank(res.error()) ? res.error() : "Failed saving memory");
                 }
@@ -1235,6 +1250,12 @@ public final class WbChatView {
             if (targetId.isEmpty()) {
                 if (callbacks != null) callbacks.openKnowledgeSkills();
                 return true;
+            }
+            for (SkillStore.SkillMeta meta : SkillStore.listSkills()) {
+                if (meta != null && meta.id() != null && meta.id().equalsIgnoreCase(targetId)) {
+                    targetId = meta.id();
+                    break;
+                }
             }
             if (!SkillStore.setActiveSkill(targetId)) {
                 if (callbacks != null) {
@@ -1252,6 +1273,12 @@ public final class WbChatView {
             return true;
         }
         return false;
+    }
+
+    /** Translated text, or {@code fallback} while the key is missing from the language files. */
+    private static String trOr(String key, String fallback, Object... args) {
+        String translated = P2SI18n.tr(key, args).getString();
+        return translated == null || translated.equals(key) ? fallback : translated;
     }
 
     private void runInstantBuildAudit(boolean checkLighting, Callbacks callbacks) {

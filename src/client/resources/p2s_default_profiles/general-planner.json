@@ -11,7 +11,9 @@
     "get_project_state",
     "read_workspace_file",
     "search_block_ids",
-    "inspect_world"
+    "inspect_world",
+    "list_prefabs",
+    "read_prefab"
   ],
   "max_loops": 40,
   "timeout_seconds": 180,

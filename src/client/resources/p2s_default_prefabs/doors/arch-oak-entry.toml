@@ -14,6 +14,7 @@ arch = "minecraft:stone_brick_stairs"
 hood = "minecraft:dark_oak_slab"
 door = "minecraft:oak_door"
 step = "minecraft:stone_brick_slab"
+threshold = "minecraft:polished_andesite"
 
 [[part]]
 name = "portal_masonry"
@@ -42,6 +43,12 @@ type = "line"
 block = "pillar"
 from = [3, 0, 0]
 to = [3, 2, 0]
+
+# Threshold block under the door so the door leaf is supported (doors cannot float).
+[[part.action]]
+type = "points"
+block = "threshold"
+at = [[2, 0, 0]]
 
 [[part.action]]
 type = "line"

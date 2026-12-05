@@ -12,7 +12,10 @@
     "read_skill",
     "read_subdoc",
     "search_skill",
-    "inspect_world"
+    "inspect_world",
+    "list_prefabs",
+    "read_prefab",
+    "place_prefab"
   ],
   "max_loops": 40,
   "timeout_seconds": 180,

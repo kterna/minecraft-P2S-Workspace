@@ -40,8 +40,8 @@ public final class P2SClientConfig {
     private static final int DEFAULT_CONTEXT_WINDOW_TOKENS = 128_000;
     private static final int DEFAULT_COMPACT_KEEP_RECENT_TOKENS = 20_000;
     private static final boolean DEFAULT_PERSISTENT_MEMORY_ENABLED = true;
-    private static final int DEFAULT_PERSISTENT_MEMORY_MAX_GLOBAL_ENTRIES = 8;
-    private static final int DEFAULT_PERSISTENT_MEMORY_MAX_PROJECT_ENTRIES = 16;
+    private static final int DEFAULT_PERSISTENT_MEMORY_MAX_GLOBAL_ENTRIES = 16;
+    private static final int DEFAULT_PERSISTENT_MEMORY_MAX_PROJECT_ENTRIES = 24;
     private static final int DEFAULT_SESSION_JOB_TIMEOUT_SECONDS = P2SDefaults.DEFAULT_SESSION_JOB_TIMEOUT_SECONDS;
     private static final int DEFAULT_MAX_PATCH_OPS = P2SDefaults.DEFAULT_MAX_PATCH_OPS;
     private static final int DEFAULT_MAX_BLOCKS_PER_COMMIT = P2SDefaults.DEFAULT_MAX_BLOCKS_PER_COMMIT;

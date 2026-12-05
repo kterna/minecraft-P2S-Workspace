@@ -25,8 +25,11 @@ import com.p2s.store.SubagentProfileStore;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -1113,13 +1116,32 @@ public final class SubagentManager {
         if (task.skillIds != null && !task.skillIds.isEmpty()) {
             sb.append("Scoped skills: ").append(String.join(", ", task.skillIds)).append('\n');
         }
+        appendPersistentMemoryBlock(sb, task.projectId);
         return sb.toString();
     }
 
+    /** Same read-only [P2S_PERSISTENT_MEMORY] block the main agent sees; subagents cannot write memory. */
+    private static void appendPersistentMemoryBlock(StringBuilder sb, String projectId) {
+        if (!P2SClientConfig.isPersistentMemoryEnabled()) {
+            return;
+        }
+        try {
+            ClientPersistentMemoryManager.PromptSnapshot prompt = ClientPersistentMemoryManager.loadPromptSnapshot(
+                    projectId == null ? "" : projectId);
+            if (prompt.hasContent() && prompt.systemMessage() != null && !P2SBackport.isBlank(prompt.systemMessage())) {
+                sb.append('\n').append(prompt.systemMessage()).append('\n');
+                sb.append("(Persistent memory is read-only for subagents; report durable facts to the parent agent instead.)").append('\n');
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed loading persistent memory for subagent prompt: {}", e.getMessage());
+        }
+    }
+
     private static ResolveSkillResult resolveSkillIds(List<String> requested, boolean hasExplicitSkillIds) {
-        LinkedHashSet<String> available = new LinkedHashSet<>();
+        // Requested ids are normalized (trim + lowercase) and matched case-insensitively against installed skills.
+        Map<String, String> available = new LinkedHashMap<>();
         for (SkillStore.SkillMeta meta : SkillStore.listSkills()) {
-            available.add(meta.id());
+            available.put(meta.id().trim().toLowerCase(Locale.ROOT), meta.id());
         }
 
         if (!hasExplicitSkillIds || requested.isEmpty()) {
@@ -1130,11 +1152,22 @@ public final class SubagentManager {
         List<String> warnings = new ArrayList<>();
         String unknownPrefix = "Unknown requested skill id: ";
 
-        for (String id : requested) {
-            if (available.contains(id)) {
-                chosen.add(id);
+        for (String raw : requested) {
+            String id = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+            if (id.startsWith("skills/")) {
+                id = id.substring("skills/".length());
+            }
+            while (id.endsWith("/")) {
+                id = id.substring(0, id.length() - 1);
+            }
+            if (id.isEmpty()) {
+                continue;
+            }
+            String actual = available.get(id);
+            if (actual != null) {
+                chosen.add(actual);
             } else {
-                warnings.add(unknownPrefix + id);
+                warnings.add(unknownPrefix + raw);
             }
         }
         return new ResolveSkillResult(new ArrayList<>(chosen), warnings);

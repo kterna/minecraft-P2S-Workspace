@@ -1,5 +1,30 @@
 # CHANGELOG
 
+## 未发布
+
+- **知识库（Knowledge Hub）、`audit_build` 与预制件库**：Studio 新增「知识库」页（Skills / 持久记忆 / 预制件三个子页，`/skills`、`/memory` 直达）、聊天斜杠命令与 1MB 文件编辑器；新增服务端确定性审查工具 `audit_build` 与 `/audit`；新增预制件库（`list_prefabs` / `read_prefab` / `place_prefab` / `extract_prefab`，内置 7 个模块，16 版本旋转/镜像）。
+- **持久记忆页重做为分组卡片流**：分「全局记忆 / 项目「名称」」两组，各带容量进度条与注入状态；每条记忆完整换行显示，标注来源（Agent / 我 / 自动提取）与更新时间；支持就地编辑内容、标签和在全局/项目间移动（新增 `MemoryStore.editEntry`，并持久化 `source` 字段）；记忆中的 `skills/…/*.md` 指针可一键跳转到对应文档，目标失效时标红；持久记忆关闭时整页提示「未注入」；写满前提示下一个将被淘汰的条目。
+- **记忆存储修复**：
+  - 不填 key 时自动生成的 key 改为「ASCII 前缀 + 文本哈希」，修复纯中文记忆互相覆盖；
+  - 记忆开头的数字（如 `2x2…`、`1.21…`）不再被当作列表符号删掉；
+  - 写满后改为淘汰最久未更新的条目，并在 `memory_upsert` 结果、`/remember` 与知识库里明确列出被淘汰的条目；默认上限由全局 8 / 项目 16 提高到 16 / 24，配置上限钳制到 64；
+  - 删除按 key 优先匹配，不再误删同文本的其他条目；记忆 JSON 损坏时先备份为 `*.corrupt-<时间戳>.json` 再写入；
+  - legacy 自动抽取改为增量合并，不再冲掉并发的手动修改，也不再把 `[key]` 写进正文；注入提示词时不再二次截断尾部的 skills 路径，并取最近更新的 N 条。
+- **Skills 修复**：
+  - 修复默认模板哈希清单包含当前版本哈希，导致 10 个默认文件在每次读取（含每帧渲染）时被反复重写；模板同步改为每次启动一次，读取路径不再抛异常；
+  - 删除内置 Skill / 子文档改为隐藏（`config/p2s_skills/hidden_defaults.json`），可一键恢复默认；
+  - `skill_upsert_subdoc` 修复 `subdocs/../` 越界写入，禁止整篇替换内置子文档，追加时剥离重复 frontmatter，replace 保留原标题，新建技能失败不再留下空目录，支持带 BOM 的文件。
+- **Agent 接入**：关闭持久记忆时提示词不再要求调用不存在的记忆工具；`/skill:<id>` 在 v2 工具集下真正生效（提示词注明当前技能）；子 Agent 提示词注入只读的持久记忆；`/remember` 在记忆关闭时给出提示；提示词示例路径改为实际存在的 `roof-gable.md`。
+- **预制件修复**：
+  - 同一预制件多次放入同一文件不再互相覆盖（自动生成不重名部件），覆盖已有部件需显式 `replace_existing=true`；
+  - `extract_prefab` 限制在项目或选区内并校验坐标范围，修复极端坐标导致服务器线程死循环；提取保留完整方块状态（告示牌朝向、树叶 persistent、连接状态、含水等）；
+  - 新增 `overwrite` 参数，内置预制件不会被 Agent 覆盖；删除内置预制件改为隐藏（`config/p2s_prefabs/hidden_defaults.json`）；
+  - 预制件 id 统一为相对路径；`palette_override` 校验未知键并兼容属性；`[prefab]` 头部支持多行数组、注释与转义；修复内置 `doors/arch-oak-entry` 门下方悬空。
+  - 默认子 Agent 可使用预制件：`general-planner` 可查阅（`list_prefabs` / `read_prefab`），`patch-planner` 还可 `place_prefab`；未改动过的旧版 profile 会自动升级。
+- **知识库界面**：未保存修改在切换文档、切换页面、关闭工作台时统一提示保存 / 放弃 / 取消；删除与清空全部二次确认，修复「新建子文档」时按钮实为「删除技能」、「清空记忆」无视搜索条件的问题；Ctrl+S 保存后保留光标与滚动；Agent 写入后列表自动刷新，同一文档被外部修改时提示重新加载；去掉每帧读盘；窄窗口自动切换单栏布局；补齐中英文本地化。
+- **验证**：新增 `MemoryStoreTest`、`SkillStoreKnowledgeTest`、`PrefabLibraryTest` 并扩展 `ClientPersistentMemoryManagerTest`。
+- **构建**：`gradle.properties` 的 Gradle 堆内存由 2G 提高到 4G（`-Xmx4G -XX:MaxMetaspaceSize=1G`），避免 16 版本并行构建时守护进程因 GC 抖动退出。
+
 ## 2026-12-03 v1.1.5 液态玻璃 UI、建造后实景拍照视觉自检、三层自演化知识库与模型拉取
 
 - **全 16 版本液态玻璃 Studio UI 与三套玻璃专属主题**：

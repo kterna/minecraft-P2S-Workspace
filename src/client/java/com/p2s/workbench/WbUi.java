@@ -177,9 +177,175 @@ public final class WbUi {
         }
     }
 
+    /**
+     * Reusable inline modal confirm dialog (e.g. "Unsaved changes — Save / Discard / Cancel", delete confirmations).
+     * The host view renders it last inside its own area, routes clicks / keys to it first while open, and should
+     * render its own content into a throwaway {@link Regions} so nothing underneath stays clickable.
+     */
+    public static final class ConfirmDialog {
+        public static final class Choice {
+            private final String label;
+            private final ButtonStyle style;
+            private final Runnable action;
+
+            private Choice(String label, ButtonStyle style, Runnable action) {
+                this.label = label == null ? "" : label;
+                this.style = style == null ? ButtonStyle.SECONDARY : style;
+                this.action = action;
+            }
+        }
+
+        private final Regions regions = new Regions();
+        private final List<Choice> choices = new ArrayList<>();
+        private String title = "";
+        private String message = "";
+        private boolean open;
+
+        public static Choice choice(String label, ButtonStyle style, Runnable action) {
+            return new Choice(label, style, action);
+        }
+
+        public boolean isOpen() {
+            return open;
+        }
+
+        public void open(String title, String message, List<Choice> options) {
+            this.title = title == null ? "" : title;
+            this.message = message == null ? "" : message;
+            this.choices.clear();
+            if (options != null) {
+                for (Choice c : options) {
+                    if (c != null) {
+                        this.choices.add(c);
+                    }
+                }
+            }
+            this.regions.clear();
+            this.open = true;
+        }
+
+        public void close() {
+            open = false;
+            choices.clear();
+            regions.clear();
+        }
+
+        private void choose(Choice c) {
+            close();
+            if (c != null && c.action != null) {
+                c.action.run();
+            }
+        }
+
+        public void render(P2SGfx gfx, Font font, int ax, int ay, int aw, int ah, double mx, double my) {
+            if (!open) {
+                return;
+            }
+            regions.clear();
+            gfx.pushPopupLayer();
+            rect(gfx, ax, ay, aw, ah, withAlpha(c("backdrop"), isCurrentLightTheme() ? 120 : 150));
+
+            int w = Math.max(120, Math.min(340, aw - 24));
+            int inner = w - 20;
+            int btnH = 18;
+            int gap = 6;
+            int[] widths = new int[choices.size()];
+            int total = 0;
+            for (int i = 0; i < choices.size(); i++) {
+                widths[i] = Math.max(44, font.width(choices.get(i).label) + 18);
+                total += widths[i] + (i > 0 ? gap : 0);
+            }
+            boolean stack = total > inner;
+            int btnBlockH = choices.isEmpty() ? 0 : (stack ? choices.size() * (btnH + 4) - 4 : btnH);
+            int lineStep = font.lineHeight + 2;
+            int titleH = title.isEmpty() ? 0 : font.lineHeight + 8;
+            List<String> lines = wrapLines(font, message, inner);
+            int maxLines = Math.max(1, (ah - 16 - titleH - btnBlockH - 30) / lineStep);
+            if (lines.size() > maxLines) {
+                List<String> cut = new ArrayList<>(lines.subList(0, maxLines));
+                cut.set(maxLines - 1, clip(font, cut.get(maxLines - 1) + "…", inner));
+                lines = cut;
+            }
+            int h = 10 + titleH + lines.size() * lineStep + 10 + btnBlockH + 10;
+            int x = ax + (aw - w) / 2;
+            int y = ay + Math.max(4, (ah - h) / 2);
+            popupCard(gfx, x, y, w, h, "panel", "accent");
+
+            int cy = y + 10;
+            if (!title.isEmpty()) {
+                WbIcons.draw(gfx, WbIcons.Icon.WARNING, x + 10, cy - 1, c("warning"));
+                gfx.drawString(font, clip(font, title, inner - 14), x + 24, cy, c("text"), false);
+                cy += titleH;
+            }
+            for (String line : lines) {
+                gfx.drawString(font, line, x + 10, cy, c("muted"), false);
+                cy += lineStep;
+            }
+            cy += 10;
+            if (stack) {
+                for (Choice ch : choices) {
+                    button(gfx, regions, font, mx, my, x + 10, cy, inner, btnH, ch.label, null, ch.style,
+                            true, false, null, () -> choose(ch));
+                    cy += btnH + 4;
+                }
+            } else {
+                int bx = x + w - 10 - total;
+                for (int i = 0; i < choices.size(); i++) {
+                    Choice ch = choices.get(i);
+                    button(gfx, regions, font, mx, my, bx, cy, widths[i], btnH, ch.label, null, ch.style,
+                            true, false, null, () -> choose(ch));
+                    bx += widths[i] + gap;
+                }
+            }
+            gfx.popPopupLayer();
+        }
+
+        /** While open, swallows every click (modal); buttons are dispatched through the dialog's own regions. */
+        public boolean mouseClicked(double mx, double my, int button) {
+            if (!open) {
+                return false;
+            }
+            regions.handleClick(mx, my, button);
+            return true;
+        }
+
+        /** Esc cancels, Enter runs the first PRIMARY choice (never a DANGER one). Swallows all keys while open. */
+        public boolean keyPressed(int keyCode) {
+            if (!open) {
+                return false;
+            }
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
+                close();
+                return true;
+            }
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
+                for (Choice ch : choices) {
+                    if (ch.style == ButtonStyle.PRIMARY) {
+                        choose(ch);
+                        return true;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
     private static boolean fastGlassMode;
 
     private WbUi() {
+    }
+
+    /** Draws single-line text ellipsized to maxW; when clipped, registers a tooltip with the full text. */
+    public static int drawClipped(P2SGfx gfx, Regions regions, Font font, String text, int x, int y, int maxW, int color) {
+        if (text == null || text.isEmpty() || maxW <= 0) {
+            return 0;
+        }
+        String clipped = clip(font, text, maxW);
+        gfx.drawString(font, clipped, x, y, color, false);
+        if (regions != null && !clipped.equals(text)) {
+            regions.addTooltip(x, y - 2, Math.min(maxW, font.width(clipped)), font.lineHeight + 4, P2SGameCompat.literal(text));
+        }
+        return font.width(clipped);
     }
 
     public static void setFastGlassMode(boolean fast) {

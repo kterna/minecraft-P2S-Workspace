@@ -102,13 +102,7 @@ public final class ClientAgentManager {
             + "- Change only the parts the task needs; keep unrelated parts untouched and give new parts clear names.\n"
             + "- For curved or repetitive shapes use script with geo.* instead of writing hundreds of points by hand. When you would otherwise make many small tool calls, use script with batch(...) or sh.\n"
             + "- Read skills as files under skills/ (SKILL.md and subdocs/*.md) via ls/find/grep/read and apply their building rules with the v2 tools above. If any custom skill mentions legacy tools (propose_patch, patch_toml, read_skill, read_workspace_file), map those actions to write/edit/set_part/script and [[part]] TOML.\n"
-            + "- Persistent Memory & Evolvable Skills Knowledge Base (3-layer discipline):\n"
-            + "  1) Global rules (player Settings -> extra instructions) are PLAYER-ONLY; never attempt to alter them.\n"
-            + "  2) Persistent Memory ([P2S_PERSISTENT_MEMORY] injected into the system prompt) is maintained by you via memory_upsert / memory_remove. Keep it compact and high-signal: primarily knowledge-base index pointers (e.g. 'idx-roof-stairs: roof stair facing rules -> skills/component-library/subdocs/roofs.md'), custom skill usage notes, stable player preferences, and durable cross-session project decisions. NEVER dump long Minecraft mechanics or building procedures into persistent memory.\n"
-            + "  3) Skills Knowledge Base (skills/<skill_id>/SKILL.md & subdocs/*.md) follows Skills progressive-disclosure rules:\n"
-            + "     - Query BEFORE acting: consult the persistent memory index AND proactively use ls / find / grep / read on skills/ before building or fixing roofs/stairs, crops/farms/block mechanics, or styled structures.\n"
-            + "     - Update AFTER verifying: when the player corrects a building error (e.g. wrong roof stair facing) — AFTER fixing and verifying the build — or teaches a reusable Minecraft rule (e.g. sugar cane must sit on sand/dirt horizontally adjacent to water), file the concise reusable rule into the matching categorized subdoc with skill_upsert_subdoc (prefer mode='append' or read first before mode='replace'; create a custom skill such as 'mc-mechanics' when no existing skill fits), then register a short pointer in persistent memory via memory_upsert if not already indexed.\n"
-            + "     - Never save transient progress, one-off requests, guesses, secrets, or raw tool output.\n"
+            + "%KNOWLEDGE%"
             + "- Use inspect_world to see what is actually built before modifying an existing structure.\n"
             + "- Reusable Prefab Library (list_prefabs / read_prefab / place_prefab / extract_prefab): before hand-coding repetitive architectural modules (bay windows, arched doorways, roof trusses, street lamps, courtyard walls, fireplaces, torii gates), check list_prefabs and stamp matching prefabs with place_prefab (supports rotate 0/90/180/270, mirror x/z, and palette_override to match the build's materials). When the user builds or approves a great reusable module, extract it with extract_prefab.\n"
             + "- Structural self-audit (audit_build): after major construction or edits (before capture_build_view), call audit_build (pass check_lighting=true for enclosed interiors) to catch unsupported blocks, broken doors/beds, floating debris, and dark interiors deterministically at zero vision cost, then fix any reported issues.\n"
@@ -122,6 +116,17 @@ public final class ClientAgentManager {
             + "- Use update_plan for user-visible progress. Use ask_user before choosing between real alternatives; your turn pauses until the player answers.\n"
             + "- Check agents/<profile>.json for effective tools. Delegate writes with task.owned_paths and leave those files to their subagent. Use task_status with id and wait=true to receive the result before building on it.\n"
             + "- The user may send new instructions while you work; they appear as user messages between your turns. Follow the latest instruction.\n";
+    private static final String KNOWLEDGE_PLACEHOLDER = "%KNOWLEDGE%";
+    /** Only used when persistent memory is enabled, i.e. memory_upsert / memory_remove / skill_upsert_subdoc are registered. */
+    private static final String KNOWLEDGE_CONTRACT_WRITABLE = "- Persistent Memory & Evolvable Skills Knowledge Base (3-layer discipline):\n"
+            + "  1) Global rules (player Settings -> extra instructions) are PLAYER-ONLY; never attempt to alter them.\n"
+            + "  2) Persistent Memory ([P2S_PERSISTENT_MEMORY] injected into the system prompt) is maintained by you via memory_upsert / memory_remove. Keep it compact and high-signal: primarily knowledge-base index pointers (e.g. 'idx-roof-stairs: roof stair facing rules -> skills/component-library/subdocs/roof-gable.md'), custom skill usage notes, stable player preferences, and durable cross-session project decisions. NEVER dump long Minecraft mechanics or building procedures into persistent memory. Memory changes are injected into the system prompt from your next run on; the tool result already confirms the write.\n"
+            + "  3) Skills Knowledge Base (skills/<skill_id>/SKILL.md & subdocs/*.md) follows Skills progressive-disclosure rules:\n"
+            + "     - Query BEFORE acting: consult the persistent memory index AND proactively use ls / find / grep / read on skills/ before building or fixing roofs/stairs, crops/farms/block mechanics, or styled structures.\n"
+            + "     - Update AFTER verifying: when the player corrects a building error (e.g. wrong roof stair facing) — AFTER fixing and verifying the build — or teaches a reusable Minecraft rule (e.g. sugar cane must sit on sand/dirt horizontally adjacent to water), file the concise reusable rule into the matching categorized subdoc with skill_upsert_subdoc (prefer mode='append'; built-in default subdocs only accept append, so put larger rewrites in a new subdoc; create a custom skill such as 'mc-mechanics' when no existing skill fits), then register a short pointer in persistent memory via memory_upsert if not already indexed.\n"
+            + "     - Never save transient progress, one-off requests, guesses, secrets, or raw tool output.\n";
+    /** Used when persistent memory is disabled: the knowledge write tools are not registered. */
+    private static final String KNOWLEDGE_CONTRACT_READ_ONLY = "- Skills Knowledge Base (skills/<skill_id>/SKILL.md & subdocs/*.md) is read-only for you in this session: proactively use ls / find / grep / read on skills/ before building or fixing roofs/stairs, crops/farms/block mechanics, or styled structures. Global rules in player Settings are PLAYER-ONLY.\n";
 
     private static final Object LOCK = new Object();
     private static LocalSession currentSession;
@@ -738,12 +743,20 @@ public final class ClientAgentManager {
     }
 
     private static String systemPrompt(LocalSession session) {
-        String base = P2SClientConfig.getSystemPrompt() + "\n\n"
-                + (P2SClientConfig.isToolsetV2() ? CLIENT_TOOL_CONTRACT_V2 : CLIENT_TOOL_CONTRACT);
-        if (P2SClientConfig.isToolsetV2() && P2SClientConfig.isAgentImageGenAvailable()) {
+        boolean v2 = P2SClientConfig.isToolsetV2();
+        boolean memoryEnabled = P2SClientConfig.isPersistentMemoryEnabled();
+        String contract = v2
+                ? CLIENT_TOOL_CONTRACT_V2.replace(KNOWLEDGE_PLACEHOLDER,
+                        memoryEnabled ? KNOWLEDGE_CONTRACT_WRITABLE : KNOWLEDGE_CONTRACT_READ_ONLY)
+                : CLIENT_TOOL_CONTRACT;
+        String base = P2SClientConfig.getSystemPrompt() + "\n\n" + contract;
+        if (v2 && P2SClientConfig.isAgentImageGenAvailable()) {
             base += "- Reference images: when the player attaches images or when a complex build benefits from a visual blueprint, you may call generate_reference_image (t2i or i2i using attached/generated image_id) up to 2 times per run; the generated image is returned to you visually.\n";
         }
-        if (!P2SClientConfig.isPersistentMemoryEnabled()) {
+        if (v2) {
+            base += activeSkillPointer();
+        }
+        if (!memoryEnabled) {
             return base;
         }
         String projectId = session != null && session.projectId != null && !P2SBackport.isBlank(session.projectId)
@@ -758,6 +771,20 @@ public final class ClientAgentManager {
             P2SMod.LOGGER.warn("Failed loading persistent memory prompt for project {}: {}", projectId, e.getMessage());
         }
         return base;
+    }
+
+    /** V2 pointer to the player-selected active skill (set via /skill:&lt;id&gt; or the Knowledge Hub). */
+    private static String activeSkillPointer() {
+        try {
+            String active = SkillStore.activeSkillId();
+            if (active == null || P2SBackport.isBlank(active)) {
+                return "";
+            }
+            return "- Active skill: skills/" + active + "/SKILL.md — the player selected this skill; read it first and follow it (consult its subdocs/ as needed).\n";
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed resolving active skill for system prompt: {}", e.getMessage());
+            return "";
+        }
     }
 
     private static void refreshPersistentMemoryPrompt(LocalSession session) {
@@ -820,7 +847,9 @@ public final class ClientAgentManager {
 
             @Override
             void onPersistentMemoryChanged() {
-                refreshPersistentMemoryPrompt(session);
+                // Intentionally deferred: promptAgent rebuilds the system prompt (including the memory block)
+                // at the start of every run, so the change applies from the next run without invalidating the
+                // provider's prompt cache mid-run. The tool result already tells the model what was written.
             }
         };
     }

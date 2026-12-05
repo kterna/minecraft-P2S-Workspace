@@ -90,6 +90,9 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
     private WbSessionsView sessionsView;
     private WbSettingsView settingsView;
     private final List<P2SThemedEditBox> allEditBoxes = new ArrayList<>();
+    private String activeSkillCache = "";
+    private long activeSkillCacheRev = Long.MIN_VALUE;
+    private long activeSkillCacheAt;
 
     public P2SWorkbenchScreen() {
         this(Stage.CHAT);
@@ -183,6 +186,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     public void switchStage(Stage next) {
         if (next == null || next == stage) {
+            return;
+        }
+        // Unsaved Knowledge Hub edits: prompt Save / Discard / Cancel first, then retry this switch.
+        if (stage == Stage.KNOWLEDGE && knowledgeView != null && knowledgeView.guardLeave(() -> switchStage(next))) {
             return;
         }
         stage = next;
@@ -624,8 +631,8 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 model = "model";
             }
             String proto = P2SClientConfig.protocol().label();
-            String skill = SkillStore.activeSkillId();
-            if (skill == null || P2SBackport.isBlank(skill)) {
+            String skill = cachedActiveSkillId();
+            if (P2SBackport.isBlank(skill)) {
                 skill = "-";
             }
 
@@ -641,6 +648,19 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
                 switchStage(Stage.KNOWLEDGE);
             });
         }
+    }
+
+    /** Rail footer "★ skill": re-read only when the skill store revision moves (or every 2s as a safety net). */
+    private String cachedActiveSkillId() {
+        long rev = SkillStore.revision();
+        long now = System.currentTimeMillis();
+        if (rev != activeSkillCacheRev || now - activeSkillCacheAt > 2000L) {
+            String id = SkillStore.activeSkillId();
+            activeSkillCache = id == null ? "" : id;
+            activeSkillCacheRev = rev;
+            activeSkillCacheAt = now;
+        }
+        return activeSkillCache;
     }
 
     private void renderNavItem(
@@ -1371,6 +1391,10 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     @Override
     public void onClose() {
+        // Esc / O(K) hotkey / top "Back to Game" all land here: never drop unsaved Knowledge Hub edits silently.
+        if (stage == Stage.KNOWLEDGE && knowledgeView != null && knowledgeView.guardLeave(this::onClose)) {
+            return;
+        }
         OrbitCamera.stop();
         restoreHideGui();
         super.onClose();

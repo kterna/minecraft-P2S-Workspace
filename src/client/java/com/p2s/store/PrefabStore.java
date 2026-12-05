@@ -1,5 +1,7 @@
 package com.p2s.store;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.p2s.P2SBackport;
 import com.p2s.P2SMod;
 import com.p2s.PrefabEngine;
@@ -11,9 +13,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -32,8 +36,12 @@ public final class PrefabStore {
             "gates/japanese-torii-gate.toml"
     );
 
+    private static final String HIDDEN_DEFAULTS_FILE = "hidden_defaults.json";
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
     private static Path cachedRoot;
     private static boolean bootstrapped;
+    private static long revision;
 
     private PrefabStore() {
     }
@@ -101,6 +109,32 @@ public final class PrefabStore {
         return cachedRoot;
     }
 
+    /** Monotonic counter bumped on every save / delete / restore; UIs compare it to decide when to reload. */
+    public static synchronized long revision() {
+        return revision;
+    }
+
+    /** True when {@code id} names one of the bundled default prefabs (even if currently hidden or edited). */
+    public static boolean isBuiltin(String id) {
+        String canon = canonicalId(id);
+        if (canon.isEmpty()) {
+            return false;
+        }
+        for (String rel : DEFAULT_PREFAB_RESOURCES) {
+            if (stripToml(rel).equalsIgnoreCase(canon)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when a prefab file exists for the canonical (path-based) id. */
+    public static synchronized boolean exists(String id) {
+        ensureBootstrap();
+        Path file = resolvePrefabFile(prefabsRoot(), canonicalId(id));
+        return file != null && Files.isRegularFile(file);
+    }
+
     public static synchronized void ensureBootstrap() {
         Path root = prefabsRoot();
         try {
@@ -108,25 +142,40 @@ public final class PrefabStore {
             if (bootstrapped) {
                 return;
             }
+            Set<String> hidden = readHiddenDefaults(root);
             for (String rel : DEFAULT_PREFAB_RESOURCES) {
-                Path target = root.resolve(rel);
-                if (Files.exists(target)) {
+                if (hidden.contains(stripToml(rel))) {
                     continue;
                 }
-                String resPath = "/p2s_default_prefabs/" + rel;
-                try (InputStream in = PrefabStore.class.getResourceAsStream(resPath)) {
-                    if (in == null) {
-                        continue;
-                    }
-                    Files.createDirectories(target.getParent());
-                    byte[] bytes = readAllBytes(in);
-                    Files.write(target, bytes);
-                }
+                copyDefault(root, rel);
             }
             bootstrapped = true;
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed bootstrapping prefabs in {}: {}", root, e.getMessage());
         }
+    }
+
+    /**
+     * Un-hides every deleted built-in prefab and re-copies any missing built-in file. Existing (possibly edited)
+     * files are never overwritten. Returns the number of built-in files restored.
+     */
+    public static synchronized int restoreDefaults() {
+        Path root = prefabsRoot();
+        int restored = 0;
+        try {
+            Files.createDirectories(root);
+            writeHiddenDefaults(root, new LinkedHashSet<String>());
+            for (String rel : DEFAULT_PREFAB_RESOURCES) {
+                if (copyDefault(root, rel)) {
+                    restored++;
+                }
+            }
+            bootstrapped = true;
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed restoring default prefabs in {}: {}", root, e.getMessage());
+        }
+        revision++;
+        return restored;
     }
 
     public static synchronized List<PrefabSummary> listPrefabs(String categoryFilter, String query) {
@@ -162,65 +211,176 @@ public final class PrefabStore {
         return out;
     }
 
+    /** Reads a prefab by its canonical path id ({@code category/name}); a bare unique name is also accepted. */
     public static synchronized PrefabEntry readPrefab(String rawId) {
         ensureBootstrap();
-        if (rawId == null || P2SBackport.isBlank(rawId)) {
+        String canon = canonicalId(rawId);
+        if (canon.isEmpty()) {
             return null;
         }
         Path root = prefabsRoot();
-        Path file = resolvePrefabFile(root, rawId);
-        if (file == null || !Files.exists(file) || !Files.isRegularFile(file)) {
-            // Fallback search by exact meta id or basename
-            for (PrefabSummary s : listPrefabs("", "")) {
-                if (s.id().equalsIgnoreCase(rawId.trim())
-                        || s.id().endsWith("/" + rawId.trim().toLowerCase(Locale.ROOT))) {
-                    file = resolvePrefabFile(root, s.id());
-                    break;
+        Path file = resolvePrefabFile(root, canon);
+        if (file == null || !Files.isRegularFile(file)) {
+            file = null;
+            if (!canon.contains("/")) {
+                // Convenience: bare name -> unique category/name match
+                String suffix = "/" + canon.toLowerCase(Locale.ROOT);
+                for (PrefabSummary s : listPrefabs("", "")) {
+                    if (s.id().toLowerCase(Locale.ROOT).endsWith(suffix)) {
+                        if (file != null) {
+                            return null; // ambiguous
+                        }
+                        file = resolvePrefabFile(root, s.id());
+                    }
                 }
             }
         }
-        if (file == null || !Files.exists(file) || !Files.isRegularFile(file)) {
+        if (file == null || !Files.isRegularFile(file)) {
             return null;
         }
         return readEntryFromPath(root, file);
     }
 
+    /**
+     * User-driven save (Knowledge Hub editor): overwrites existing files, including edited built-ins.
+     * Equivalent to {@code savePrefab(rawId, rawToml, true, true)}.
+     */
     public static synchronized PrefabEntry savePrefab(String rawId, String rawToml) {
+        return savePrefab(rawId, rawToml, true, true);
+    }
+
+    /**
+     * Saves a prefab under its canonical path id; the {@code [prefab]} header's {@code id}/{@code category} are
+     * rewritten to match the path.
+     *
+     * @param overwrite             when false, an existing id is rejected with an "already exists" error
+     * @param allowBuiltinOverwrite when false (agent saves), built-in ids are always rejected
+     * @throws IllegalArgumentException for empty TOML, invalid ids, or protected built-in ids
+     * @throws IllegalStateException    when the id already exists and {@code overwrite} is false, or on I/O failure
+     */
+    public static synchronized PrefabEntry savePrefab(String rawId, String rawToml, boolean overwrite,
+                                                      boolean allowBuiltinOverwrite) {
         ensureBootstrap();
         if (rawToml == null || P2SBackport.isBlank(rawToml)) {
             throw new IllegalArgumentException("Prefab TOML is empty");
         }
         PrefabEngine.PrefabDocument parsed = PrefabEngine.parsePrefabToml(rawToml);
-        String effectiveId = !P2SBackport.isBlank(rawId)
-                ? PrefabEngine.normalizePrefabId(rawId, parsed.meta.category)
-                : PrefabEngine.normalizePrefabId(parsed.meta.id, parsed.meta.category);
+        String effectiveId = PrefabEngine.normalizePrefabId(
+                !P2SBackport.isBlank(rawId) ? rawId : parsed.meta.id, parsed.meta.category);
+        if (!allowBuiltinOverwrite && isBuiltin(effectiveId)) {
+            String slash = effectiveId.substring(effectiveId.indexOf('/') + 1);
+            throw new IllegalArgumentException("Prefab '" + effectiveId + "' is a built-in prefab and cannot be "
+                    + "overwritten; save it under a custom id instead, e.g. custom/" + slash);
+        }
         Path root = prefabsRoot();
         Path file = resolvePrefabFile(root, effectiveId);
         if (file == null) {
             throw new IllegalArgumentException("Invalid prefab id: " + rawId);
         }
+        if (!overwrite && Files.exists(file)) {
+            throw new IllegalStateException("Prefab '" + effectiveId + "' already exists; pass overwrite=true to "
+                    + "replace it or choose another id");
+        }
+        String category = effectiveId.substring(0, effectiveId.indexOf('/'));
+        String normalizedToml = PrefabEngine.rewritePrefabIdentity(rawToml, effectiveId, category);
         try {
             Files.createDirectories(file.getParent());
-            P2SBackport.writeString(file, rawToml);
+            P2SBackport.writeString(file, normalizedToml);
+            Set<String> hidden = readHiddenDefaults(root);
+            if (hidden.remove(effectiveId)) {
+                writeHiddenDefaults(root, hidden);
+            }
+            revision++;
             return readEntryFromPath(root, file);
         } catch (Exception e) {
             throw new IllegalStateException("Failed saving prefab " + effectiveId + ": " + e.getMessage(), e);
         }
     }
 
+    /** Deletes a prefab by canonical path id. Deleting a built-in records a tombstone so it is not re-bootstrapped. */
     public static synchronized boolean deletePrefab(String rawId) {
         ensureBootstrap();
         Path root = prefabsRoot();
-        Path file = resolvePrefabFile(root, rawId);
+        String canon = canonicalId(rawId);
+        Path file = resolvePrefabFile(root, canon);
         if (file == null || !Files.exists(file) || !Files.isRegularFile(file)) {
             return false;
         }
         try {
-            return Files.deleteIfExists(file);
+            boolean deleted = Files.deleteIfExists(file);
+            if (deleted) {
+                if (isBuiltin(canon)) {
+                    Set<String> hidden = readHiddenDefaults(root);
+                    hidden.add(canon.toLowerCase(Locale.ROOT));
+                    writeHiddenDefaults(root, hidden);
+                }
+                revision++;
+            }
+            return deleted;
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed deleting prefab {}: {}", rawId, e.getMessage());
             return false;
         }
+    }
+
+    /** Canonical id = relative path without {@code .toml}, forward slashes, no leading slash. */
+    static String canonicalId(String rawId) {
+        if (rawId == null) {
+            return "";
+        }
+        String norm = rawId.trim().replace('\\', '/');
+        while (norm.startsWith("/")) norm = norm.substring(1);
+        while (norm.endsWith("/")) norm = norm.substring(0, norm.length() - 1);
+        return stripToml(norm);
+    }
+
+    private static String stripToml(String rel) {
+        return rel.toLowerCase(Locale.ROOT).endsWith(".toml") ? rel.substring(0, rel.length() - 5) : rel;
+    }
+
+    private static boolean copyDefault(Path root, String rel) throws Exception {
+        Path target = root.resolve(rel);
+        if (Files.exists(target)) {
+            return false;
+        }
+        String resPath = "/p2s_default_prefabs/" + rel;
+        try (InputStream in = PrefabStore.class.getResourceAsStream(resPath)) {
+            if (in == null) {
+                return false;
+            }
+            Files.createDirectories(target.getParent());
+            Files.write(target, readAllBytes(in));
+            return true;
+        }
+    }
+
+    private static Set<String> readHiddenDefaults(Path root) {
+        Set<String> out = new LinkedHashSet<>();
+        Path file = root.resolve(HIDDEN_DEFAULTS_FILE);
+        if (!Files.isRegularFile(file)) {
+            return out;
+        }
+        try {
+            String[] ids = GSON.fromJson(P2SBackport.readString(file), String[].class);
+            if (ids != null) {
+                for (String id : ids) {
+                    String canon = canonicalId(id).toLowerCase(Locale.ROOT);
+                    if (!canon.isEmpty()) out.add(canon);
+                }
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed reading {}: {}", file, e.getMessage());
+        }
+        return out;
+    }
+
+    private static void writeHiddenDefaults(Path root, Set<String> hidden) throws Exception {
+        Path file = root.resolve(HIDDEN_DEFAULTS_FILE);
+        if (hidden == null || hidden.isEmpty()) {
+            Files.deleteIfExists(file);
+            return;
+        }
+        P2SBackport.writeString(file, GSON.toJson(hidden.toArray(new String[0])));
     }
 
     private static PrefabEntry readEntryFromPath(Path root, Path file) {
@@ -228,14 +388,12 @@ public final class PrefabStore {
             String raw = P2SBackport.readString(file);
             PrefabEngine.PrefabDocument doc = PrefabEngine.parsePrefabToml(raw);
             String rel = root.relativize(file).toString().replace('\\', '/');
-            if (rel.endsWith(".toml")) {
-                rel = rel.substring(0, rel.length() - 5);
-            }
-            String id = P2SBackport.isBlank(doc.meta.id) ? rel : doc.meta.id;
-            String cat = doc.meta.category;
-            if (P2SBackport.isBlank(cat) && rel.contains("/")) {
-                cat = PrefabEngine.normalizeCategory(rel.substring(0, rel.indexOf('/')));
-            }
+            rel = stripToml(rel);
+            // Canonical id is always the path (never meta.id) so list/read/delete agree; category = first segment.
+            String id = rel;
+            String cat = rel.contains("/")
+                    ? rel.substring(0, rel.indexOf('/'))
+                    : PrefabEngine.normalizeCategory(doc.meta.category);
             List<String> paletteKeys = new ArrayList<>();
             if (doc.palette != null) {
                 for (Map.Entry<String, String> e : doc.palette.entrySet()) {
