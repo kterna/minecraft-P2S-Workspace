@@ -78,7 +78,8 @@ final class WorldInspector {
             return error("Region exceeds the limit of " + MAX_STATS_VOLUME + " blocks. Inspect a smaller box");
         }
         long volume = dx * dy * dz;
-        boolean grid = volume <= MAX_GRID_VOLUME && !(args.has("stats_only") && args.get("stats_only").getAsBoolean());
+        boolean statsOnly = args.has("stats_only") && args.get("stats_only").getAsBoolean();
+        boolean grid = volume <= MAX_GRID_VOLUME && !statsOnly;
         ServerLevel level = P2SGameCompat.serverLevel(player);
         Map<String, Integer> counts = new LinkedHashMap<>();
         Map<String, Character> legend = new LinkedHashMap<>();
@@ -158,7 +159,8 @@ final class WorldInspector {
             layers.forEach(layerArray::add);
             payload.add("layers", layerArray);
         } else {
-            payload.addProperty("note", "Region larger than " + MAX_GRID_VOLUME + " blocks: counts only");
+            payload.addProperty("note", statsOnly ? "Counts only (stats_only requested)"
+                    : "Region larger than " + MAX_GRID_VOLUME + " blocks: counts only");
         }
         return payload;
     }

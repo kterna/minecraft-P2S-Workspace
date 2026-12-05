@@ -304,21 +304,29 @@ public final class ToolCatalogV2 {
                         + "Use after building or modifying structures to visually inspect your work, compare against any reference image, and catch defects like inverted roof stairs, asymmetric facades, floating blocks, or poor proportions before finishing. Maximum 3 calls per run.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"views\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"enum\":[\"quad\",\"iso\",\"iso_se\",\"iso_sw\",\"iso_nw\",\"iso_ne\",\"front\",\"back\",\"left\",\"right\",\"top\"]},\"description\":\"1-4 camera presets to capture. Omit or pass [\\\"quad\\\"] for the default 2x2 contact sheet (ISO SE, ISO NW, FRONT, TOP).\"},\n"
-                        + "  \"yaw\":{\"type\":\"number\",\"description\":\"Optional custom camera yaw in degrees (overrides views presets for a single custom angle).\"},\n"
-                        + "  \"pitch\":{\"type\":\"number\",\"minimum\":-15,\"maximum\":89,\"description\":\"Optional custom camera pitch in degrees (-15 to 89).\"},\n"
-                        + "  \"zoom\":{\"type\":\"number\",\"minimum\":0.4,\"maximum\":3.0,\"description\":\"Optional framing zoom multiplier (default 1.0; >1 zooms closer, <1 zooms wider).\"},\n"
+                        + "  \"from\":{\"type\":\"array\",\"minItems\":3,\"maxItems\":3,\"items\":{\"type\":\"integer\"},\"description\":\"First world block coordinate [x,y,z] of the inclusive region to frame. Use with to for a single building or facade.\"},\n"
+                        + "  \"to\":{\"type\":\"array\",\"minItems\":3,\"maxItems\":3,\"items\":{\"type\":\"integer\"},\"description\":\"Opposite world block coordinate, inclusive.\"},\n"
+                        + "  \"yaw\":{\"type\":\"number\",\"description\":\"Optional yaw in degrees for a single orbit view. 0 looks south, 90 west.\"},\n"
+                        + "  \"pitch\":{\"type\":\"number\",\"minimum\":-90,\"maximum\":90,\"description\":\"Pitch for a single orbit view. Positive looks down.\"},\n"
+                        + "  \"zoom\":{\"type\":\"number\",\"minimum\":0.1,\"maximum\":10,\"description\":\"Framing zoom multiplier; greater than 1 zooms in.\"},\n"
+                        + "  \"max_edge\":{\"type\":\"integer\",\"minimum\":384,\"maximum\":1536,\"description\":\"Longest image edge in pixels; defaults to 1024.\"},\n"
+                        + "  \"shots\":{\"type\":\"array\",\"minItems\":1,\"maxItems\":4,\"description\":\"Custom cameras instead of presets. Use exact positions for street-level and interior photos.\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                        + "\"position\":{\"type\":\"array\",\"minItems\":3,\"maxItems\":3,\"items\":{\"type\":\"number\"},\"description\":\"Exact world camera [x,y,z]. Omit to orbit the target region.\"},"
+                        + "\"look_at\":{\"type\":\"array\",\"minItems\":3,\"maxItems\":3,\"items\":{\"type\":\"number\"},\"description\":\"World point to aim at; requires position and replaces yaw/pitch.\"},"
+                        + "\"yaw\":{\"type\":\"number\"},\"pitch\":{\"type\":\"number\",\"minimum\":-90,\"maximum\":90},"
+                        + "\"zoom\":{\"type\":\"number\",\"minimum\":0.1,\"maximum\":10},\"fov\":{\"type\":\"number\",\"minimum\":5,\"maximum\":130},\"label\":{\"type\":\"string\"}}}},\n"
                         + "  \"show_bounds\":{\"type\":\"boolean\",\"description\":\"Whether to keep selection/project bounding box lines visible in the photo. Default false.\"},\n"
                         + "  \"label\":{\"type\":\"string\",\"description\":\"Optional short note describing what you are inspecting (e.g. 'After roof & facade pass').\"}},\n"
                         + " \"additionalProperties\":false}");
         add(tools, "memory_upsert", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
                 "Create or update one concise persistent memory entry injected into the system prompt across sessions and compaction. "
-                        + "Use primarily for knowledge-base index pointers (e.g. 'roof-stairs -> skills/component-library/subdocs/roof-gable.md'), "
-                        + "skill usage notes, stable player preferences, or durable cross-session project decisions. "
-                        + "An existing entry with the same key is updated in place; when the bucket exceeds its cap the least recently updated entries are evicted. Do NOT store long Minecraft mechanics, raw tool output, transient progress, or attempt to edit player-only global rules.",
+                        + "Use for stable player preferences or durable project facts and decisions. "
+                        + "File reusable Minecraft building rules in Skills with skill_upsert_subdoc (its index_line keeps skills/INDEX.md current). "
+                        + "An existing entry with the same key is updated in place; when the bucket exceeds its cap the least recently updated entries are evicted. Do NOT store Minecraft mechanics, raw tool output, transient progress, or attempt to edit player-only global rules.",
                 "{\"type\":\"object\",\"properties\":{\n"
-                        + "  \"scope\":{\"type\":\"string\",\"enum\":[\"global\",\"project\"],\"description\":\"global (cross-project index, skill usage, or player preference) or project (durable fact for this project only). Default global.\"},\n"
-                        + "  \"key\":{\"type\":\"string\",\"description\":\"Short stable slug key (lowercase a-z, 0-9, '-', '_', '.', ':', '/'; max 64 chars), e.g. idx-roof-stairs, idx-agriculture, pref-roof-style. Reuse the same key to update an entry.\"},\n"
-                        + "  \"value\":{\"type\":\"string\",\"description\":\"Single concise sentence (<= 240 chars) including skill subdoc path when indexing knowledge.\"}},\n"
+                        + "  \"scope\":{\"type\":\"string\",\"enum\":[\"global\",\"project\"],\"description\":\"global (stable cross-project player preference) or project (durable fact for this project only). Default project when a project is open.\"},\n"
+                        + "  \"key\":{\"type\":\"string\",\"description\":\"Short stable slug key (lowercase a-z, 0-9, '-', '_', '.', ':', '/'; max 64 chars), e.g. pref-roof-style or canal-width. Reuse the same key to update an entry.\"},\n"
+                        + "  \"value\":{\"type\":\"string\",\"description\":\"Single concise sentence (<= 240 chars).\"}},\n"
                         + " \"required\":[\"key\",\"value\"],\"additionalProperties\":false}");
         add(tools, "memory_remove", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
                 "Remove an obsolete or incorrect persistent memory entry by key. The exact entry text is only matched when the argument is not the key of any entry.",
@@ -329,7 +337,8 @@ public final class ToolCatalogV2 {
         add(tools, "skill_upsert_subdoc", true, com.p2s.P2SBackport.setOf(Effect.SESSION_STATE),
                 "Create or update a categorized skill knowledge subdoc under skills/<skill_id>/subdocs/<topic>.md following Skills YAML frontmatter + Markdown format. "
                         + "Use after verifying a building correction (e.g. roof stair facing -> component-library/subdocs/roof-gable.md) or when recording reusable Minecraft mechanics (e.g. sugar cane placement -> mc-mechanics/subdocs/agriculture.md). "
-                        + "Prefer mode='append' to preserve existing notes (a duplicate block is reported as unchanged; frontmatter in appended content is stripped), or read the existing subdoc first before mode='replace'. Built-in default subdocs reject mode='replace'; append to them or write a new subdoc instead. The path must stay under subdocs/. Creates skills/<skill_id>/SKILL.md if skill_id is a new custom skill. Never modifies SKILL.md of existing skills or player-only global rules.",
+                        + "Prefer mode='append' to preserve existing notes (a duplicate block is reported as unchanged; frontmatter in appended content is stripped), or read the existing subdoc first before mode='replace'. Built-in default subdocs reject mode='replace'; append to them or write a new subdoc instead. The path must stay under subdocs/. Creates skills/<skill_id>/SKILL.md if skill_id is a new custom skill. Never modifies SKILL.md of existing skills or player-only global rules. "
+                        + "skills/INDEX.md (shown in your system prompt) lists when to read each doc: pass index_line to add or refresh this doc's line; it is required when the doc is not indexed yet.",
                 "{\"type\":\"object\",\"properties\":{\n"
                         + "  \"skill_id\":{\"type\":\"string\",\"description\":\"Target skill directory slug (lowercase a-z, 0-9, '-', '_'), e.g. component-library or mc-mechanics.\"},\n"
                         + "  \"path\":{\"type\":\"string\",\"description\":\"Subdoc path under subdocs/, e.g. subdocs/roof-notes.md or subdocs/agriculture.md ('..' segments may not leave subdocs/).\"},\n"
@@ -338,7 +347,8 @@ public final class ToolCatalogV2 {
                         + "  \"content\":{\"type\":\"string\",\"description\":\"Concise, reusable Markdown rules/examples to store.\"},\n"
                         + "  \"mode\":{\"type\":\"string\",\"enum\":[\"append\",\"replace\"],\"description\":\"append (default, safe additive update) or replace (after reading existing file; keeps the existing name/description when omitted; not allowed on built-in default subdocs).\"},\n"
                         + "  \"skill_name\":{\"type\":\"string\",\"description\":\"Optional display name when creating a brand-new custom skill.\"},\n"
-                        + "  \"skill_description\":{\"type\":\"string\",\"description\":\"Optional description when creating a brand-new custom skill.\"}},\n"
+                        + "  \"skill_description\":{\"type\":\"string\",\"description\":\"Optional description when creating a brand-new custom skill.\"},\n"
+                        + "  \"index_line\":{\"type\":\"string\",\"description\":\"When to read this doc, as situations a future build would hit (<= 160 chars), e.g. 'window sills with flower pots, glass pane connections'. Written to skills/INDEX.md as '- <index_line> → <path>'.\"}},\n"
                         + " \"required\":[\"skill_id\",\"path\",\"content\"],\"additionalProperties\":false}");
         return com.p2s.P2SBackport.listCopyOf(tools.values());
     }

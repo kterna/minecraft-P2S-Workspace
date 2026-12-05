@@ -201,7 +201,7 @@ public final class ImageGenClient {
     // ------------------------------------------------------------------ OpenAI Images
 
     private static Result generateOpenAiImages(Config cfg, GenRequest req, String effectivePrompt, AbortSignal signal) throws IOException {
-        String base = stripOpenAiEndpoint(cfg.apiUrl());
+        String base = ModelListClient.apiBaseUrl(cfg.apiUrl());
         if (P2SBackport.isBlank(base)) {
             return Result.failure("Image API URL is not configured");
         }
@@ -213,7 +213,7 @@ public final class ImageGenClient {
         }
 
         if (req.isI2i()) {
-            targetUrl = base + "/images/edits";
+            targetUrl = TransportSupport.endpoint(base, "images/edits", HttpUrl.get(base).encodedPath().equals("/"));
             MultipartBody.Builder mp = new MultipartBody.Builder().setType(MultipartBody.FORM)
                     .addFormDataPart("model", cfg.model())
                     .addFormDataPart("prompt", effectivePrompt)
@@ -229,7 +229,7 @@ public final class ImageGenClient {
             }
             rb.url(HttpUrl.get(targetUrl)).post(mp.build());
         } else {
-            targetUrl = base + "/images/generations";
+            targetUrl = TransportSupport.endpoint(base, "images/generations", HttpUrl.get(base).encodedPath().equals("/"));
             JsonObject body = new JsonObject();
             body.addProperty("model", cfg.model());
             body.addProperty("prompt", effectivePrompt);
@@ -364,11 +364,11 @@ public final class ImageGenClient {
     // ------------------------------------------------------------------ OpenAI Chat Compatible
 
     private static Result generateOpenAiChat(Config cfg, GenRequest req, String effectivePrompt, AbortSignal signal, boolean includeModalities) throws IOException {
-        String base = stripOpenAiEndpoint(cfg.apiUrl());
+        String base = ModelListClient.apiBaseUrl(cfg.apiUrl());
         if (P2SBackport.isBlank(base)) {
             return Result.failure("Image API URL is not configured");
         }
-        String targetUrl = base + "/chat/completions";
+        String targetUrl = TransportSupport.endpoint(base, "chat/completions", HttpUrl.get(base).encodedPath().equals("/"));
         JsonObject body = new JsonObject();
         body.addProperty("model", cfg.model());
         body.addProperty("stream", false);

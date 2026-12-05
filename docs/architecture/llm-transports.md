@@ -6,9 +6,9 @@
 
 | `llm.api` | `apiUrl` 示例 | 凭据和请求 |
 |---|---|---|
-| `openai-completions` | `https://api.openai.com/v1/chat/completions` | Bearer；兼容网关填完整的 Chat 端点。DeepSeek、OpenRouter、OpenAI 和 Mistral 有独立的默认字段映射。 |
-| `openai-responses` | `https://api.openai.com/v1/responses` | Bearer；无服务端会话状态，按本地历史回放工具和加密 reasoning item。 |
-| `anthropic-messages` | `https://api.anthropic.com/v1/messages` | `x-api-key` + `anthropic-version`。只接受 Bearer 的代理可设 `llm.compat.authHeader="bearer"`。 |
+| `openai-completions` | `https://api.openai.com/v1` | Bearer，自动拼接 `/chat/completions`。仍支持兼容网关的完整端点。DeepSeek、OpenRouter、OpenAI 和 Mistral 有独立的默认字段映射。 |
+| `openai-responses` | `https://api.openai.com/v1` | Bearer，自动拼接 `/responses`。客户端按本地历史回放工具和加密 reasoning item。 |
+| `anthropic-messages` | `https://api.anthropic.com/v1` | `x-api-key` + `anthropic-version`，自动拼接 `/messages`。只接受 Bearer 的代理可设 `llm.compat.authHeader="bearer"`。 |
 | `google-generative-ai` | `https://generativelanguage.googleapis.com/v1beta` | `x-goog-api-key`；客户端拼接模型和 generateContent 或 streamGenerateContent 方法。 |
 | `google-vertex` | `https://us-central1-aiplatform.googleapis.com/v1/projects/PROJECT/locations/us-central1/publishers/google` | `apiKey` 填有效的 OAuth access token。令牌到期需更新。支持 API key 的端点可设 `llm.providerOptions.auth="apiKey"`。 |
 | `bedrock-converse` | `https://bedrock-runtime.us-east-1.amazonaws.com` | 必填 `llm.providerOptions.region`。Bedrock API key 放顶层 `apiKey`；SigV4 则在 `providerOptions` 填 `accessKeyId`、`secretAccessKey`，临时凭据另填 `sessionToken`，此时 `apiKey` 可留空。 |
@@ -18,7 +18,7 @@
 
 ```json
 {
-  "apiUrl": "https://gateway.example/v1/responses",
+  "apiUrl": "https://gateway.example/v1",
   "model": "MODEL_ID",
   "llm": {
     "api": "openai-responses",

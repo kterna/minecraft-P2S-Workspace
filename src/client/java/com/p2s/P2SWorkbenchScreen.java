@@ -1321,7 +1321,7 @@ public class P2SWorkbenchScreen extends P2SScreenBase {
 
     public static double[] activePreviewViewportParams() {
         if (BuildViewCaptureManager.isCapturing()) {
-            return new double[]{0.0, 0.0, BuildViewCaptureManager.activeCaptureAspect(), OrbitCamera.PREVIEW_FOV_DEG};
+            return new double[]{0.0, 0.0, BuildViewCaptureManager.activeCaptureAspect(), OrbitCamera.renderFov()};
         }
         Minecraft mc = Minecraft.getInstance();
         Screen current = P2SClientLifecycleCompat.currentScreen(mc);

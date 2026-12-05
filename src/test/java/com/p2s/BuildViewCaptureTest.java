@@ -67,6 +67,34 @@ class BuildViewCaptureTest {
     }
 
     @Test
+    void threeViewsComposeIntoOneRowWithoutAnEmptyCell() throws Exception {
+        List<BuildViewCaptureManager.ViewSpec> specs = BuildViewCaptureManager.defaultQuadViews().subList(0, 3);
+        List<BuildViewCaptureManager.LabeledFrame> frames = new ArrayList<>();
+        for (BuildViewCaptureManager.ViewSpec spec : specs) {
+            frames.add(new BuildViewCaptureManager.LabeledFrame(spec, solidFrame(320, 240, 0x808080), false));
+        }
+        BuildViewCaptureManager.ComposedImage out = BuildViewCaptureManager.composeGridPng(frames, 1024);
+        assertTrue(out.width > out.height * 3, "Three tiles side by side: " + out.width + "x" + out.height);
+        assertTrue(out.width <= 1024);
+    }
+
+    @Test
+    void meanLumaFlagsDarkCaptures() throws Exception {
+        List<BuildViewCaptureManager.LabeledFrame> night = new ArrayList<>();
+        night.add(new BuildViewCaptureManager.LabeledFrame(BuildViewCaptureManager.defaultQuadViews().get(0),
+                solidFrame(320, 240, 0x101418), false));
+        double dark = BuildViewCaptureManager.meanLuma(BuildViewCaptureManager.composeGridPng(night, 512).pngBytes);
+        assertTrue(dark >= 0 && dark < BuildViewCaptureManager.DARK_LUMA, "dark=" + dark);
+
+        List<BuildViewCaptureManager.LabeledFrame> day = new ArrayList<>();
+        day.add(new BuildViewCaptureManager.LabeledFrame(BuildViewCaptureManager.defaultQuadViews().get(0),
+                solidFrame(320, 240, 0x9EC3E6), false));
+        double bright = BuildViewCaptureManager.meanLuma(BuildViewCaptureManager.composeGridPng(day, 512).pngBytes);
+        assertTrue(bright > BuildViewCaptureManager.DARK_LUMA, "bright=" + bright);
+        assertEquals(-1, BuildViewCaptureManager.meanLuma(new byte[]{1, 2, 3}));
+    }
+
+    @Test
     void captureBuildViewToolReturnsVisualAttachmentAndEnforcesRunLimit() throws Exception {
         ClientImageStore.useDirectoryForTests(tempDir.resolve("images"));
         FakeCaptureHost host = new FakeCaptureHost(false);
@@ -96,6 +124,27 @@ class BuildViewCaptureTest {
     }
 
     @Test
+    void passesFocusedBoundsAndCustomCameraAnglesToTheRenderer() throws Exception {
+        ClientImageStore.useDirectoryForTests(tempDir.resolve("images"));
+        FakeCaptureHost host = new FakeCaptureHost(false);
+        AgentTool capture = AgentToolsV2.create(host, null).agentTools(() -> true, null).stream()
+                .filter(t -> t.name().equals("capture_build_view")).findFirst().get();
+        JsonObject args = com.google.gson.JsonParser.parseString(
+                "{\"from\":[8,-57,17],\"to\":[12,-50,21],\"max_edge\":768,"
+                + "\"shots\":[{\"position\":[9.5,-55,18.5],\"look_at\":[9.5,-55,20.5]},"
+                + "{\"yaw\":35,\"pitch\":-30,\"fov\":70}]}").getAsJsonObject();
+        assertTrue(capture.execute("close-ups", args, AbortSignal.create()).content().get("ok").getAsBoolean());
+        assertEquals(13, host.request.targetBox().maxX);
+        assertEquals(768, host.request.maxEdge());
+        assertEquals(2, host.request.views().size());
+        assertEquals(0, host.request.views().get(0).yaw(), 0.001);
+        assertEquals(-30, host.request.views().get(1).pitch(), 0.001);
+
+        args.remove("to");
+        assertFalse(capture.execute("missing-corner", args, AbortSignal.create()).content().get("ok").getAsBoolean());
+    }
+
+    @Test
     void subagentsAndScriptsCannotCallCaptureBuildView() {
         FakeCaptureHost subHost = new FakeCaptureHost(true);
         Map<String, AgentTool> subTools = AgentToolsV2.create(subHost, null).agentTools(() -> true, null).stream()
@@ -106,6 +155,7 @@ class BuildViewCaptureTest {
 
     private static final class FakeCaptureHost extends AgentToolsV2.Host {
         private final boolean subagent;
+        private BuildViewCaptureManager.CaptureRequest request;
         private final Map<String, JsonElement> store = new HashMap<>();
 
         private FakeCaptureHost(boolean subagent) {
@@ -129,6 +179,7 @@ class BuildViewCaptureTest {
                 BuildViewCaptureManager.CaptureRequest request,
                 AbortSignal signal
         ) {
+            this.request = request;
             try {
                 List<BuildViewCaptureManager.LabeledFrame> frames = new ArrayList<>();
                 List<String> names = new ArrayList<>();

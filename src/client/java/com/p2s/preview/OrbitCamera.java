@@ -224,7 +224,8 @@ public final class OrbitCamera {
     }
 
     /** Aims OrbitCamera at {@code box} full-screen centered for an automated architectural build capture. */
-    public static void applyCapturePose(AABB box, float targetYaw, float targetPitch, double zoomMultiplier, double aspect) {
+    public static void applyCapturePose(AABB box, float targetYaw, float targetPitch, Vec3 cameraPosition,
+                                        double zoomMultiplier, double fov, double aspect) {
         if (box == null) {
             return;
         }
@@ -233,15 +234,21 @@ public final class OrbitCamera {
         if (aspect > 0.2) {
             lastAspect = aspect;
         }
-        lastFovDeg = PREVIEW_FOV_DEG;
-        center = box.getCenter();
+        lastFovDeg = fov;
         yaw = Mth.wrapDegrees(targetYaw);
-        pitch = Mth.clamp(targetPitch, -15f, 89f);
+        pitch = Mth.clamp(targetPitch, -90f, 90f);
         preset = Preset.CUSTOM;
-        double safeZoom = Mth.clamp(zoomMultiplier <= 0 ? 1.0 : zoomMultiplier, 0.4, 3.0);
-        // Slightly tighter architectural framing (0.86x of preview margin) since full viewport is unobstructed
-        double raw = computeRawFitDistance(box, yaw, pitch) * 0.86 / safeZoom;
-        distance = Mth.clamp(raw, MIN_DISTANCE, HARD_MAX_DISTANCE);
+        if (cameraPosition == null) {
+            center = box.getCenter();
+            // Fit the subject in the unobstructed framebuffer before applying the requested zoom.
+            double raw = computeRawFitDistance(box, yaw, pitch) * 0.86 / zoomMultiplier;
+            distance = Mth.clamp(raw, 0.5, HARD_MAX_DISTANCE);
+        } else {
+            center = cameraPosition;
+            distance = 0;
+            double halfAngle = Math.atan(Math.tan(Math.toRadians(fov / 2.0)) / zoomMultiplier);
+            lastFovDeg = Mth.clamp(Math.toDegrees(halfAngle) * 2.0, 5.0, 130.0);
+        }
         activeTargetBox = box;
         customZoom = true;
         active = true;
@@ -536,6 +543,10 @@ public final class OrbitCamera {
         int sy = Math.max(1, ClientSessionState.getSizeY());
         int sz = Math.max(1, ClientSessionState.getSizeZ());
         return new AABB(ox, oy, oz, ox + sx, oy + sy, oz + sz);
+    }
+
+    public static double renderFov() {
+        return BuildViewCaptureManager.isCapturing() ? lastFovDeg : PREVIEW_FOV_DEG;
     }
 
     public static float yaw() {

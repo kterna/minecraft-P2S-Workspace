@@ -212,4 +212,48 @@ class SkillStoreKnowledgeTest {
         assertEquals("BOM Skill", doc.meta().name());
         assertEquals("With BOM", doc.meta().description());
     }
+
+    @Test
+    void defaultIndexCoversEveryBundledDocAndOnlyPointsAtExistingDocs() {
+        SkillStore.setRootForTests(tempDir);
+        String index = SkillStore.readIndex();
+        assertFalse(index.trim().isEmpty(), "INDEX.md is bootstrapped");
+        int targets = 0;
+        for (String line : index.split("\n")) {
+            String target = SkillStore.indexLineTarget(line);
+            if (target != null) {
+                targets++;
+                assertTrue(SkillStore.skillDocExists(target), "Index line points at a missing doc: " + line);
+            }
+        }
+        for (String key : SkillStore.defaultTemplateResources().keySet()) {
+            assertTrue(SkillStore.indexMentions("skills/" + key), "Bundled doc has no index line: " + key);
+        }
+        assertEquals(SkillStore.defaultTemplateResources().size(), targets);
+    }
+
+    @Test
+    void indexLinesAreAddedReplacedAndDeduplicated() throws Exception {
+        SkillStore.setRootForTests(tempDir);
+        SkillStore.saveIndex("# Skills 索引\n\n- old → skills/a/subdocs/x.md\n- dup → skills/a/subdocs/x.md\n");
+
+        SkillStore.IndexUpdate updated = SkillStore.upsertIndexLine("skills/a/subdocs/x.md", "窗台放花盆");
+        assertTrue(updated.ok(), updated.error());
+        assertEquals("updated", updated.status());
+        String text = SkillStore.readIndex();
+        assertTrue(text.contains("- 窗台放花盆 → skills/a/subdocs/x.md"), text);
+        assertFalse(text.contains("dup →"), "Duplicate lines for the same doc collapse into one");
+
+        assertEquals("unchanged", SkillStore.upsertIndexLine("skills/a/subdocs/x.md", "- 窗台放花盆").status());
+
+        SkillStore.IndexUpdate added = SkillStore.upsertIndexLine("skills/b/subdocs/y.md", "玻璃板连接 -> skills/old.md");
+        assertEquals("added", added.status());
+        assertEquals("- 玻璃板连接 → skills/b/subdocs/y.md", added.line());
+        assertTrue(SkillStore.readIndex().endsWith("- 玻璃板连接 → skills/b/subdocs/y.md\n"));
+
+        assertFalse(SkillStore.upsertIndexLine("skills/b/subdocs/y.md", "  ").ok());
+        assertFalse(SkillStore.upsertIndexLine("workspace/main.toml", "x").ok());
+        assertEquals("skills/a/subdocs/x.md", SkillStore.indexLineTarget("- 窗台 -> skills/a/subdocs/x.md"));
+        assertNull(SkillStore.indexLineTarget("# heading"));
+    }
 }

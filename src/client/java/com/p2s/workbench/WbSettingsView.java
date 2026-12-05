@@ -108,6 +108,7 @@ public final class WbSettingsView {
     private final P2SThemedEditBox maxPatchOpsBox;
     private final P2SThemedEditBox maxBlocksBox;
     private final P2SThemedEditBox ctxWindowBox;
+    private final P2SThemedEditBox maxTokensBox;
     private final P2SThemedEditBox keepRecentBox;
     private final P2SThemedEditBox memGlobalBox;
     private final P2SThemedEditBox memProjectBox;
@@ -137,6 +138,7 @@ public final class WbSettingsView {
     private ModelPickerTarget modelPickerTarget = ModelPickerTarget.NONE;
     private boolean modelFetching;
     private ModelPickerTarget modelFetchingTarget = ModelPickerTarget.NONE;
+    private ModelListClient.FetchResult fetchedModelDetails;
     private List<String> fetchedModels = Collections.emptyList();
     private int modelPickerScroll;
     private int modelPickerMaxScroll;
@@ -163,10 +165,11 @@ public final class WbSettingsView {
         this.maxPatchOpsBox = box(8, "120");
         this.maxBlocksBox = box(8, "20000");
         this.ctxWindowBox = box(10, "128000");
+        this.maxTokensBox = box(10, P2SI18n.tr("screen.p2s.config.llm.provider_default").getString());
         this.keepRecentBox = box(10, "20000");
         this.memGlobalBox = box(8, "8");
         this.memProjectBox = box(8, "16");
-        this.imgApiUrlBox = box(512, ModelListClient.exampleImageUrl(ImageGenProtocol.OPENAI_IMAGES));
+        this.imgApiUrlBox = box(512, ModelListClient.apiBaseUrl(ModelListClient.exampleImageUrl(ImageGenProtocol.OPENAI_IMAGES)));
         this.imgApiKeyBox = box(1024, P2SI18n.tr("screen.p2s.wb.settings.img_inherit_hint").getString());
         applyImgApiKeyMask();
         this.imgModelBox = box(256, ModelListClient.exampleImageModel(ImageGenProtocol.OPENAI_IMAGES));
@@ -192,7 +195,7 @@ public final class WbSettingsView {
                 selectionItemBox, itemFilterBox,
                 apiUrlBox, apiKeyBox, modelBox, tempBox,
                 imgApiUrlBox, imgApiKeyBox, imgModelBox, imgSizeBox, imgMaxEdgeBox, modelFilterBox,
-                httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, ctxWindowBox, keepRecentBox, memGlobalBox, memProjectBox
+                httpTimeoutBox, sessionTimeoutBox, maxPatchOpsBox, maxBlocksBox, ctxWindowBox, maxTokensBox, keepRecentBox, memGlobalBox, memProjectBox
         );
     }
 
@@ -211,7 +214,7 @@ public final class WbSettingsView {
     public void syncFromConfig() {
         selectionItemBox.setValue(P2SClientConfig.getSelectionItemId());
         P2SWidgetCompat.moveCursorToStart(selectionItemBox, false);
-        apiUrlBox.setValue(P2SClientConfig.getApiUrl());
+        apiUrlBox.setValue(ModelListClient.displayBaseUrl(P2SClientConfig.getApiUrl()));
         P2SWidgetCompat.moveCursorToStart(apiUrlBox, false);
         apiKeyBox.setValue(P2SClientConfig.getApiKey());
         P2SWidgetCompat.moveCursorToStart(apiKeyBox, false);
@@ -223,6 +226,8 @@ public final class WbSettingsView {
         maxPatchOpsBox.setValue(Integer.toString(P2SClientConfig.getMaxPatchOps()));
         maxBlocksBox.setValue(Integer.toString(P2SClientConfig.getMaxBlocksPerCommit()));
         ctxWindowBox.setValue(Integer.toString(P2SClientConfig.getContextWindowTokens()));
+        Integer maxTokens = P2SClientConfig.getMaxTokens();
+        maxTokensBox.setValue(maxTokens == null ? "" : maxTokens.toString());
         keepRecentBox.setValue(Integer.toString(P2SClientConfig.getCompactKeepRecentTokens()));
         memGlobalBox.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxGlobalEntries()));
         memProjectBox.setValue(Integer.toString(P2SClientConfig.getPersistentMemoryMaxProjectEntries()));
@@ -235,7 +240,7 @@ public final class WbSettingsView {
         imgGenEnabled = P2SClientConfig.isImageGenEnabled();
         imgGenAgentToolEnabled = P2SClientConfig.isImageGenAgentToolEnabled();
         imgGenProtocol = P2SClientConfig.getImageGenProtocol();
-        imgApiUrlBox.setValue(P2SClientConfig.getImageGenApiUrl());
+        imgApiUrlBox.setValue(ModelListClient.displayBaseUrl(P2SClientConfig.getImageGenApiUrl()));
         P2SWidgetCompat.moveCursorToStart(imgApiUrlBox, false);
         imgApiKeyBox.setValue(P2SClientConfig.getImageGenApiKey());
         P2SWidgetCompat.moveCursorToStart(imgApiKeyBox, false);
@@ -247,8 +252,8 @@ public final class WbSettingsView {
     }
 
     private void refreshProtocolHints() {
-        P2SWidgetCompat.setHint(apiUrlBox, P2SGameCompat.literal(ModelListClient.exampleUrl(protocol)));
-        P2SWidgetCompat.setHint(imgApiUrlBox, P2SGameCompat.literal(ModelListClient.exampleImageUrl(imgGenProtocol)));
+        P2SWidgetCompat.setHint(apiUrlBox, P2SGameCompat.literal(ModelListClient.apiBaseUrl(ModelListClient.exampleUrl(protocol))));
+        P2SWidgetCompat.setHint(imgApiUrlBox, P2SGameCompat.literal(ModelListClient.apiBaseUrl(ModelListClient.exampleImageUrl(imgGenProtocol))));
         P2SWidgetCompat.setHint(imgModelBox, P2SGameCompat.literal(ModelListClient.exampleImageModel(imgGenProtocol)));
     }
 
@@ -593,7 +598,7 @@ public final class WbSettingsView {
         int pickerExtraH = modelPickerTarget == ModelPickerTarget.NONE ? 0 : 124;
         String activeProjId = ClientSessionState.getProjectId();
         MemoryStore.MemorySnapshot memSnap = MemoryStore.load(activeProjId);
-        int totalH = 684 + pickerExtraH;
+        int totalH = 704 + pickerExtraH;
         llmMaxScroll = Math.max(0, totalH - llmH);
         if (llmScroll > llmMaxScroll) llmScroll = llmMaxScroll;
         modelPickerX = modelPickerY = modelPickerW = modelPickerH = 0;
@@ -668,7 +673,7 @@ public final class WbSettingsView {
                     });
         }
         int exBtnW = 54;
-        String llmExUrl = ModelListClient.exampleUrl(protocol);
+        String llmExUrl = ModelListClient.apiBaseUrl(ModelListClient.exampleUrl(protocol));
         gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.example_url", llmExUrl).getString(), contentW - exBtnW - 26),
                 x + 10, curY + 134, WbUi.c("faint"), false);
         if (curY + 148 > llmY && curY + 130 < llmY + llmH) {
@@ -685,7 +690,7 @@ public final class WbSettingsView {
         curY += s1H + 7;
 
         // Section 1B: Image Generation Model (Text-to-Image & Image-to-Image)
-        int sImgBaseH = 180;
+        int sImgBaseH = 167;
         int sImgH = sImgBaseH + (modelPickerTarget == ModelPickerTarget.IMAGE ? 124 : 0);
         WbUi.card(gfx, x, curY, contentW, sImgH, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.img_section").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
@@ -746,26 +751,15 @@ public final class WbSettingsView {
                 x + 18 + thirdW, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         labeledBox(gfx, P2SI18n.tr("screen.p2s.wb.settings.img_max_edge").getString(), imgMaxEdgeBox,
                 x + 26 + thirdW * 2, curY + 116, thirdW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
-        String imgExUrl = ModelListClient.exampleImageUrl(imgGenProtocol);
-        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.example_url", imgExUrl).getString(), contentW - exBtnW - 26),
-                x + 10, curY + 152, WbUi.c("faint"), false);
-        if (curY + 166 > llmY && curY + 148 < llmY + llmH) {
-            WbUi.button(gfx, regions, font, mx, my, x + contentW - 10 - exBtnW, curY + 148, exBtnW, 16,
-                    P2SI18n.tr("screen.p2s.wb.settings.fill_example").getString(),
-                    null, WbUi.ButtonStyle.GHOST, true, false, null, () -> {
-                        imgApiUrlBox.setValue(imgExUrl);
-                        P2SWidgetCompat.moveCursorToStart(imgApiUrlBox, false);
-                    });
-        }
         gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.settings.img_hint").getString(), contentW - 20),
-                x + 10, curY + 166, WbUi.c("faint"), false);
+                x + 10, curY + 152, WbUi.c("faint"), false);
         if (modelPickerTarget == ModelPickerTarget.IMAGE) {
             renderModelPicker(gfx, regions, x + 10, curY + sImgBaseH - 2, contentW - 20, 118, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         }
         curY += sImgH + 7;
 
         // Section 2: Behavior Toggles & Safety Thresholds
-        int s2H = 124;
+        int s2H = 157;
         WbUi.card(gfx, x, curY, contentW, s2H, "panel", "line");
         gfx.drawString(font, P2SI18n.tr("screen.p2s.wb.settings.llm_safety").getString(), x + 10, curY + 7, WbUi.c("accent"), false);
 
@@ -784,6 +778,8 @@ public final class WbSettingsView {
 
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.auto_compact_token_limit").getString(), ctxWindowBox, x + 10, curY + 82, halfW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.compact_retain_user_tokens").getString(), keepRecentBox, x + 18 + halfW, curY + 82, halfW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
+        labeledBox(gfx, P2SI18n.tr("screen.p2s.config.llm.max_output_tokens").getString(), maxTokensBox,
+                x + 10, curY + 116, halfW, llmX, llmY, llmX + llmW, llmY + llmH, mx, my);
         curY += s2H + 7;
 
         // Section 3: Durable Persistent Memory Quotas (entries managed in Knowledge Hub)
@@ -891,7 +887,7 @@ public final class WbSettingsView {
                 false
         );
         if (ok) {
-            P2SClientConfig.setProtocolOptions(protocol, thinking, temperature);
+            P2SClientConfig.setProtocolOptions(protocol, thinking, temperature, parsePosInt(maxTokensBox.getValue()));
             P2SClientConfig.setUseStreaming(useStreaming, false);
             P2SClientConfig.setImageGenConfig(
                     imgGenEnabled,
@@ -938,13 +934,16 @@ public final class WbSettingsView {
         if (target == ModelPickerTarget.IMAGE) {
             String customUrl = imgApiUrlBox.getValue().trim();
             String customKey = imgApiKeyBox.getValue().trim();
-            rawUrl = customUrl.isEmpty() ? apiUrlBox.getValue().trim() : customUrl;
-            rawKey = customKey.isEmpty() ? apiKeyBox.getValue().trim() : customKey;
+            rawUrl = customUrl.isEmpty() ? ModelListClient.apiBaseUrl(apiUrlBox.getValue()) : customUrl;
+            rawKey = ModelListClient.imageApiKey(customKey, customUrl, apiKeyBox.getValue().trim(), apiUrlBox.getValue().trim());
         } else {
             rawUrl = apiUrlBox.getValue().trim();
             rawKey = apiKeyBox.getValue().trim();
         }
 
+        String modelAtFetch = modelBox.getValue().trim();
+        String contextAtFetch = ctxWindowBox.getValue();
+        String outputAtFetch = maxTokensBox.getValue();
         Thread t = new Thread(() -> {
             ModelListClient.FetchResult res = target == ModelPickerTarget.IMAGE
                     ? ModelListClient.fetchImageModels(rawUrl, rawKey, imgProto)
@@ -957,6 +956,12 @@ public final class WbSettingsView {
                 modelFetchingTarget = ModelPickerTarget.NONE;
                 if (res.ok()) {
                     fetchedModels = res.models();
+                    fetchedModelDetails = res;
+                    if (target == ModelPickerTarget.LLM && llmApi == protocol
+                            && rawUrl.equals(apiUrlBox.getValue().trim()) && modelAtFetch.equals(modelBox.getValue().trim())
+                            && contextAtFetch.equals(ctxWindowBox.getValue()) && outputAtFetch.equals(maxTokensBox.getValue())) {
+                        fillModelLimits(modelAtFetch);
+                    }
                     modelPickerTarget = target;
                     modelPickerScroll = 0;
                     modelFilterBox.setValue("");
@@ -970,6 +975,13 @@ public final class WbSettingsView {
         }, "p2s-models-fetch");
         t.setDaemon(true);
         t.start();
+    }
+
+    private void fillModelLimits(String modelId) {
+        ModelListClient.ModelLimits limits = fetchedModelDetails == null ? null : fetchedModelDetails.limits(modelId);
+        if (limits == null) return;
+        if (limits.contextTokens() != null) ctxWindowBox.setValue(limits.contextTokens().toString());
+        if (limits.outputTokens() != null) maxTokensBox.setValue(limits.outputTokens().toString());
     }
 
     private void renderModelPicker(
@@ -1041,6 +1053,7 @@ public final class WbSettingsView {
                     regions.addClick(listX, ry, listW - 6, rowH - 1, () -> {
                         P2SThemedEditBox dst = tgt == ModelPickerTarget.IMAGE ? imgModelBox : modelBox;
                         dst.setValue(modelId);
+                        if (tgt == ModelPickerTarget.LLM) fillModelLimits(modelId);
                         P2SWidgetCompat.moveCursorToStart(dst, false);
                         modelPickerTarget = ModelPickerTarget.NONE;
                         statusMsg = P2SI18n.tr("screen.p2s.wb.settings.model_selected", modelId).getString();

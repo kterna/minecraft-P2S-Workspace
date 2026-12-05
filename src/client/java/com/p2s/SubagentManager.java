@@ -1116,6 +1116,9 @@ public final class SubagentManager {
         if (task.skillIds != null && !task.skillIds.isEmpty()) {
             sb.append("Scoped skills: ").append(String.join(", ", task.skillIds)).append('\n');
         }
+        if (P2SClientConfig.isToolsetV2()) {
+            sb.append(ClientAgentManager.skillsIndexBlock());
+        }
         appendPersistentMemoryBlock(sb, task.projectId);
         return sb.toString();
     }

@@ -40,7 +40,7 @@ class PersistentKnowledgeToolsTest {
     }
 
     @Test
-    void memoryUpsertAndRemoveUpdateSystemPromptIndexIncrementally() throws Exception {
+    void memoryUpsertKeepsPreferencesAndDefaultsToProjectScope() throws Exception {
         Path memRoot = tempDir.resolve("memories");
         SkillStore.setRootForTests(tempDir.resolve("skills_root"));
         AtomicInteger refreshCalls = new AtomicInteger();
@@ -50,8 +50,8 @@ class PersistentKnowledgeToolsTest {
 
         JsonObject up1Args = new JsonObject();
         up1Args.addProperty("scope", "global");
-        up1Args.addProperty("key", "idx-roof-stairs");
-        up1Args.addProperty("value", "屋顶楼梯朝向规则 → skills/component-library/subdocs/roofs.md");
+        up1Args.addProperty("key", "pref-roof-style");
+        up1Args.addProperty("value", "Player prefers a steep roof.");
         JsonObject r1 = call(map, "memory_upsert", up1Args);
         assertTrue(r1.get("ok").getAsBoolean(), r1.toString());
         assertEquals("applied", r1.get("status").getAsString());
@@ -65,17 +65,17 @@ class PersistentKnowledgeToolsTest {
 
         // Project-scoped durable decision
         JsonObject up2Args = new JsonObject();
-        up2Args.addProperty("scope", "project");
         up2Args.addProperty("key", "east-entrance");
         up2Args.addProperty("value", "本项目东侧保留主入口与石阶，不要封堵");
         JsonObject r2 = call(map, "memory_upsert", up2Args);
         assertTrue(r2.get("ok").getAsBoolean(), r2.toString());
         assertEquals("applied", r2.get("status").getAsString());
+        assertEquals("project", r2.get("scope").getAsString());
         assertEquals(2, refreshCalls.get());
 
         ClientPersistentMemoryManager.PromptSnapshot snap =
                 ClientPersistentMemoryManager.loadPromptSnapshot(memRoot, "proj-villa", 16, 16);
-        assertTrue(snap.systemMessage().contains("[idx-roof-stairs] 屋顶楼梯朝向规则 → skills/component-library/subdocs/roofs.md"));
+        assertTrue(snap.systemMessage().contains("[pref-roof-style] Player prefers a steep roof."));
         assertTrue(snap.systemMessage().contains("[east-entrance] 本项目东侧保留主入口与石阶，不要封堵"));
 
         // Remove by key
@@ -89,7 +89,7 @@ class PersistentKnowledgeToolsTest {
         ClientPersistentMemoryManager.PromptSnapshot afterRm =
                 ClientPersistentMemoryManager.loadPromptSnapshot(memRoot, "proj-villa", 16, 16);
         assertFalse(afterRm.systemMessage().contains("east-entrance"));
-        assertTrue(afterRm.systemMessage().contains("idx-roof-stairs"));
+        assertTrue(afterRm.systemMessage().contains("pref-roof-style"));
     }
 
     @Test
@@ -111,11 +111,34 @@ class PersistentKnowledgeToolsTest {
         agriArgs.addProperty("content", "## 甘蔗 (sugar_cane)\n- 必须种植在沙子、红沙或泥土类方块上方。\n- 基底方块同层水平四邻至少有一格水源或含水方块。");
         agriArgs.addProperty("mode", "append");
 
+        // A doc that is not in skills/INDEX.md yet needs an index_line; nothing is written without one.
+        JsonObject missing = call(map, "skill_upsert_subdoc", agriArgs);
+        assertFalse(missing.get("ok").getAsBoolean(), missing.toString());
+        assertTrue(missing.toString().contains("index_line"), missing.toString());
+        assertFalse(SkillStore.skillDocExists("skills/mc-mechanics/subdocs/agriculture.md"));
+
+        agriArgs.addProperty("index_line", "种甘蔗、农田作物的基底与水源 → skills/whatever.md");
         JsonObject res = call(map, "skill_upsert_subdoc", agriArgs);
         assertTrue(res.get("ok").getAsBoolean(), res.toString());
         assertEquals("applied", res.get("status").getAsString());
         assertTrue(res.get("created_skill").getAsBoolean());
         assertEquals("skills/mc-mechanics/subdocs/agriculture.md", res.get("path").getAsString());
+        assertEquals("added", res.get("index").getAsString());
+
+        JsonObject indexRead = new JsonObject();
+        indexRead.addProperty("path", "skills/INDEX.md");
+        String index = call(map, "read", indexRead).get("content").getAsString();
+        assertTrue(index.contains("- 种甘蔗、农田作物的基底与水源 → skills/mc-mechanics/subdocs/agriculture.md"), index);
+        assertFalse(index.contains("whatever.md"), "A trailing → path in index_line is replaced by the real path");
+
+        // Already indexed: a later append needs no index_line and keeps the line.
+        JsonObject more = new JsonObject();
+        more.addProperty("skill_id", "mc-mechanics");
+        more.addProperty("path", "subdocs/agriculture.md");
+        more.addProperty("content", "- 甘蔗最高长到 3 格。");
+        JsonObject moreRes = call(map, "skill_upsert_subdoc", more);
+        assertTrue(moreRes.get("ok").getAsBoolean(), moreRes.toString());
+        assertEquals("unchanged", moreRes.get("index").getAsString());
 
         // Agent proactively greps skills/ for 甘蔗 and reads it back
         JsonObject grepArgs = new JsonObject();
@@ -136,6 +159,7 @@ class PersistentKnowledgeToolsTest {
         badPath.addProperty("skill_id", "mc-mechanics");
         badPath.addProperty("path", "../SKILL.md");
         badPath.addProperty("content", "hack");
+        badPath.addProperty("index_line", "never");
         JsonObject badRes = call(map, "skill_upsert_subdoc", badPath);
         assertFalse(badRes.get("ok").getAsBoolean(), badRes.toString());
     }

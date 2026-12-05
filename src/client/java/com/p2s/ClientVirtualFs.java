@@ -164,6 +164,7 @@ final class ClientVirtualFs implements VirtualFs {
 
     private List<String> skillFiles() {
         List<String> files = new ArrayList<>();
+        files.add(SkillStore.INDEX_VFS_PATH);
         for (SkillStore.SkillMeta meta : SkillStore.listSkills()) {
             if (!skillScope.isEmpty() && !skillScope.contains(meta.id())) {
                 continue;
@@ -252,6 +253,9 @@ final class ClientVirtualFs implements VirtualFs {
 
     private String readSkillFile(String normalized) throws VfsException {
         String rest = normalized.substring((VfsPaths.SKILLS + "/").length());
+        if (rest.equals(SkillStore.INDEX_FILE_NAME)) {
+            return SkillStore.readIndex();
+        }
         int slash = rest.indexOf('/');
         if (slash < 0) {
             throw new VfsException("Is a directory: " + normalized);

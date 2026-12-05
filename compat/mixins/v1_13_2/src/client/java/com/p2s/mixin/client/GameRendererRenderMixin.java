@@ -42,7 +42,7 @@ public abstract class GameRendererRenderMixin {
     @Inject(method = "method_3196(FZ)D", at = @At("HEAD"), cancellable = true)
     private void p2s$architecturalPreviewFov(float partialTick, boolean useFovSetting, CallbackInfoReturnable<Double> cir) {
         if (OrbitCamera.active() && useFovSetting && P2SWorkbenchScreen.activePreviewViewportParams() != null) {
-            cir.setReturnValue(OrbitCamera.PREVIEW_FOV_DEG);
+            cir.setReturnValue(OrbitCamera.renderFov());
         }
     }
 

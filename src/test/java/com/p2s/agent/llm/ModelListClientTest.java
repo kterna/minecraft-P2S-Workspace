@@ -78,6 +78,28 @@ class ModelListClientTest {
     }
 
     @Test
+    void keepsVersionedBaseRoutesAndReadsAdvertisedTokenLimits() {
+        assertEquals("https://gateway.example/proxy/v1/chat/completions?tenant=7",
+                OpenAiChatCompletions.chatEndpoint("https://gateway.example/proxy/v1/?tenant=7"));
+        assertEquals("https://gateway.example/special",
+                OpenAiChatCompletions.chatEndpoint("https://gateway.example/special"));
+        assertEquals("https://gateway.example/v1?tenant=7",
+                ModelListClient.displayBaseUrl("https://gateway.example/v1/chat/completions?tenant=7"));
+        assertEquals("", ModelListClient.imageApiKey("", "https://image.example/v1", "chat-key", "https://chat.example/v1"));
+        assertEquals("chat-key", ModelListClient.imageApiKey("", "https://chat.example/v1", "chat-key", "https://chat.example/v1"));
+        String response = "{\"data\":[{\"id\":\"chat\",\"context_length\":128000,"
+                + "\"top_provider\":{\"max_completion_tokens\":16000}}],\"models\":["
+                + "{\"name\":\"models/gemini\",\"inputTokenLimit\":1048576,\"outputTokenLimit\":8192},"
+                + "{\"name\":\"models/unknown\",\"inputTokenLimit\":-1}]}";
+        java.util.Map<String, ModelListClient.ModelLimits> limits = ModelListClient.parseLimits(response);
+        assertEquals(128000, limits.get("chat").contextTokens());
+        assertEquals(16000, limits.get("chat").outputTokens());
+        assertEquals(1048576, limits.get("gemini").contextTokens());
+        assertEquals(8192, limits.get("gemini").outputTokens());
+        assertNull(limits.get("unknown"));
+    }
+
+    @Test
     void providesProtocolExampleUrls() {
         assertTrue(ModelListClient.exampleImageUrl(ImageGenProtocol.OPENAI_IMAGES).contains("/images/generations"));
         assertTrue(ModelListClient.exampleImageUrl(ImageGenProtocol.GEMINI_NATIVE).contains("generativelanguage.googleapis.com"));

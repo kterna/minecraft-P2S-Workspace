@@ -8,6 +8,7 @@ import com.p2s.compat.P2SClientLifecycleCompat;
 import com.p2s.compat.P2SGfx;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
@@ -42,12 +43,26 @@ public final class BuildViewCaptureManager {
         private final String label;
         private final float yaw;
         private final float pitch;
+        private final Vec3 position;
+        private final double zoom;
+        private final double fov;
 
         public ViewSpec(String id, String label, float yaw, float pitch) {
+            this(id, label, yaw, pitch, null, 1.0, OrbitCamera.PREVIEW_FOV_DEG);
+        }
+
+        public ViewSpec(String id, String label, float yaw, float pitch, Vec3 position, double zoom, double fov) {
             this.id = id;
             this.label = label;
             this.yaw = yaw;
             this.pitch = pitch;
+            this.position = position;
+            this.zoom = zoom;
+            this.fov = fov;
+        }
+
+        void apply(AABB box, double requestZoom, double aspect) {
+            OrbitCamera.applyCapturePose(box, yaw, pitch, position, zoom * requestZoom, fov, aspect);
         }
 
         public String id() { return id; }
@@ -65,7 +80,7 @@ public final class BuildViewCaptureManager {
 
         public CaptureRequest(List<ViewSpec> views, double zoom, boolean showBounds, AABB targetBox, int maxEdge) {
             this.views = views == null ? Collections.<ViewSpec>emptyList() : P2SBackport.listCopyOf(views);
-            this.zoom = zoom <= 0 ? 1.0 : Math.max(0.4, Math.min(3.0, zoom));
+            this.zoom = zoom;
             this.showBounds = showBounds;
             this.targetBox = targetBox;
             this.maxEdge = Math.max(384, Math.min(1536, maxEdge <= 0 ? 1024 : maxEdge));
@@ -180,7 +195,7 @@ public final class BuildViewCaptureManager {
         List<ViewSpec> out = new ArrayList<>();
         if (customYaw != null || customPitch != null) {
             float y = customYaw != null ? customYaw : 135f;
-            float p = customPitch != null ? Math.max(-15f, Math.min(89f, customPitch)) : 32f;
+            float p = customPitch != null ? Math.max(-90f, Math.min(90f, customPitch)) : 32f;
             out.add(new ViewSpec("custom", String.format(Locale.ROOT, "CUSTOM yaw=%.0f pitch=%.0f", y, p), y, p));
             return out;
         }
@@ -352,7 +367,7 @@ public final class BuildViewCaptureManager {
             job.savedCamera = OrbitCamera.captureSnapshot();
             job.viewIndex = 0;
             ViewSpec first = job.request.views().get(0);
-            OrbitCamera.applyCapturePose(box, first.yaw(), first.pitch(), job.request.zoom(), aspect);
+            first.apply(box, job.request.zoom(), aspect);
             job.settleRemaining = SETTLE_FRAMES;
             return;
         }
@@ -396,7 +411,7 @@ public final class BuildViewCaptureManager {
         job.viewIndex++;
         if (job.viewIndex < job.request.views().size()) {
             ViewSpec next = job.request.views().get(job.viewIndex);
-            OrbitCamera.applyCapturePose(job.resolvedBox, next.yaw(), next.pitch(), job.request.zoom(), aspect);
+            next.apply(job.resolvedBox, job.request.zoom(), aspect);
             job.settleRemaining = SETTLE_FRAMES;
             return;
         }
@@ -446,8 +461,38 @@ public final class BuildViewCaptureManager {
         }
     }
 
+    /** Mean brightness below which a capture is reported as too dark to inspect (night or unlit). */
+    public static final double DARK_LUMA = 45.0;
+
+    /** Mean Rec.601 luma (0-255) of an encoded image, sampled on a grid; -1 when it cannot be decoded. */
+    public static double meanLuma(byte[] imageBytes) {
+        if (imageBytes == null || imageBytes.length == 0) {
+            return -1;
+        }
+        try {
+            BufferedImage img = ImageIO.read(new java.io.ByteArrayInputStream(imageBytes));
+            if (img == null) {
+                return -1;
+            }
+            int stepX = Math.max(1, img.getWidth() / 96);
+            int stepY = Math.max(1, img.getHeight() / 96);
+            double sum = 0;
+            long n = 0;
+            for (int y = 0; y < img.getHeight(); y += stepY) {
+                for (int x = 0; x < img.getWidth(); x += stepX) {
+                    int rgb = img.getRGB(x, y);
+                    sum += 0.299 * ((rgb >> 16) & 0xFF) + 0.587 * ((rgb >> 8) & 0xFF) + 0.114 * (rgb & 0xFF);
+                    n++;
+                }
+            }
+            return n == 0 ? -1 : sum / n;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     /**
-     * Composes 1-4 captured 3D frames into a crisp annotated PNG (single frame or 2x1 / 2x2 grid).
+     * Composes 1-4 captured 3D frames into a crisp annotated PNG (single frame, 2x1 / 3x1 row, or 2x2 grid).
      * Pure Java2D — works identically in headless mode and unit tests.
      */
     public static ComposedImage composeGridPng(List<LabeledFrame> frames, int maxEdge) throws Exception {
@@ -456,8 +501,9 @@ public final class BuildViewCaptureManager {
         }
         int limit = Math.max(256, Math.min(1536, maxEdge <= 0 ? 1024 : maxEdge));
         int count = frames.size();
-        int cols = count == 1 ? 1 : 2;
-        int rows = count <= 2 ? 1 : 2;
+        // 1, 2 and 3 frames sit in one row (no empty cell for three views); four make a 2x2 sheet.
+        int cols = count == 4 ? 2 : count;
+        int rows = count == 4 ? 2 : 1;
         int gap = count == 1 ? 0 : 4;
 
         P2SCapturedFrame first = frames.get(0).frame();
@@ -476,7 +522,7 @@ public final class BuildViewCaptureManager {
                 tileW = Math.max(128, (int) Math.round(limit * tileAspect));
             }
         } else if (rows == 1) {
-            tileW = (limit - gap) / 2;
+            tileW = (limit - gap * (cols - 1)) / cols;
             tileH = Math.max(128, (int) Math.round(tileW / tileAspect));
         } else {
             tileW = (limit - gap) / 2;

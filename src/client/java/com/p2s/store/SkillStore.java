@@ -1040,6 +1040,7 @@ public final class SkillStore {
         } catch (Exception e) {
             P2SMod.LOGGER.warn("Failed syncing default skill templates: {}", e.getMessage());
         }
+        ensureDefaultIndex();
     }
 
     private static final String LEGACY_HASHES_RESOURCE = "/p2s_default_skills_hashes.json";
@@ -1082,6 +1083,176 @@ public final class SkillStore {
         }
         com.p2s.P2SBackport.writeString(targetFile, content);
         bumpRevision();
+    }
+
+    // ------------------------------------------------------------------ skills/INDEX.md
+
+    /** Agent-maintained index injected into the system prompt: one "when to read → path" line per doc. */
+    public static final String INDEX_FILE_NAME = "INDEX.md";
+    public static final String INDEX_VFS_PATH = "skills/" + INDEX_FILE_NAME;
+    public static final int MAX_INDEX_CHARS = 16_000;
+    public static final int MAX_INDEX_WHEN_CHARS = 160;
+    private static final String INDEX_RESOURCE = "/p2s_default_skills/" + INDEX_FILE_NAME;
+    private static final String INDEX_HEADER = "# Skills 索引\n\n";
+    private static final java.util.regex.Pattern INDEX_TARGET =
+            java.util.regex.Pattern.compile("(?:→|->)\\s*(skills/[A-Za-z0-9_./-]+\\.md)\\s*$");
+
+    private static Path indexFile() {
+        return skillsRoot().resolve(INDEX_FILE_NAME);
+    }
+
+    private static void ensureDefaultIndex() {
+        Path file = indexFile();
+        if (Files.exists(file)) {
+            return;
+        }
+        try {
+            String content = loadTemplate(INDEX_RESOURCE);
+            writeFileAtomic(file, content.endsWith("\n") ? content : content + "\n");
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed writing default skills index: {}", e.getMessage());
+        }
+    }
+
+    /** Current index text ("" when absent). */
+    public static synchronized String readIndex() {
+        ensureBootstrap();
+        Path file = indexFile();
+        try {
+            return Files.exists(file) ? stripBom(P2SBackport.readString(file)).replace("\r\n", "\n") : "";
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed reading skills index: {}", e.getMessage());
+            return "";
+        }
+    }
+
+    /** Player edit of the whole index. */
+    public static synchronized void saveIndex(String text) throws Exception {
+        ensureBootstrap();
+        String normalized = text == null ? "" : stripBom(text).replace("\r\n", "\n");
+        if (normalized.length() > MAX_INDEX_CHARS) {
+            throw new IllegalArgumentException("Index exceeds " + MAX_INDEX_CHARS + " characters");
+        }
+        writeFileAtomic(indexFile(), normalized.endsWith("\n") || normalized.isEmpty() ? normalized : normalized + "\n");
+    }
+
+    /** Target path of an index line ({@code "- when → skills/x/y.md"}), or null. */
+    public static String indexLineTarget(String line) {
+        if (line == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = INDEX_TARGET.matcher(line.trim());
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** Whether {@code vfsPath} (skills/&lt;id&gt;/SKILL.md or skills/&lt;id&gt;/subdocs/...) exists. */
+    public static synchronized boolean skillDocExists(String vfsPath) {
+        if (vfsPath == null || !vfsPath.startsWith("skills/")) {
+            return false;
+        }
+        String rest = vfsPath.substring("skills/".length());
+        if (rest.equals(INDEX_FILE_NAME)) {
+            return true;
+        }
+        int slash = rest.indexOf('/');
+        if (slash <= 0) {
+            return false;
+        }
+        String id = rest.substring(0, slash);
+        String file = rest.substring(slash + 1);
+        if (file.equals(SKILL_FILE_NAME)) {
+            return readSkill(id) != null;
+        }
+        return file.startsWith("subdocs/")
+                && (readSubdoc(id, file) != null || readSubdoc(id, file.substring("subdocs/".length())) != null);
+    }
+
+    /** True when some index line points at {@code vfsPath}. */
+    public static synchronized boolean indexMentions(String vfsPath) {
+        for (String line : readIndex().split("\n")) {
+            if (vfsPath.equals(indexLineTarget(line))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static final class IndexUpdate {
+        private final String status;
+        private final String line;
+        private final String error;
+
+        IndexUpdate(String status, String line, String error) {
+            this.status = status;
+            this.line = line;
+            this.error = error;
+        }
+
+        public boolean ok() { return error == null; }
+        /** added | updated | unchanged */
+        public String status() { return status; }
+        public String line() { return line; }
+        public String error() { return error; }
+    }
+
+    /**
+     * Adds or replaces the index line for {@code vfsPath}. {@code when} says when to read the
+     * doc ("窗台放花盆、玻璃板连接"); any trailing "→ path" the caller included is dropped.
+     */
+    public static synchronized IndexUpdate upsertIndexLine(String vfsPath, String when) {
+        String target = vfsPath == null ? "" : vfsPath.trim();
+        if (!target.startsWith("skills/") || !target.endsWith(".md")) {
+            return new IndexUpdate("", "", "Index target must be a skills/... .md path");
+        }
+        String w = when == null ? "" : when.replace('\r', ' ').replace('\n', ' ').trim();
+        java.util.regex.Matcher tail = INDEX_TARGET.matcher(w);
+        if (tail.find()) {
+            w = w.substring(0, tail.start()).trim();
+        }
+        while (w.startsWith("-") || w.startsWith("*")) {
+            w = w.substring(1).trim();
+        }
+        if (w.isEmpty()) {
+            return new IndexUpdate("", "", "index_line must say when to read the doc");
+        }
+        if (w.length() > MAX_INDEX_WHEN_CHARS) {
+            return new IndexUpdate("", "", "index_line exceeds " + MAX_INDEX_WHEN_CHARS + " characters");
+        }
+        String line = "- " + w + " → " + target;
+        String text = readIndex();
+        List<String> lines = new ArrayList<>(java.util.Arrays.asList(text.split("\n", -1)));
+        String status = "added";
+        boolean found = false;
+        for (int i = 0; i < lines.size(); i++) {
+            if (target.equals(indexLineTarget(lines.get(i)))) {
+                if (!found) {
+                    status = lines.get(i).trim().equals(line) ? "unchanged" : "updated";
+                    lines.set(i, line);
+                    found = true;
+                } else {
+                    lines.remove(i--); // duplicate entry for the same doc
+                }
+            }
+        }
+        if ("unchanged".equals(status)) {
+            return new IndexUpdate(status, line, null);
+        }
+        String out;
+        if (found) {
+            out = String.join("\n", lines);
+        } else {
+            String base = text.isEmpty() ? INDEX_HEADER : (text.endsWith("\n") ? text : text + "\n");
+            out = base + line + "\n";
+        }
+        if (out.length() > MAX_INDEX_CHARS) {
+            return new IndexUpdate("", "", "Skills index is full (" + MAX_INDEX_CHARS + " chars); ask the player to tidy skills/INDEX.md");
+        }
+        try {
+            writeFileAtomic(indexFile(), out);
+        } catch (Exception e) {
+            return new IndexUpdate("", "", "Failed writing skills index: " + e.getMessage());
+        }
+        return new IndexUpdate(status, line, null);
     }
 
     /** Test hook: every bundled default file as {@code "<skillId>/<relativePath>" -> classpath resource path}. */

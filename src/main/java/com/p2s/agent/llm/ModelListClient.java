@@ -15,6 +15,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -38,12 +40,23 @@ public final class ModelListClient {
         private final String resolvedUrl;
         private final List<String> models;
         private final String error;
+        private final Map<String, ModelLimits> limits;
 
         public FetchResult(boolean ok, String resolvedUrl, List<String> models, String error) {
+            this(ok, resolvedUrl, models, error, Collections.<String, ModelLimits>emptyMap());
+        }
+
+        private FetchResult(boolean ok, String resolvedUrl, List<String> models, String error,
+                            Map<String, ModelLimits> limits) {
             this.ok = ok;
             this.resolvedUrl = resolvedUrl == null ? "" : resolvedUrl;
             this.models = models == null ? Collections.<String>emptyList() : Collections.unmodifiableList(new ArrayList<>(models));
             this.error = error == null ? "" : error;
+            this.limits = Collections.unmodifiableMap(new LinkedHashMap<>(limits));
+        }
+
+        public ModelLimits limits(String id) {
+            return limits.get(id);
         }
 
         public boolean ok() {
@@ -61,6 +74,48 @@ public final class ModelListClient {
         public String error() {
             return error;
         }
+    }
+
+    public static final class ModelLimits {
+        private final Integer contextTokens;
+        private final Integer outputTokens;
+
+        ModelLimits(Integer contextTokens, Integer outputTokens) {
+            this.contextTokens = contextTokens;
+            this.outputTokens = outputTokens;
+        }
+
+        public Integer contextTokens() { return contextTokens; }
+        public Integer outputTokens() { return outputTokens; }
+    }
+
+    /** Removes documented inference routes for display and for sharing an API base between protocols. */
+    public static String apiBaseUrl(String raw) {
+        if (P2SBackport.isBlank(raw)) return "";
+        HttpUrl url = HttpUrl.parse(raw.trim());
+        if (url == null) return raw.trim();
+        String path = stripTrailingSlashes(url.encodedPath());
+        String base = path.replaceFirst("/(?:chat/completions|responses|messages|images/(?:generations|edits|variations)|models/[^/]+:(?:streamGenerateContent|generateContent))$", "");
+        if (base.equals(path)) return raw.trim();
+        return url.newBuilder().encodedPath(base.isEmpty() ? "/" : base).build().toString();
+    }
+
+    public static String displayBaseUrl(String raw) {
+        String base = apiBaseUrl(raw);
+        HttpUrl url = HttpUrl.parse(base);
+        return url != null && url.encodedPath().matches(".*/v[0-9]+[a-zA-Z0-9_-]*/?") ? base : raw;
+    }
+
+    public static String imageApiKey(String imageKey, String imageUrl, String chatKey, String chatUrl) {
+        if (!P2SBackport.isBlank(imageKey)) return imageKey.trim();
+        if (P2SBackport.isBlank(imageUrl)) return chatKey;
+        HttpUrl image = HttpUrl.parse(imageUrl);
+        HttpUrl chat = P2SBackport.isBlank(chatUrl) ? null : HttpUrl.parse(chatUrl);
+        if (image != null && chat != null && image.scheme().equals(chat.scheme())
+                && image.host().equals(chat.host()) && image.port() == chat.port()) {
+            return chatKey;
+        }
+        return "";
     }
 
     public static String exampleUrl(LlmApi api) {
@@ -198,7 +253,7 @@ public final class ModelListClient {
             if (models.isEmpty()) {
                 return new FetchResult(false, url, models, "Empty model list");
             }
-            return new FetchResult(true, url, models, "");
+            return new FetchResult(true, url, models, "", parseLimits(text));
         } catch (Exception ex) {
             String msg = ex.getMessage();
             return new FetchResult(false, url, Collections.<String>emptyList(),
@@ -226,6 +281,59 @@ public final class ModelListClient {
         List<String> sorted = new ArrayList<>(ids);
         Collections.sort(sorted, String.CASE_INSENSITIVE_ORDER);
         return sorted;
+    }
+
+    static Map<String, ModelLimits> parseLimits(String jsonText) {
+        JsonElement root = JsonParser.parseString(jsonText);
+        Map<String, ModelLimits> limits = new LinkedHashMap<>();
+        if (root.isJsonArray()) {
+            collectLimits(root.getAsJsonArray(), limits);
+        } else if (root.isJsonObject()) {
+            JsonObject obj = root.getAsJsonObject();
+            for (String key : new String[]{"data", "models"}) {
+                JsonElement entries = obj.get(key);
+                if (entries != null && entries.isJsonArray()) collectLimits(entries.getAsJsonArray(), limits);
+            }
+        }
+        return limits;
+    }
+
+    private static void collectLimits(JsonArray entries, Map<String, ModelLimits> out) {
+        for (JsonElement entry : entries) {
+            if (!entry.isJsonObject()) continue;
+            JsonObject item = entry.getAsJsonObject();
+            JsonElement id = item.has("id") ? item.get("id") : item.get("name");
+            if (id == null || !id.isJsonPrimitive()) continue;
+            String name = id.getAsString().trim().replaceFirst("^models/", "");
+            Integer context = tokenLimit(item, "context_length", "context_window", "contextWindow",
+                    "max_context_length", "max_input_tokens", "inputTokenLimit", "maxInputTokens");
+            Integer output = tokenLimit(item, "max_output_tokens", "outputTokenLimit", "maxOutputTokens",
+                    "max_completion_tokens");
+            JsonElement provider = item.get("top_provider");
+            if (provider != null && provider.isJsonObject()) {
+                if (context == null) context = tokenLimit(provider.getAsJsonObject(), "context_length");
+                if (output == null) output = tokenLimit(provider.getAsJsonObject(), "max_completion_tokens");
+            }
+            if (!name.isEmpty() && (context != null || output != null)) {
+                ModelLimits previous = out.get(name);
+                out.put(name, new ModelLimits(context == null && previous != null ? previous.contextTokens() : context,
+                        output == null && previous != null ? previous.outputTokens() : output));
+            }
+        }
+    }
+
+    private static Integer tokenLimit(JsonObject item, String... keys) {
+        for (String key : keys) {
+            JsonElement value = item.get(key);
+            if (value == null || !value.isJsonPrimitive()) continue;
+            try {
+                int count = Integer.parseInt(value.getAsString());
+                if (count > 0) return count;
+            } catch (NumberFormatException ignored) {
+                // Metadata from some providers is nullable or uses an "unlimited" marker.
+            }
+        }
+        return null;
     }
 
     private static void collectIds(JsonArray array, Set<String> out) {

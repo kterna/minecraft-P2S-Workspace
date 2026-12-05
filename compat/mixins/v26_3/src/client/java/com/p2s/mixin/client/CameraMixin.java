@@ -54,7 +54,7 @@ public abstract class CameraMixin {
     @Inject(method = "calculateFov(F)F", at = @At("HEAD"), cancellable = true)
     private void p2s$architecturalPreviewFov(float partialTick, CallbackInfoReturnable<Float> cir) {
         if (OrbitCamera.active() && P2SWorkbenchScreen.activePreviewViewportParams() != null) {
-            cir.setReturnValue((float) OrbitCamera.PREVIEW_FOV_DEG);
+            cir.setReturnValue((float) OrbitCamera.renderFov());
         }
     }
 

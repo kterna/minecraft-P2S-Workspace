@@ -1168,7 +1168,7 @@ public final class PrefabEngine {
 
     public static String normalizeCategory(String raw) {
         if (raw == null || P2SBackport.isBlank(raw)) return "custom";
-        String c = raw.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]", "");
+        String c = raw.trim().toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}_ -]", "").trim();
         return c.isEmpty() ? "custom" : c;
     }
 
@@ -1178,7 +1178,7 @@ public final class PrefabEngine {
      * @throws IllegalArgumentException when the id has more than two path segments
      */
     public static String normalizePrefabId(String rawId, String fallbackCategory) {
-        String cat = normalizeCategory(fallbackCategory);
+        String cat = categoryPath(fallbackCategory);
         if (rawId == null || P2SBackport.isBlank(rawId)) {
             return cat + "/prefab-" + (System.currentTimeMillis() % 100000L);
         }
@@ -1189,16 +1189,21 @@ public final class PrefabEngine {
         String[] segs = clean.split("/+");
         if (segs.length > 2) {
             throw new IllegalArgumentException("Prefab id '" + rawId.trim() + "' has " + segs.length
-                    + " path segments; use <category>/<name>, e.g. " + normalizeCategory(segs[0]) + "/"
+                    + " path segments; use <category>/<name>, e.g. " + categoryPath(segs[0]) + "/"
                     + slugify(segs[segs.length - 1]));
         }
         if (segs.length == 2) {
-            String c = normalizeCategory(segs[0]);
+            String c = categoryPath(segs[0]);
             String slug = slugify(segs[1]);
             return c + "/" + (slug.isEmpty() ? "prefab" : slug);
         }
         String slug = slugify(clean);
         return cat + "/" + (slug.isEmpty() ? "prefab" : slug);
+    }
+
+    private static String categoryPath(String category) {
+        String path = normalizeCategory(category).replace(' ', '-');
+        return path.matches("(?i)con|prn|aux|nul|com[0-9]|lpt[0-9]") ? "_" + path : path;
     }
 
     public static String slugify(String raw) {

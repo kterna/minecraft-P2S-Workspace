@@ -389,10 +389,11 @@ public final class PrefabStore {
             PrefabEngine.PrefabDocument doc = PrefabEngine.parsePrefabToml(raw);
             String rel = root.relativize(file).toString().replace('\\', '/');
             rel = stripToml(rel);
-            // Canonical id is always the path (never meta.id) so list/read/delete agree; category = first segment.
+            // Canonical id is always the path (never meta.id) so list/read/delete agree.
+            // Category is the first path segment (save rewrites [prefab] category to match), so grouping,
+            // filtering and the id prefix never disagree for hand-copied files.
             String id = rel;
-            String cat = rel.contains("/")
-                    ? rel.substring(0, rel.indexOf('/'))
+            String cat = rel.contains("/") ? rel.substring(0, rel.indexOf('/'))
                     : PrefabEngine.normalizeCategory(doc.meta.category);
             List<String> paletteKeys = new ArrayList<>();
             if (doc.palette != null) {

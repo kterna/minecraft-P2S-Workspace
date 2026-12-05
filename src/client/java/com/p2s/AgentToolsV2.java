@@ -28,6 +28,8 @@ import com.p2s.store.MemoryStore;
 import com.p2s.store.PrefabStore;
 import com.p2s.store.SkillStore;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.nio.file.Path;
 
@@ -110,7 +112,7 @@ final class AgentToolsV2 {
             return null;
         }
 
-        /** Whether persistent memory & skill subdoc write tools are enabled for this agent. */
+        /** Whether persistent memory write tools are enabled for this agent. */
         boolean allowPersistentKnowledgeWrites() {
             return true;
         }
@@ -214,9 +216,9 @@ final class AgentToolsV2 {
             }
             if (host.allowPersistentKnowledgeWrites()) {
                 builder.register("memory_upsert", call -> memoryUpsert(host, args(call)))
-                        .register("memory_remove", call -> memoryRemove(host, args(call)))
-                        .register("skill_upsert_subdoc", call -> skillUpsertSubdoc(host, args(call)));
+                        .register("memory_remove", call -> memoryRemove(host, args(call)));
             }
+            builder.register("skill_upsert_subdoc", call -> skillUpsertSubdoc(host, args(call)));
         }
         for (ToolDefinition extension : ToolExtensions.definitions()) {
             builder.register(extension.name(), call -> extension(host, extension.name(), args(call), call.signal()));
@@ -656,25 +658,45 @@ final class AgentToolsV2 {
                 }
             }
         }
-        Float customYaw = null;
-        Float customPitch = null;
-        if (args.has("yaw") && args.get("yaw").isJsonPrimitive()) {
-            try { customYaw = args.get("yaw").getAsFloat(); } catch (RuntimeException ignored) {}
-        }
-        if (args.has("pitch") && args.get("pitch").isJsonPrimitive()) {
-            try { customPitch = args.get("pitch").getAsFloat(); } catch (RuntimeException ignored) {}
-        }
-        double zoom = 1.0;
-        if (args.has("zoom") && args.get("zoom").isJsonPrimitive()) {
-            try { zoom = args.get("zoom").getAsDouble(); } catch (RuntimeException ignored) {}
-        }
-        boolean showBounds = bool(args, "show_bounds");
         String label = str(args, "label").trim();
-
-        List<BuildViewCaptureManager.ViewSpec> specs = BuildViewCaptureManager.resolveViewSpecs(rawViews, customYaw, customPitch);
-        BuildViewCaptureManager.CaptureRequest request = new BuildViewCaptureManager.CaptureRequest(
-                specs, zoom, showBounds, null, 1024
-        );
+        BuildViewCaptureManager.CaptureRequest request;
+        try {
+            Vec3 from = captureCoordinate(args, "from");
+            Vec3 to = captureCoordinate(args, "to");
+            if ((from == null) != (to == null)) {
+                throw new IllegalArgumentException("Supply both from and to to frame a region");
+            }
+            AABB target = from == null ? null : new AABB(
+                    Math.min(from.x, to.x), Math.min(from.y, to.y), Math.min(from.z, to.z),
+                    Math.max(from.x, to.x) + 1, Math.max(from.y, to.y) + 1, Math.max(from.z, to.z) + 1);
+            List<BuildViewCaptureManager.ViewSpec> specs = new ArrayList<>();
+            JsonElement shots = args.get("shots");
+            if (shots != null && !shots.isJsonNull()) {
+                if (!shots.isJsonArray() || shots.getAsJsonArray().size() < 1 || shots.getAsJsonArray().size() > 4) {
+                    throw new IllegalArgumentException("shots must contain 1 to 4 camera objects");
+                }
+                for (JsonElement shot : shots.getAsJsonArray()) {
+                    if (!shot.isJsonObject()) {
+                        throw new IllegalArgumentException("Each shot must be a camera object");
+                    }
+                    specs.add(captureShot(shot.getAsJsonObject(), specs.size() + 1));
+                }
+            } else {
+                Double yaw = captureNumber(args, "yaw", -360, 360);
+                Double pitch = captureNumber(args, "pitch", -90, 90);
+                specs = BuildViewCaptureManager.resolveViewSpecs(rawViews,
+                        yaw == null ? null : yaw.floatValue(), pitch == null ? null : pitch.floatValue());
+            }
+            Double zoom = captureNumber(args, "zoom", 0.1, 10);
+            Double maxEdge = captureNumber(args, "max_edge", 384, 1536);
+            if (maxEdge != null && maxEdge != Math.rint(maxEdge)) {
+                throw new IllegalArgumentException("max_edge must be an integer");
+            }
+            request = new BuildViewCaptureManager.CaptureRequest(specs, zoom == null ? 1.0 : zoom,
+                    bool(args, "show_bounds"), target, maxEdge == null ? 1024 : maxEdge.intValue());
+        } catch (IllegalArgumentException ex) {
+            return error("capture_build_view", ex.getMessage());
+        }
         BuildViewCaptureManager.CaptureResult res = host.captureBuildView(request, signal);
         if (res == null || !res.ok() || res.pngBytes() == null || res.pngBytes().length == 0) {
             return error("capture_build_view", res == null ? "Build capture failed" : res.error());
@@ -695,7 +717,7 @@ final class AgentToolsV2 {
                     P2SBackport.listOf(),
                     0.0,
                     "capture_build_view",
-                    1024,
+                    request.maxEdge(),
                     true
             );
             host.buildViewCaptureCalls.incrementAndGet();
@@ -723,6 +745,16 @@ final class AgentToolsV2 {
                 payload.add("target_bounds", bounds);
             }
             payload.addProperty("note", "Live 3D build screenshot captured and attached visually. Compare carefully against the player's goal and any reference image; fix visual defects before finishing.");
+            double luma = BuildViewCaptureManager.meanLuma(res.pngBytes());
+            if (luma >= 0) {
+                payload.addProperty("mean_brightness", Math.round(luma));
+                if (luma < BuildViewCaptureManager.DARK_LUMA) {
+                    payload.addProperty("lighting", "dark");
+                    payload.addProperty("lighting_note", "This photo is very dark (mean brightness " + Math.round(luma)
+                            + "/255): it is probably night or the area is unlit, so details may not be visible. "
+                            + "Do not claim visual checks you could not make; tell the player, or verify with inspect_world / audit_build.");
+                }
+            }
 
             JsonArray internalRefs = new JsonArray();
             JsonObject refObj = new JsonObject();
@@ -739,6 +771,56 @@ final class AgentToolsV2 {
         } catch (Exception ex) {
             return error("capture_build_view", "Failed saving captured build view: " + ex.getMessage());
         }
+    }
+
+    private static BuildViewCaptureManager.ViewSpec captureShot(JsonObject shot, int index) {
+        Vec3 position = captureCoordinate(shot, "position");
+        Vec3 lookAt = captureCoordinate(shot, "look_at");
+        Double yaw = captureNumber(shot, "yaw", -360, 360);
+        Double pitch = captureNumber(shot, "pitch", -90, 90);
+        Double zoom = captureNumber(shot, "zoom", 0.1, 10);
+        Double fov = captureNumber(shot, "fov", 5, 130);
+        if (lookAt != null) {
+            if (position == null || yaw != null || pitch != null) {
+                throw new IllegalArgumentException("look_at needs position and supplies both angles");
+            }
+            Vec3 direction = lookAt.subtract(position);
+            double horizontal = Math.hypot(direction.x, direction.z);
+            if (horizontal == 0 && direction.y == 0) {
+                throw new IllegalArgumentException("look_at must differ from position");
+            }
+            yaw = Math.toDegrees(Math.atan2(-direction.x, direction.z));
+            pitch = -Math.toDegrees(Math.atan2(direction.y, horizontal));
+        }
+        String label = str(shot, "label").trim();
+        return new BuildViewCaptureManager.ViewSpec("shot_" + index, label.isEmpty() ? "Shot " + index : label,
+                yaw == null ? 135f : yaw.floatValue(), pitch == null ? 32f : pitch.floatValue(), position,
+                zoom == null ? 1.0 : zoom, fov == null ? 46.0 : fov);
+    }
+
+    private static Vec3 captureCoordinate(JsonObject args, String key) {
+        JsonElement value = args.get(key);
+        if (value == null || value.isJsonNull()) return null;
+        if (!value.isJsonArray() || value.getAsJsonArray().size() != 3) {
+            throw new IllegalArgumentException(key + " must contain three world coordinates");
+        }
+        JsonArray coords = value.getAsJsonArray();
+        return new Vec3(captureNumber(coords.get(0), key, -30_000_000, 30_000_000),
+                captureNumber(coords.get(1), key, -30_000_000, 30_000_000),
+                captureNumber(coords.get(2), key, -30_000_000, 30_000_000));
+    }
+
+    private static Double captureNumber(JsonObject args, String key, double min, double max) {
+        JsonElement value = args.get(key);
+        return value == null || value.isJsonNull() ? null : captureNumber(value, key, min, max);
+    }
+
+    private static double captureNumber(JsonElement value, String key, double min, double max) {
+        if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
+            double number = value.getAsDouble();
+            if (Double.isFinite(number) && number >= min && number <= max) return number;
+        }
+        throw new IllegalArgumentException(key + " must be a number between " + min + " and " + max);
     }
 
     // ------------------------------------------------------------------ extensions
@@ -825,7 +907,7 @@ final class AgentToolsV2 {
     private static JsonObject memoryUpsert(Host host, JsonObject args) {
         String scope = str(args, "scope").trim().toLowerCase(Locale.ROOT);
         if (scope.isEmpty()) {
-            scope = "global";
+            scope = P2SBackport.isBlank(host.projectId()) ? "global" : "project";
         }
         String key = str(args, "key");
         String value = str(args, "value");
@@ -903,17 +985,44 @@ final class AgentToolsV2 {
         boolean append = !"replace".equals(mode);
         String skillName = str(args, "skill_name");
         String skillDesc = str(args, "skill_description");
+        String indexLine = str(args, "index_line").trim();
+
+        String rel = path.trim().replace('\\', '/');
+        while (rel.startsWith("./")) {
+            rel = rel.substring(2);
+        }
+        String candidate = "skills/" + skillId.trim() + "/" + (rel.startsWith("subdocs/") ? rel : "subdocs/" + rel);
+        if (indexLine.isEmpty() && !SkillStore.indexMentions(candidate)) {
+            return error("skill_upsert_subdoc", "index_line is required: " + candidate
+                    + " is not in skills/INDEX.md yet. Say when to read it, e.g. \"window sills with flower pots, glass pane connections\".");
+        }
 
         SkillStore.AgentSubdocWriteResult res = SkillStore.upsertSubdocFromAgent(
                 skillId, path, name, description, content, append, skillName, skillDesc);
         if (!res.ok()) {
             return error("skill_upsert_subdoc", res.error());
         }
+        String docPath = "skills/" + res.skillId() + "/" + res.relativePath();
+        String indexStatus = "unchanged";
+        String indexError = null;
+        if (!indexLine.isEmpty()) {
+            SkillStore.IndexUpdate update = SkillStore.upsertIndexLine(docPath, indexLine);
+            if (update.ok()) {
+                indexStatus = update.status();
+            } else {
+                indexStatus = "failed";
+                indexError = update.error();
+            }
+        }
         JsonObject payload = ok("skill_upsert_subdoc");
         payload.addProperty("status", res.status());
         payload.addProperty("skill_id", res.skillId());
-        payload.addProperty("path", "skills/" + res.skillId() + "/" + res.relativePath());
+        payload.addProperty("path", docPath);
         payload.addProperty("mode", append ? "append" : "replace");
+        payload.addProperty("index", indexStatus);
+        if (indexError != null) {
+            payload.addProperty("index_error", indexError);
+        }
         payload.addProperty("created_skill", res.createdSkill());
         payload.addProperty("size_chars", res.sizeChars());
         return payload;

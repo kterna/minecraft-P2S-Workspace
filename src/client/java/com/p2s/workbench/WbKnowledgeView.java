@@ -137,6 +137,10 @@ public final class WbKnowledgeView {
     private final Set<String> expandedFolders = new HashSet<>();
     private String selectedSkillId = "";
     private String selectedSubdocPath = "";
+    /** Pseudo skill id selecting skills/INDEX.md ('@' can never appear in a real skill id). */
+    private static final String INDEX_SEL = "@index";
+    private String indexCheckText;
+    private List<String> indexBroken = new ArrayList<>();
     private boolean creatingSkill;
     private boolean creatingSubdoc;
     private String draftPrevSkillId = "";
@@ -183,7 +187,11 @@ public final class WbKnowledgeView {
     private final P2SMultiLineTextEditor prefabBodyEditor;
     private List<PrefabStore.PrefabSummary> prefabs = new ArrayList<>();
     private final Set<String> builtinPrefabs = new HashSet<>();
-    private String prefabCategoryFilter = "all";
+    private static final String PREFAB_PREVIEW_TEXTURE = "p2s-prefab-preview";
+    private String prefabPreviewSource;
+    private int prefabPreviewRotation;
+    private int[] prefabPreviewPixels;
+    private boolean prefabSourceVisible;
     private String selectedPrefabId = "";
     private String prefabBaseText = "";
     private String prefabDiskText;
@@ -549,7 +557,7 @@ public final class WbKnowledgeView {
         int hdrH = 24;
         WbUi.cardHeader(gfx, x, y, listColW, hdrH);
 
-        boolean canCreateSubdoc = !P2SBackport.isBlank(selectedSkillId) && !creatingSkill;
+        boolean canCreateSubdoc = !P2SBackport.isBlank(selectedSkillId) && !creatingSkill && !INDEX_SEL.equals(selectedSkillId);
         int subBtnW = 46;
         int skillBtnW = 40;
         int titleMaxW = Math.max(20, listColW - subBtnW - skillBtnW - 20);
@@ -571,7 +579,7 @@ public final class WbKnowledgeView {
         List<SkillTreeRow> rows = buildSkillTreeRows();
         int rowH = 20;
         int gap = 2;
-        int totalH = Math.max(1, rows.size()) * (rowH + gap);
+        int totalH = (Math.max(1, rows.size()) + 1) * (rowH + gap);
         skillMaxScroll = Math.max(0, totalH - skillListH);
         if (skillScroll > skillMaxScroll) skillScroll = skillMaxScroll;
 
@@ -587,6 +595,10 @@ public final class WbKnowledgeView {
         gfx.enableScissor(skillListX, skillListY, skillListX + skillListW, skillListY + skillListH);
         regions.pushClip(skillListX, skillListY, skillListW, skillListH);
         int ry = skillListY - skillScroll;
+        if (ry + rowH >= skillListY && ry <= skillListY + skillListH) {
+            renderIndexRow(gfx, regions, ry, rowH, mx, my);
+        }
+        ry += rowH + gap;
         for (SkillTreeRow r : rows) {
             if (ry + rowH >= skillListY && ry <= skillListY + skillListH) {
                 renderSkillTreeRow(gfx, regions, r, ry, rowH, mx, my);
@@ -600,7 +612,7 @@ public final class WbKnowledgeView {
         // Footer: Activate | Delete / Hide / Cancel draft | Restore defaults
         int lfy = y + h - listFootH + 2;
         boolean drafting = creatingSkill || creatingSubdoc;
-        boolean hasSkillSel = !drafting && !P2SBackport.isBlank(selectedSkillId);
+        boolean hasSkillSel = !drafting && !P2SBackport.isBlank(selectedSkillId) && !INDEX_SEL.equals(selectedSkillId);
         boolean editingSubdoc = hasSkillSel && !P2SBackport.isBlank(selectedSubdocPath);
         int restoreW = 20;
         int halfBtn = Math.max(30, (listColW - 18 - restoreW) / 2);
@@ -635,6 +647,35 @@ public final class WbKnowledgeView {
         WbUi.button(gfx, regions, font, mx, my, x + listColW - 5 - restoreW, lfy, restoreW, 19,
                 "", WbIcons.Icon.UNDO, WbUi.ButtonStyle.SECONDARY, true, false,
                 P2SI18n.tr("screen.p2s.wb.knowledge.restore_skills_tip"), this::confirmRestoreSkills);
+    }
+
+    /** Pinned first row: skills/INDEX.md, flagged when a line points at a missing doc. */
+    private void renderIndexRow(P2SGfx gfx, WbUi.Regions regions, int ry, int rowH, double mx, double my) {
+        boolean sel = INDEX_SEL.equals(selectedSkillId) && !creatingSkill && !creatingSubdoc;
+        boolean hov = WbUi.isHovered(mx, my, skillListX, ry, skillListW - 5, rowH);
+        if (sel) {
+            WbUi.accentCard(gfx, skillListX, ry, skillListW - 5, rowH, "selected", "accent");
+        } else if (hov) {
+            WbUi.rect(gfx, skillListX, ry, skillListW - 5, rowH, WbUi.c("raised"));
+        }
+        String label = tr("screen.p2s.wb.knowledge.index_row");
+        int broken = brokenIndexTargets(sel ? skillBodyEditor.getText() : SkillStore.readIndex()).size();
+        String tag = broken > 0 ? String.valueOf(broken) : "";
+        int tagW = tag.isEmpty() ? 0 : font.width(tag) + 10;
+        WbUi.drawClipped(gfx, regions, font, label, skillListX + 6, ry + 6,
+                Math.max(20, skillListW - 18 - tagW), sel ? WbUi.c("accent") : WbUi.c("text"));
+        if (tagW > 0) {
+            WbUi.pill(gfx, font, skillListX + skillListW - 9 - tagW, ry + 3, tag,
+                    WbUi.c("danger"), WbUi.c("panel"), WbUi.c("danger"));
+        }
+        regions.addTooltip(skillListX, ry, skillListW - 5, rowH, P2SI18n.tr(broken > 0
+                ? "screen.p2s.wb.knowledge.index_row_broken_tip" : "screen.p2s.wb.knowledge.index_row_tip", broken));
+        regions.addClick(skillListX, ry, skillListW - 5, rowH, () -> requestSelectSkillDoc(INDEX_SEL, ""));
+    }
+
+    private static String subdocVfsPath(String skillId, String subPath) {
+        String rel = subPath.startsWith("subdocs/") ? subPath : "subdocs/" + subPath;
+        return "skills/" + skillId + "/" + rel;
     }
 
     private void renderSkillTreeRow(P2SGfx gfx, WbUi.Regions regions, SkillTreeRow r, int ry, int rowH, double mx, double my) {
@@ -761,6 +802,8 @@ public final class WbKnowledgeView {
             edTitle = tr("screen.p2s.wb.settings.skill_new_title");
         } else if (creatingSubdoc) {
             edTitle = selectedSkillId + " / " + tr("screen.p2s.wb.settings.new_subdoc_title");
+        } else if (isIndexSelected()) {
+            edTitle = tr("screen.p2s.wb.knowledge.index_title");
         } else if (!P2SBackport.isBlank(selectedSubdocPath)) {
             edTitle = selectedSkillId + " / " + selectedSubdocPath;
         } else {
@@ -770,7 +813,7 @@ public final class WbKnowledgeView {
         int saveX = edX + edW - saveW - 6;
         String badge = "";
         boolean builtin = false;
-        if (!creatingSkill && !creatingSubdoc && edW >= 240) {
+        if (!creatingSkill && !creatingSubdoc && !isIndexSelected() && edW >= 240) {
             builtin = P2SBackport.isBlank(selectedSubdocPath)
                     ? builtinSkills.contains(selectedSkillId)
                     : builtinSubdocs.contains(selectedSkillId + "/" + selectedSubdocPath);
@@ -818,6 +861,25 @@ public final class WbKnowledgeView {
             bodyTop += 24;
         }
 
+        if (isIndexSelected()) {
+            List<String> broken = brokenIndexTargets(skillBodyEditor.getText());
+            String hint = broken.isEmpty() ? tr("screen.p2s.wb.knowledge.index_hint")
+                    : tr("screen.p2s.wb.knowledge.index_broken", broken.size(), String.join(", ", broken));
+            int hintColor = WbUi.c(broken.isEmpty() ? "muted" : "danger");
+            for (String line : WbUi.wrapLines(font, hint, Math.max(40, edW - 16))) {
+                gfx.drawString(font, line, edX + 8, bodyTop, hintColor, false);
+                bodyTop += font.lineHeight + 2;
+            }
+            bodyTop += 4;
+        } else if (!creatingSkill && !creatingSubdoc && !P2SBackport.isBlank(selectedSubdocPath)
+                && !SkillStore.indexMentions(subdocVfsPath(selectedSkillId, selectedSubdocPath))) {
+            String hint = tr("screen.p2s.wb.knowledge.index_missing_doc");
+            int hw = Math.max(40, edW - 16);
+            WbUi.drawClipped(gfx, regions, font, hint, edX + 8, bodyTop + 1, hw, WbUi.c("warning"));
+            regions.addClick(edX + 8, bodyTop - 1, Math.min(hw, font.width(hint)), font.lineHeight + 2,
+                    () -> requestSelectSkillDoc(INDEX_SEL, ""));
+            bodyTop += font.lineHeight + 6;
+        }
         if (skillDiskChanged) {
             bodyTop += renderDiskBanner(gfx, regions, edX + 8, bodyTop, edW - 16, mx, my, skillDiskGone,
                     this::reloadSkillFromDisk, this::keepMineSkill);
@@ -1600,6 +1662,7 @@ public final class WbKnowledgeView {
     /** Picks a document when nothing valid is selected; never replaces a dirty editor or an open draft. */
     private void ensureSkillSelection() {
         if (creatingSkill || creatingSubdoc) return;
+        if (INDEX_SEL.equals(selectedSkillId)) return;
         if (skillExists(selectedSkillId)) return;
         if (isSkillDirty()) return;
         if (skills.isEmpty()) {
@@ -1636,6 +1699,7 @@ public final class WbKnowledgeView {
 
     private static String readSkillDiskSig(String id, String subPath) {
         if (P2SBackport.isBlank(id)) return null;
+        if (INDEX_SEL.equals(id)) return SkillStore.readIndex();
         if (P2SBackport.isBlank(subPath)) {
             SkillStore.SkillDocument doc = SkillStore.readSkill(id);
             if (doc == null) return null;
@@ -1667,6 +1731,13 @@ public final class WbKnowledgeView {
         selectedSubdocPath = subdocPath == null ? "" : subdocPath;
         if (P2SBackport.isBlank(selectedSkillId)) {
             clearSkillDoc();
+            return;
+        }
+        if (isIndexSelected()) {
+            String body = SkillStore.readIndex();
+            setEditorText(skillBodyEditor, body, preserveView);
+            skillDiskSig = body;
+            markSkillBaseline();
             return;
         }
         expandedSkills.add(selectedSkillId);
@@ -1726,7 +1797,29 @@ public final class WbKnowledgeView {
 
     private boolean showsSkillMeta() {
         return creatingSkill
-                || (!creatingSubdoc && P2SBackport.isBlank(selectedSubdocPath) && !P2SBackport.isBlank(selectedSkillId));
+                || (!creatingSubdoc && P2SBackport.isBlank(selectedSubdocPath) && !P2SBackport.isBlank(selectedSkillId)
+                && !isIndexSelected());
+    }
+
+    private boolean isIndexSelected() {
+        return !creatingSkill && !creatingSubdoc && INDEX_SEL.equals(selectedSkillId);
+    }
+
+    /** Index lines whose target doc does not exist; recomputed when the text or the store changes. */
+    private List<String> brokenIndexTargets(String text) {
+        String key = SkillStore.revision() + "\u0000" + text;
+        if (!key.equals(indexCheckText)) {
+            indexCheckText = key;
+            List<String> broken = new ArrayList<>();
+            for (String line : text.split("\n")) {
+                String target = SkillStore.indexLineTarget(line);
+                if (target != null && !SkillStore.skillDocExists(target) && !broken.contains(target)) {
+                    broken.add(target);
+                }
+            }
+            indexBroken = broken;
+        }
+        return indexBroken;
     }
 
     private boolean isSkillDirty() {
@@ -1741,6 +1834,9 @@ public final class WbKnowledgeView {
     }
 
     private boolean canSaveSkill() {
+        if (isIndexSelected()) {
+            return true;
+        }
         if (creatingSubdoc) {
             return !subdocPathBox.getValue().trim().isEmpty();
         }
@@ -1757,6 +1853,9 @@ public final class WbKnowledgeView {
         }
         if (creatingSubdoc) {
             return selectedSkillId + "/" + normalizeUiSubdocPath(subdocPathBox.getValue());
+        }
+        if (isIndexSelected()) {
+            return SkillStore.INDEX_FILE_NAME;
         }
         return selectedSkillId + "/" + (P2SBackport.isBlank(selectedSubdocPath) ? "SKILL.md" : selectedSubdocPath);
     }
@@ -1936,6 +2035,16 @@ public final class WbKnowledgeView {
     /** Saves SKILL.md (create or update) or the open subdoc, keeping editor text, cursor and scroll untouched. */
     private void doSaveSkillDoc(Runnable onSaved) {
         String body = skillBodyEditor.getText();
+        if (isIndexSelected()) {
+            try {
+                SkillStore.saveIndex(body);
+            } catch (Exception e) {
+                setStatus(tr("screen.p2s.wb.knowledge.store_error", e.getMessage()), "danger");
+                return;
+            }
+            afterSkillSaved(SkillStore.INDEX_FILE_NAME, onSaved);
+            return;
+        }
         if (!creatingSkill && !P2SBackport.isBlank(selectedSubdocPath)) {
             SkillStore.SubdocDocument saved = SkillStore.saveSubdoc(selectedSkillId, selectedSubdocPath, body);
             if (saved == null) {
@@ -2116,42 +2225,10 @@ public final class WbKnowledgeView {
         placeBox(gfx, prefabSearchBox, lx, ly, lw, mx, my);
         ly += 22;
 
-        // Category pills
-        String[][] cats = new String[][]{
-                {"all", tr("screen.p2s.wb.knowledge.prefab_cat_all")},
-                {"windows", tr("screen.p2s.wb.knowledge.prefab_cat_windows")},
-                {"doors", tr("screen.p2s.wb.knowledge.prefab_cat_doors")},
-                {"roofs", tr("screen.p2s.wb.knowledge.prefab_cat_roofs")},
-                {"furniture", tr("screen.p2s.wb.knowledge.prefab_cat_furniture")},
-                {"custom", tr("screen.p2s.wb.knowledge.prefab_cat_custom")}
-        };
-        int cx = lx;
-        int pillRowY = ly;
-        for (String[] pair : cats) {
-            String key = pair[0];
-            String label = pair[1];
-            int pw = Math.min(lw, Math.max(28, font.width(label) + 10));
-            if (cx + pw > lx + lw) {
-                cx = lx;
-                pillRowY += 17;
-            }
-            boolean sel = key.equals(prefabCategoryFilter);
-            WbUi.button(gfx, regions, font, mx, my, cx, pillRowY, pw, 15, label, null,
-                    sel ? WbUi.ButtonStyle.PRIMARY : WbUi.ButtonStyle.GHOST, true, sel, null, () -> {
-                        prefabCategoryFilter = key;
-                        prefabScroll = 0;
-                    });
-            cx += pw + 3;
-        }
-        ly = pillRowY + 20;
-
         // Filter prefabs
         String q = prefabSearchBox.getValue() == null ? "" : prefabSearchBox.getValue().trim().toLowerCase(Locale.ROOT);
         List<PrefabStore.PrefabSummary> filtered = new ArrayList<>();
         for (PrefabStore.PrefabSummary s : prefabs) {
-            if (!"all".equals(prefabCategoryFilter) && !prefabCategoryFilter.equalsIgnoreCase(s.category())) {
-                continue;
-            }
             if (!q.isEmpty()) {
                 boolean hit = s.id().toLowerCase(Locale.ROOT).contains(q)
                         || s.name().toLowerCase(Locale.ROOT).contains(q)
@@ -2173,7 +2250,9 @@ public final class WbKnowledgeView {
         prefabListW = lw;
         prefabListH = Math.max(40, y + h - ly - 8);
         int rowH = 34;
-        int totalH = Math.max(1, filtered.size() * (rowH + 3));
+        int groupH = 16;
+        int totalH = Math.max(1, filtered.size() * (rowH + 3)
+                + (int) filtered.stream().map(PrefabStore.PrefabSummary::category).distinct().count() * groupH);
         prefabMaxScroll = Math.max(0, totalH - prefabListH);
         prefabScroll = Math.max(0, Math.min(prefabScroll, prefabMaxScroll));
 
@@ -2194,7 +2273,17 @@ public final class WbKnowledgeView {
         regions.pushClip(prefabListX, prefabListY, prefabListW, prefabListH);
         int ry = prefabListY - prefabScroll;
         boolean dirty = isPrefabDirty();
+        String category = null;
         for (PrefabStore.PrefabSummary s : filtered) {
+            if (!s.category().equals(category)) {
+                // Group header: the list is sorted by category.
+                category = s.category();
+                if (ry + groupH > prefabListY && ry < prefabListY + prefabListH) {
+                    gfx.drawString(font, WbUi.clip(font, category, prefabListW - 10),
+                            prefabListX + 2, ry + 3, WbUi.c("muted"), false);
+                }
+                ry += groupH;
+            }
             if (ry + rowH >= prefabListY && ry <= prefabListY + prefabListH) {
                 boolean sel = s.id().equals(selectedPrefabId);
                 boolean hov = WbUi.isHovered(mx, my, prefabListX, ry, prefabListW - 4, rowH);
@@ -2315,15 +2404,38 @@ public final class WbKnowledgeView {
                     this::reloadPrefabFromDisk, this::keepMinePrefab);
         }
 
-        // Inline TOML editor
+        // Shape preview / TOML source toggle
+        int toggleW = Math.min(64, rw / 3);
+        WbUi.button(gfx, regions, font, mx, my, rx, ey, toggleW, 17,
+                tr("screen.p2s.wb.knowledge.prefab_preview"), null,
+                WbUi.ButtonStyle.SECONDARY, true, !prefabSourceVisible, null, () -> {
+                    prefabSourceVisible = false;
+                    prefabBodyEditor.setFocused(false);
+                });
+        WbUi.button(gfx, regions, font, mx, my, rx + toggleW + 4, ey, toggleW, 17, "TOML", null,
+                WbUi.ButtonStyle.SECONDARY, true, prefabSourceVisible, null, () -> prefabSourceVisible = true);
+        if (!prefabSourceVisible) {
+            WbUi.button(gfx, regions, font, mx, my, rx + rw - toggleW, ey, toggleW, 17,
+                    tr("screen.p2s.wb.knowledge.prefab_rotate_preview"), null,
+                    WbUi.ButtonStyle.GHOST, true, false, null, () -> {
+                        prefabPreviewRotation = (prefabPreviewRotation + 1) % 4;
+                        prefabPreviewSource = null;
+                    });
+        }
+        ey += 21;
+
         int btnBarH = 22;
         prefabEdX = edX + 10;
         prefabEdY = ey + 2;
         prefabEdW = edW - 20;
         prefabEdH = Math.max(40, y + h - prefabEdY - btnBarH - 12);
-        prefabBodyVisible = true;
-        prefabBodyEditor.setBounds(prefabEdX, prefabEdY, prefabEdW, prefabEdH);
-        prefabBodyEditor.render(gfx);
+        prefabBodyVisible = prefabSourceVisible;
+        if (prefabSourceVisible) {
+            prefabBodyEditor.setBounds(prefabEdX, prefabEdY, prefabEdW, prefabEdH);
+            prefabBodyEditor.render(gfx);
+        } else {
+            renderPrefabPreview(gfx, prefabEdX, prefabEdY, prefabEdW, prefabEdH);
+        }
 
         // Bottom actions: Save (Ctrl+S) + Delete / Hide
         int by = prefabEdY + prefabEdH + 6;
@@ -2337,6 +2449,28 @@ public final class WbKnowledgeView {
                 tr(builtin ? "screen.p2s.wb.knowledge.btn_hide" : "screen.p2s.common.delete"),
                 null, WbUi.ButtonStyle.DANGER, true, false,
                 builtin ? P2SI18n.tr("screen.p2s.wb.knowledge.hide_tip") : null, this::confirmDeletePrefab);
+    }
+
+    private void renderPrefabPreview(P2SGfx gfx, int x, int y, int w, int h) {
+        WbUi.card(gfx, x, y, w, h, "inset", "line");
+        String source = prefabBodyEditor.getText();
+        if (!source.equals(prefabPreviewSource)) {
+            prefabPreviewSource = source;
+            P2SGfx.releaseImage(PREFAB_PREVIEW_TEXTURE);
+            try {
+                prefabPreviewPixels = PrefabPreview.render(source, prefabPreviewRotation);
+            } catch (RuntimeException ex) {
+                prefabPreviewPixels = null;
+            }
+        }
+        int side = Math.min(h, w) - 4;
+        if (prefabPreviewPixels != null && side > 0) {
+            gfx.drawImage(PREFAB_PREVIEW_TEXTURE, prefabPreviewPixels, PrefabPreview.EDGE, PrefabPreview.EDGE,
+                    x + (w - side) / 2, y + (h - side) / 2, side, side);
+        } else if (h >= 18) {
+            String label = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_preview_empty").getString();
+            gfx.drawString(font, WbUi.clip(font, label, w - 12), x + 6, y + 6, WbUi.c("muted"), false);
+        }
     }
 
     /** Refreshes the prefab list + built-in markers. Never touches the editor. */
@@ -2461,6 +2595,7 @@ public final class WbKnowledgeView {
 
     private void createBlankPrefab() {
         guardPrefab(() -> {
+            prefabSourceVisible = true;
             String id = uniquePrefabId("custom/new-module");
             String template = "[prefab]\n"
                     + "id = \"" + id + "\"\n"

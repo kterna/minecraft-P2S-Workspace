@@ -341,7 +341,7 @@ public final class OverlayFs implements VirtualFs {
                 base.write(change.getKey(), change.getValue());
                 changes.remove(change.getKey());
                 explicitDeletes.remove(change.getKey());
-                results.add(new CommitResult(change.getKey(), "staged", true));
+                results.add(new CommitResult(change.getKey(), "written", true));
             } catch (VfsException ex) {
                 results.add(new CommitResult(change.getKey(), ex.getMessage(), false));
             }

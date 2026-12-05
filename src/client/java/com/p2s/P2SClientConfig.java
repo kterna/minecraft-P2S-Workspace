@@ -1,6 +1,7 @@
 package com.p2s;
 
 import com.google.gson.Gson;
+import com.p2s.agent.llm.ModelListClient;
 import com.p2s.agent.llm.ImageGenClient;
 import com.p2s.agent.llm.ImageGenProtocol;
 import com.p2s.agent.llm.LlmApi;
@@ -176,6 +177,15 @@ public final class P2SClientConfig {
         return temperature;
     }
 
+    public static synchronized Integer getMaxTokens() {
+        return maxTokens;
+    }
+
+    public static synchronized void setProtocolOptions(LlmApi api, ThinkingLevel thinking, Double value, Integer outputLimit) {
+        setProtocolOptions(api, thinking, value);
+        maxTokens = normalizePositiveInt(outputLimit);
+    }
+
     public static synchronized void setProtocolOptions(LlmApi api, ThinkingLevel thinking, Double value) {
         protocolSettings.addProperty("api", api.id());
         if (thinking == null) protocolSettings.remove("thinking");
@@ -314,11 +324,11 @@ public final class P2SClientConfig {
     }
 
     public static synchronized String resolveEffectiveImageGenApiUrl() {
-        return P2SBackport.isBlank(imageGenApiUrl) ? apiUrl : imageGenApiUrl;
+        return P2SBackport.isBlank(imageGenApiUrl) ? ModelListClient.apiBaseUrl(apiUrl) : imageGenApiUrl;
     }
 
     public static synchronized String resolveEffectiveImageGenApiKey() {
-        return P2SBackport.isBlank(imageGenApiKey) ? apiKey : imageGenApiKey;
+        return ModelListClient.imageApiKey(imageGenApiKey, imageGenApiUrl, apiKey, apiUrl);
     }
 
     public static synchronized boolean isImageGenReady() {

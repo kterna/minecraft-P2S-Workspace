@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
 final class ClientPersistentMemoryManager {
     static final String MEMORY_SYSTEM_MARKER = "[P2S_PERSISTENT_MEMORY]";
 
-    private static final String MEMORY_SYSTEM_PREFIX = "These durable memories are injected into the system prompt across session restore and context compaction. They primarily hold knowledge-base index pointers (topic -> skills/...), custom skill usage notes, stable player preferences, and durable project facts. Global rules in player settings are player-only; detailed Minecraft mechanics and building procedures belong in skills/<id>/subdocs/*.md and should be queried on demand via ls/find/grep/read.";
+    private static final String MEMORY_SYSTEM_PREFIX = "These durable memories are injected into the system prompt across session restore and context compaction. They hold stable player preferences and durable project facts. Minecraft building procedures and their references belong in Skills. Global rules in player settings are player-only; detailed Minecraft mechanics and building procedures belong in skills/<id>/subdocs/*.md and should be queried on demand via ls/find/grep/read.";
     private static final int MAX_MEMORY_TEXT_LENGTH = MemoryStore.MAX_ENTRY_TEXT_LENGTH;
     private static final Pattern KEYED_LINE = Pattern.compile("^\\[([A-Za-z0-9_.:/-]{1,64})\\]\\s*(.+)$");
     private static final int MAX_TURN_TEXT_LENGTH = 4_000;
@@ -343,6 +343,7 @@ final class ClientPersistentMemoryManager {
                 + "Do not keep:\n"
                 + "- one-off requests for just this turn\n"
                 + "- transient plans, temporary TODOs, or progress updates\n"
+                + "- reusable Minecraft mechanics, building procedures, or pointers to Skills documents\n"
                 + "- raw tool output, stack traces, or patch previews\n"
                 + "- secrets, tokens, or credentials\n"
                 + "\n"

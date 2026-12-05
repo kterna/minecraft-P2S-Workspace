@@ -43,10 +43,23 @@ public final class OpenAiChatCompletions extends HttpTransport {
         String url = cfg.apiUrl();
         if (cfg.api() == LlmApi.MISTRAL) {
             url = TransportSupport.endpoint(com.p2s.P2SBackport.isBlank(url) ? "https://api.mistral.ai/v1" : url, "chat/completions", false);
+        } else {
+            url = chatEndpoint(url);
         }
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Authorization", "Bearer " + cfg.apiKey());
         return new HttpCall(url, headers, buildRequestBody(context, cfg), cfg.streaming());
+    }
+
+    static String chatEndpoint(String raw) {
+        if (com.p2s.P2SBackport.isBlank(raw)) return raw;
+        okhttp3.HttpUrl url = okhttp3.HttpUrl.get(raw);
+        String path = url.encodedPath().replaceFirst("/+$", "");
+        if (path.isEmpty()) return TransportSupport.endpoint(raw, "chat/completions", true);
+        if (path.matches(".*/v[0-9]+[a-zA-Z0-9_-]*")) {
+            return TransportSupport.endpoint(raw, "chat/completions", false);
+        }
+        return raw;
     }
 
     @Override
