@@ -357,11 +357,22 @@ public final class SessionPersistence {
         private final String requestId;
         private final String prompt;
         private final List<ChoiceOptionEntry> options;
+        private final String tableJson;
 
         public ChoiceRequestEntry(String requestId, String prompt, List<ChoiceOptionEntry> options) {
+            this(requestId, prompt, options, "");
+        }
+
+        public ChoiceRequestEntry(String requestId, String prompt, List<ChoiceOptionEntry> options, String tableJson) {
             this.requestId = requestId;
             this.prompt = prompt;
             this.options = options;
+            this.tableJson = tableJson == null ? "" : tableJson;
+        }
+
+        /** Serialized variant table of a pending confirm_variants request, or empty. */
+        public String tableJson() {
+            return tableJson;
         }
 
         public String requestId() {
@@ -381,7 +392,8 @@ public final class SessionPersistence {
             if (this == o) return true;
             if (!(o instanceof ChoiceRequestEntry)) return false;
             ChoiceRequestEntry other = (ChoiceRequestEntry) o;
-            return java.util.Objects.equals(this.requestId, other.requestId) && java.util.Objects.equals(this.prompt, other.prompt) && java.util.Objects.equals(this.options, other.options);
+            return java.util.Objects.equals(this.requestId, other.requestId) && java.util.Objects.equals(this.prompt, other.prompt) && java.util.Objects.equals(this.options, other.options)
+                    && java.util.Objects.equals(this.tableJson, other.tableJson);
         }
 
         @Override
@@ -521,6 +533,9 @@ public final class SessionPersistence {
                     }
                 }
                 pendingChoice.add("options", optionsArray);
+                if (session.pendingChoice().tableJson() != null && !session.pendingChoice().tableJson().isEmpty()) {
+                    pendingChoice.addProperty("table", session.pendingChoice().tableJson());
+                }
                 sessionJson.add("pendingChoice", pendingChoice);
             }
             if (session.scriptStore() != null && !session.scriptStore().entrySet().isEmpty()) {
@@ -672,7 +687,8 @@ public final class SessionPersistence {
                 pendingChoice = new ChoiceRequestEntry(
                         getStr(choiceObj, "requestId"),
                         getStr(choiceObj, "prompt"),
-                        options
+                        options,
+                        getStr(choiceObj, "table")
                 );
             }
 

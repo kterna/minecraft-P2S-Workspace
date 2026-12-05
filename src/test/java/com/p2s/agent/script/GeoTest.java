@@ -12,6 +12,20 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GeoTest {
+    /**
+     * Palette transforms go through BlockStateSupport, which touches the block registries. Touching them before the
+     * game bootstrap leaves BuiltInRegistries failed for the rest of the test JVM, so bootstrap first (1.13.2 cannot,
+     * and the transforms there fall back to plain string rewriting).
+     */
+    @org.junit.jupiter.api.BeforeAll
+    static void bootstrapRegistries() {
+        try {
+            com.p2s.TestBootstrap.tryEnsureBootstrapped();
+        } catch (IllegalStateException ignored) {
+            // Same as before this hook: the transforms run without registries.
+        }
+    }
+
     private static JsonObject o(String json) {
         return com.p2s.P2SJson.parse(json).getAsJsonObject();
     }

@@ -785,7 +785,7 @@ public final class SubagentManager {
         for (String name : allowed) {
             tools.addAll(com.p2s.agent.tool.ToolCatalogV2.fromLegacy(name));
         }
-        tools.removeAll(P2SBackport.setOf("ask_user", "task", "task_cancel"));
+        tools.removeAll(P2SBackport.setOf("ask_user", "confirm_variants", "report_comparison", "task", "task_cancel"));
         tools.removeIf(name -> com.p2s.agent.tool.ToolCatalogV2.find(name) == null);
         return tools;
     }

@@ -206,6 +206,8 @@ final class AgentToolsV2 {
                 .register("sh", call -> shell(host, args(call), call.signal()));
         if (!host.isSubagent()) {
             builder.register("ask_user", call -> host.onClient(() -> ClientAgentManager.requestUserChoicePayload(args(call))))
+                    .register("confirm_variants", call -> host.onClient(() -> ClientAgentManager.requestVariantTablePayload(args(call))))
+                    .register("report_comparison", call -> reportComparison(host, args(call)))
                     .register("task", call -> host.onClient(() -> task(host, args(call))))
                     .register("task_cancel", call -> SubagentManager.deleteSubagent(host.sessionId(), str(args(call), "id")));
             if (host.allowImageGeneration()) {
@@ -496,7 +498,7 @@ final class AgentToolsV2 {
             }
         }
         ScriptSandbox.Result result = ScriptSandbox.run(str(args, "source"), callable, fs(host), host.scriptStore(), signal,
-                ToolExecutors.shared(), ScriptSandbox.Options.defaults(), worldApi(host));
+                ToolExecutors.shared(), ScriptSandbox.Options.defaults(), worldApi(host), SkillStore.componentLibrarySources());
         if (result.ok()) {
             result.storeUpdates().forEach((key, value) -> {
                 if (value == null || value.isJsonNull()) {
@@ -655,6 +657,72 @@ final class AgentToolsV2 {
     }
 
     // ------------------------------------------------------------------ live 3D build view capture
+
+    static final int MAX_COMPARISON_DIFFERENCES = 3;
+
+    /**
+     * report_comparison: after capture_build_view, the agent names the differences between the reference image and
+     * the capture that matter most; chat shows both images side by side with the numbered list.
+     */
+    static JsonObject reportComparison(Host host, JsonObject args) {
+        String referenceId = str(args, "reference_image_id");
+        String captureId = str(args, "capture_image_id");
+        if (referenceId.isEmpty() || captureId.isEmpty()) {
+            return error("report_comparison", "reference_image_id and capture_image_id are required");
+        }
+        if (referenceId.equals(captureId)) {
+            return error("report_comparison", "reference_image_id and capture_image_id must be different images");
+        }
+        if (!args.has("differences") || !args.get("differences").isJsonArray()) {
+            return error("report_comparison", "differences must be an array of {title, detail}");
+        }
+        JsonArray differences = new JsonArray();
+        for (JsonElement element : args.getAsJsonArray("differences")) {
+            if (element == null || !element.isJsonObject()) {
+                return error("report_comparison", "each difference must be an object {title, detail}");
+            }
+            String title = str(element.getAsJsonObject(), "title");
+            if (title.isEmpty()) {
+                return error("report_comparison", "each difference needs a title");
+            }
+            JsonObject difference = new JsonObject();
+            difference.addProperty("title", clipText(title, 120));
+            difference.addProperty("detail", clipText(str(element.getAsJsonObject(), "detail"), 400));
+            differences.add(difference);
+        }
+        if (differences.size() == 0 || differences.size() > MAX_COMPARISON_DIFFERENCES) {
+            return error("report_comparison", "differences needs 1-" + MAX_COMPARISON_DIFFERENCES
+                    + " entries (the ones that matter most), got " + differences.size());
+        }
+        JsonObject detail = new JsonObject();
+        detail.add("differences", differences);
+        detail.addProperty("verdict", clipText(str(args, "verdict"), 200));
+        return host.onClient(() -> {
+            if (ClientImageStore.get(referenceId) == null) {
+                return error("report_comparison", "Reference image not found: " + referenceId);
+            }
+            if (ClientImageStore.get(captureId) == null) {
+                return error("report_comparison", "Capture image not found: " + captureId);
+            }
+            StringBuilder text = new StringBuilder(P2SI18n.tr("screen.p2s.wb.chat.comparison_title").getString());
+            for (int i = 0; i < differences.size(); i++) {
+                JsonObject difference = differences.get(i).getAsJsonObject();
+                text.append('\n').append(i + 1).append(". ").append(difference.get("title").getAsString());
+                String more = difference.get("detail").getAsString();
+                if (!more.isEmpty()) text.append(" - ").append(more);
+            }
+            ClientSessionState.addComparisonMessage(text.toString(), detail.toString(), referenceId, captureId);
+            JsonObject payload = ok("report_comparison");
+            payload.addProperty("shown", differences.size());
+            payload.addProperty("message", "Shown to the player. Now fix these differences (or explain why not).");
+            return payload;
+        });
+    }
+
+    private static String clipText(String text, int max) {
+        String flat = text == null ? "" : text.trim();
+        return flat.length() <= max ? flat : flat.substring(0, max);
+    }
 
     private static JsonObject captureBuildView(Host host, JsonObject args, AbortSignal signal) {
         if (host.buildViewCaptureCalls.get() >= MAX_BUILD_VIEW_CAPTURES_PER_RUN) {

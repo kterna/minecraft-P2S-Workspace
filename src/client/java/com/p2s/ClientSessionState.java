@@ -19,6 +19,8 @@ public final class ClientSessionState {
     public static final String MESSAGE_KIND_TOOL_CALL = "tool_call";
     public static final String MESSAGE_KIND_TOOL_ERROR = "tool_error";
     public static final String MESSAGE_KIND_AGENT_IMAGE = "agent_image";
+    /** report_comparison: reference image + capture side by side; detail holds {differences:[{title,detail}], verdict}. */
+    public static final String MESSAGE_KIND_COMPARISON = "comparison";
     private static boolean hasProject = false;
     private static boolean sessionActive = false;
     private static String sessionId = "";
@@ -257,6 +259,12 @@ public final class ClientSessionState {
         }
     }
 
+    public static synchronized void addComparisonMessage(String text, String detailJson, String referenceImageId,
+                                                         String captureImageId) {
+        addMessage(UUID.randomUUID().toString(), P2SI18n.ROLE_SYSTEM, text == null ? "" : text.trim(),
+                MESSAGE_KIND_COMPARISON, detailJson, P2SBackport.listOf(referenceImageId, captureImageId));
+    }
+
     public static synchronized void setPlan(String explanation, List<PlanItem> items) {
         planExplanation = explanation == null ? "" : explanation.trim();
         planItems.clear();
@@ -289,6 +297,12 @@ public final class ClientSessionState {
     }
 
     public static synchronized void setPendingChoice(String requestId, String prompt, List<ChoiceOption> options) {
+        setPendingChoice(requestId, prompt, options, "");
+    }
+
+    /** {@code tableJson} is a {@link VariantTable} (confirm_variants) or empty for a plain ask_user choice. */
+    public static synchronized void setPendingChoice(String requestId, String prompt, List<ChoiceOption> options,
+                                                     String tableJson) {
         List<ChoiceOption> normalized = new ArrayList<>();
         if (options != null) {
             for (ChoiceOption option : options) {
@@ -308,7 +322,8 @@ public final class ClientSessionState {
         }
         pendingChoice = normalized.isEmpty()
                 ? null
-                : new ChoiceRequest(requestId == null ? "" : requestId.trim(), prompt == null ? "" : prompt.trim(), P2SBackport.listCopyOf(normalized));
+                : new ChoiceRequest(requestId == null ? "" : requestId.trim(), prompt == null ? "" : prompt.trim(),
+                        P2SBackport.listCopyOf(normalized), tableJson);
     }
 
     public static synchronized ChoiceRequest getPendingChoice() {
@@ -445,6 +460,7 @@ public final class ClientSessionState {
 
     private static final List<QueuedMessageInfo> queuedMessages = new ArrayList<>();
     private static final List<RunToolStep> runToolSteps = new ArrayList<>();
+    private static final List<ComposingCall> composingCalls = new ArrayList<>();
     private static final StringBuilder thinkingBuffer = new StringBuilder();
     private static long runStartedAtMs;
     private static long runEndedAtMs;
@@ -467,6 +483,7 @@ public final class ClientSessionState {
         runEndedAtMs = 0L;
         thinkingBuffer.setLength(0);
         runToolSteps.clear();
+        composingCalls.clear();
     }
 
     public static synchronized void endRunTelemetry(long endedAtMs) {
@@ -518,6 +535,99 @@ public final class ClientSessionState {
             }
         }
         return cjkOrWordChars;
+    }
+
+    /**
+     * A tool call the model is still writing (its arguments are streaming in). Shown in the progress card as
+     * "writing script · N lines · Ns" until the call starts executing.
+     */
+    public static final class ComposingCall {
+        private final int index;
+        private final String toolCallId;
+        private final String toolName;
+        private final long startedAtMs;
+        private final StringBuilder args = new StringBuilder();
+        private String text;
+        private int lines;
+
+        ComposingCall(int index, String toolCallId, String toolName, long startedAtMs) {
+            this.index = index;
+            this.toolCallId = toolCallId;
+            this.toolName = toolName;
+            this.startedAtMs = startedAtMs;
+        }
+
+        public String toolName() { return toolName; }
+        public long startedAtMs() { return startedAtMs; }
+        public int argsChars() { return args.length(); }
+        /** Decoded main text field (code, file content, command), or null while it has not started. */
+        public String text() { return text; }
+        public int lines() { return lines; }
+    }
+
+    /** Immutable copy for rendering. */
+    public static final class ComposingView {
+        private final String toolName;
+        private final long startedAtMs;
+        private final int argsChars;
+        private final String text;
+        private final int lines;
+
+        ComposingView(ComposingCall call) {
+            this.toolName = call.toolName;
+            this.startedAtMs = call.startedAtMs;
+            this.argsChars = call.args.length();
+            this.text = call.text;
+            this.lines = call.lines;
+        }
+
+        public String toolName() { return toolName; }
+        public long startedAtMs() { return startedAtMs; }
+        public int argsChars() { return argsChars; }
+        public String text() { return text; }
+        public int lines() { return lines; }
+    }
+
+    public static synchronized void onToolCallComposeStart(int index, String toolCallId, String toolName) {
+        if (runStartedAtMs == 0L) {
+            runStartedAtMs = System.currentTimeMillis();
+        }
+        for (ComposingCall call : composingCalls) {
+            if (call.index == index) {
+                return;
+            }
+        }
+        composingCalls.add(new ComposingCall(index, toolCallId == null ? "" : toolCallId,
+                toolName == null ? "" : toolName, System.currentTimeMillis()));
+    }
+
+    public static synchronized void onToolCallComposeDelta(int index, String argumentsDelta) {
+        if (argumentsDelta == null || argumentsDelta.isEmpty()) {
+            return;
+        }
+        for (ComposingCall call : composingCalls) {
+            if (call.index == index) {
+                if (call.args.length() < ToolCallPreview.MAX_ARGS_CHARS) {
+                    call.args.append(argumentsDelta);
+                    call.text = ToolCallPreview.mainText(call.args.toString());
+                    call.lines = ToolCallPreview.lineCount(call.text);
+                }
+                return;
+            }
+        }
+    }
+
+    /** The model finished writing its tool calls (message end): they show up as running steps from here on. */
+    public static synchronized void clearComposingCalls() {
+        composingCalls.clear();
+    }
+
+    public static synchronized List<ComposingView> getComposingCalls() {
+        List<ComposingView> out = new ArrayList<>(composingCalls.size());
+        for (ComposingCall call : composingCalls) {
+            out.add(new ComposingView(call));
+        }
+        return out;
     }
 
     public static synchronized void onToolStart(String toolCallId, String toolName, String summary) {
@@ -681,6 +791,7 @@ public final class ClientSessionState {
     public static synchronized void clearRunTelemetry() {
         queuedMessages.clear();
         runToolSteps.clear();
+        composingCalls.clear();
         thinkingBuffer.setLength(0);
         runStartedAtMs = 0L;
         runEndedAtMs = 0L;
@@ -1142,6 +1253,8 @@ public final class ClientSessionState {
                 return MESSAGE_KIND_TOOL_ERROR;
             case MESSAGE_KIND_AGENT_IMAGE:
                 return MESSAGE_KIND_AGENT_IMAGE;
+            case MESSAGE_KIND_COMPARISON:
+                return MESSAGE_KIND_COMPARISON;
             default:
                 return MESSAGE_KIND_NORMAL;
         }
@@ -1240,7 +1353,7 @@ public final class ClientSessionState {
             planItems = P2SBackport.listCopyOf(planItems);
             if (pendingChoice != null) {
             pendingChoice = new ChoiceRequest(pendingChoice.requestId(), pendingChoice.prompt(),
-            P2SBackport.listCopyOf(pendingChoice.options()));
+            P2SBackport.listCopyOf(pendingChoice.options()), pendingChoice.tableJson());
             }
             this.projectId = projectId;
             this.selectedWorkspacePath = selectedWorkspacePath;
@@ -1375,11 +1488,27 @@ public final class ClientSessionState {
         private final String requestId;
         private final String prompt;
         private final List<ChoiceOption> options;
+        private final String tableJson;
 
         public ChoiceRequest(String requestId, String prompt, List<ChoiceOption> options) {
+            this(requestId, prompt, options, "");
+        }
+
+        public ChoiceRequest(String requestId, String prompt, List<ChoiceOption> options, String tableJson) {
             this.requestId = requestId;
             this.prompt = prompt;
             this.options = options;
+            this.tableJson = tableJson == null ? "" : tableJson;
+        }
+
+        /** Serialized {@link VariantTable} for confirm_variants, or empty. */
+        public String tableJson() {
+            return tableJson;
+        }
+
+        /** The variant table, or null for a plain choice. */
+        public VariantTable table() {
+            return VariantTable.fromJson(tableJson);
         }
 
         public String requestId() {
@@ -1399,7 +1528,8 @@ public final class ClientSessionState {
             if (this == o) return true;
             if (!(o instanceof ChoiceRequest)) return false;
             ChoiceRequest other = (ChoiceRequest) o;
-            return java.util.Objects.equals(this.requestId, other.requestId) && java.util.Objects.equals(this.prompt, other.prompt) && java.util.Objects.equals(this.options, other.options);
+            return java.util.Objects.equals(this.requestId, other.requestId) && java.util.Objects.equals(this.prompt, other.prompt) && java.util.Objects.equals(this.options, other.options)
+                    && java.util.Objects.equals(this.tableJson, other.tableJson);
         }
 
         @Override

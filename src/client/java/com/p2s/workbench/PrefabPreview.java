@@ -49,6 +49,16 @@ final class PrefabPreview {
         PrefabEngine.PrefabDocument prefab = PrefabEngine.parsePrefabToml(raw);
         WorkspaceTomlCodec.WorkspaceTomlDocument workspace = new WorkspaceTomlCodec.WorkspaceTomlDocument();
         workspace.palette.putAll(prefab.palette);
+        // Prefabs may write "key[prop=value]" (palette key plus state overrides), which only place_prefab
+        // understands; resolve those to plain block states the way placement does.
+        for (WorkspaceTomlCodec.WorkspacePart part : prefab.parts) {
+            if (part == null || part.actions == null) continue;
+            for (WorkspaceTomlCodec.WorkspaceAction action : part.actions) {
+                if (action != null && action.block != null && !prefab.palette.containsKey(action.block.trim())) {
+                    action.block = PrefabEngine.resolveBlockExpression(action.block, prefab.palette);
+                }
+            }
+        }
         workspace.parts.addAll(prefab.parts);
         Map<StructurePatchEngine.Int3, BlockState> blocks = StructurePatchEngine.materialize(
                 WorkspaceTomlCodec.toScript(workspace), PrefabEngine.MAX_EXTRACT_VOLUME);

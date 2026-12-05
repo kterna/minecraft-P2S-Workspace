@@ -139,6 +139,22 @@ class AgentToolsV2Test {
         }
     }
 
+    @Test
+    void reportComparisonValidatesBeforeTouchingImages() throws Exception {
+        AgentTool tool = tools(new FakeHost(false)).get("report_comparison");
+        assertFalse(tools(new FakeHost(true)).containsKey("report_comparison"));
+        assertFalse(tools(new FakeHost(true)).containsKey("confirm_variants"));
+        String diff = "{\"title\":\"Roof too flat\",\"detail\":\"steepen to 45 degrees\"}";
+        assertTrue(call(tool, "{\"capture_image_id\":\"c\",\"differences\":[" + diff + "]}").get("error").getAsString()
+                .contains("required"));
+        assertTrue(call(tool, "{\"reference_image_id\":\"a\",\"capture_image_id\":\"a\",\"differences\":[" + diff + "]}")
+                .get("error").getAsString().contains("different"));
+        assertTrue(call(tool, "{\"reference_image_id\":\"a\",\"capture_image_id\":\"c\",\"differences\":["
+                + diff + "," + diff + "," + diff + "," + diff + "]}").get("error").getAsString().contains("1-3"));
+        assertTrue(call(tool, "{\"reference_image_id\":\"a\",\"capture_image_id\":\"c\",\"differences\":[{\"detail\":\"x\"}]}")
+                .get("error").getAsString().contains("title"));
+    }
+
     private static JsonObject call(AgentTool tool, String argsJson) throws Exception {
         return tool.execute("id", P2SJson.parse(argsJson).getAsJsonObject(), AbortSignal.create()).content();
     }

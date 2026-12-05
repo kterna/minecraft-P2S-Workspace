@@ -107,6 +107,7 @@ public final class ClientAgentManager {
             + "- Reusable Prefab Library (list_prefabs / read_prefab / place_prefab / extract_prefab): before hand-coding repetitive architectural modules (bay windows, arched doorways, roof trusses, street lamps, courtyard walls, fireplaces, torii gates), check list_prefabs and stamp matching prefabs with place_prefab (supports rotate 0/90/180/270, mirror x/z, and palette_override to match the build's materials). When the user builds or approves a great reusable module, extract it with extract_prefab.\n"
             + "- Structural self-audit (audit_build): after major construction or edits (before capture_build_view), call audit_build (pass check_lighting=true for enclosed interiors) to catch unsupported blocks, broken doors/beds, floating debris, parts held only by torches/plants/water, and dark interiors deterministically at zero vision cost, then fix any reported issues. Its checks are editable scripts in skills/build-audit/; add one there when the player wants a rule checked every time.\n"
             + "- Visual self-verification (capture_build_view): after building or modifying significant structures (especially roofs, facades, proportions, or builds guided by a reference image), use capture_build_view with from/to framing the changed structure. Use exact street-level or indoor shots (position and look_at) to show changes to entrances, interiors, or small details. Keep a wide project view for overall composition. If framing or visibility prevents verification, say what you could verify. Max 3 captures per run.\n"
+            + "- When the build follows a reference image (player-attached or generated), after capture_build_view call report_comparison with both image ids and the 1-3 differences that matter most, then fix them.\n"
             + "- World import refactor workflow (ONLY when the player asks to refactor captured/imported blocks or requests world capture; NEVER trigger refactoring automatically on import):\n"
             + "  1) Check project_info / inspect_world / captured.toml (or call capture_world if no baseline exists yet; air blocks are never written).\n"
             + "  2) Organize and write modular semantic files SEPARATELY across multiple tool calls/steps (e.g. terrain.toml, structure.toml, roof.toml, interior.toml with clear [[part]] priorities) rather than dumping everything in one giant tool call.\n"
@@ -114,6 +115,7 @@ public final class ClientAgentManager {
             + "  4) Call commit_capture_refactor once equivalent=true (program preserves/overrides differing common BlockStates automatically and commits with 0 world block writes).\n"
             + "- Keep BlockStates simple and practical: focus on common properties like facing, axis, stairs/trapdoor half, slab type, door half/hinge/open, bed part, piston facing/extended, and lit/powered; call describe_block_state when unsure.\n"
             + "- Use update_plan for user-visible progress on substantial work. If you proposed a sample or the player chose one, build and show that sample before expanding. Check actual routes through doors and stairs when a build is meant to be walkable; audit_build does not prove player access or aesthetics. Use ask_user before choosing between real alternatives; your turn pauses until the player answers.\n"
+            + "- Before batch-building several buildings or variants (a street, a district, 3+ houses), call confirm_variants with one row per building (name, footprint, floors, style, materials, in the player's language) and build only the rows the player confirms, with their edits.\n"
             + "- Check agents/<profile>.json for effective tools. Delegate writes with task.owned_paths and leave those files to their subagent. Use task_status with id and wait=true to receive the result before building on it.\n"
             + "- The user may send new instructions while you work; they appear as user messages between your turns. Follow the latest instruction.\n";
     private static final String KNOWLEDGE_PLACEHOLDER = "%KNOWLEDGE%";
@@ -287,6 +289,10 @@ public final class ClientAgentManager {
         } else if (P2SBackport.isBlank(visible)) {
             visible = msg;
         }
+        if (!cleanImageIds.isEmpty()) {
+            // Lets the model pass these images to generate_reference_image (i2i) and report_comparison.
+            msg = msg + "\n[Attached image ids: " + String.join(", ", cleanImageIds) + "]";
+        }
         if (ClientSessionState.hasPendingChoice()) {
             postToClient(() -> ClientSessionState.onChatResponse(
                     "Pending choice awaiting selection. Pick one option first.",
@@ -373,6 +379,12 @@ public final class ClientAgentManager {
         }
         if (selected == null) {
             postToClient(() -> ClientSessionState.setStatus("error"));
+            return;
+        }
+        VariantTable table = choice.table();
+        if (table != null) {
+            // Classic chat popup: confirm keeps the table as proposed.
+            submitVariantTable(VARIANTS_CONFIRM.equals(selected.id()) ? table.rows() : null, "");
             return;
         }
 
@@ -526,7 +538,7 @@ public final class ClientAgentManager {
 
     /** Interactive user choices hand control to the user and pause the run. */
     private static AgentToolResult.Control interactionControl(LocalSession session, String toolName, JsonObject payload) {
-        if ("request_user_choice".equals(toolName) || "ask_user".equals(toolName)) {
+        if ("request_user_choice".equals(toolName) || "ask_user".equals(toolName) || "confirm_variants".equals(toolName)) {
             return AgentToolResult.Control.PAUSE;
         }
         return AgentToolResult.Control.NONE;
@@ -574,6 +586,14 @@ public final class ClientAgentManager {
             AssistantMessageEvent.TextDelta delta = (AssistantMessageEvent.TextDelta) ((AgentEvent.MessageUpdate) event).event();
             postToClient(session, run, () -> ClientSessionState.appendStreamingToken(delta.delta()), false);
         } else if (event instanceof AgentEvent.MessageUpdate
+                && ((AgentEvent.MessageUpdate) event).event() instanceof AssistantMessageEvent.ToolCallStart) {
+            AssistantMessageEvent.ToolCallStart start = (AssistantMessageEvent.ToolCallStart) ((AgentEvent.MessageUpdate) event).event();
+            postToClient(session, run, () -> ClientSessionState.onToolCallComposeStart(start.index(), start.id(), start.name()), false);
+        } else if (event instanceof AgentEvent.MessageUpdate
+                && ((AgentEvent.MessageUpdate) event).event() instanceof AssistantMessageEvent.ToolCallDelta) {
+            AssistantMessageEvent.ToolCallDelta delta = (AssistantMessageEvent.ToolCallDelta) ((AgentEvent.MessageUpdate) event).event();
+            postToClient(session, run, () -> ClientSessionState.onToolCallComposeDelta(delta.index(), delta.argumentsDelta()), false);
+        } else if (event instanceof AgentEvent.MessageUpdate
                 && ((AgentEvent.MessageUpdate) event).event() instanceof AssistantMessageEvent.ThinkingDelta) {
             AssistantMessageEvent.ThinkingDelta thinkingDelta = (AssistantMessageEvent.ThinkingDelta) ((AgentEvent.MessageUpdate) event).event();
             postToClient(session, run, () -> ClientSessionState.appendThinkingDelta(thinkingDelta.delta()), false);
@@ -581,6 +601,7 @@ public final class ClientAgentManager {
                 && ((AgentEvent.MessageEnd) event).message() instanceof AgentMessage.Assistant) {
             AgentMessage.Assistant assistant = (AgentMessage.Assistant) ((AgentEvent.MessageEnd) event).message();
             postToClient(session, run, ClientSessionState::endStreaming, false);
+            postToClient(session, run, ClientSessionState::clearComposingCalls, false);
             if (assistant.stopReason() == AgentMessage.StopReason.ABORTED) {
                 String stopKey;
                 synchronized (LOCK) {
@@ -1140,6 +1161,56 @@ public final class ClientAgentManager {
         return payload;
     }
 
+    /** confirm_variants: shows an editable variant table and pauses until the player confirms or cancels it. */
+    static JsonObject requestVariantTablePayload(JsonElement arguments) {
+        VariantTable table;
+        try {
+            table = VariantTable.fromToolArgs(normalizeArgsObject(arguments));
+        } catch (VariantTable.InvalidTable ex) {
+            return toolError("confirm_variants", ex.getMessage());
+        }
+        String requestId = "variants-" + Long.toString(System.currentTimeMillis(), 36);
+        ClientSessionState.setPendingChoice(requestId, table.title(), P2SBackport.listOf(
+                new ClientSessionState.ChoiceOption(VARIANTS_CONFIRM,
+                        P2SI18n.tr("screen.p2s.wb.chat.variants_confirm").getString(), ""),
+                new ClientSessionState.ChoiceOption(VARIANTS_CANCEL,
+                        P2SI18n.tr("screen.p2s.common.cancel").getString(), "")), table.toJson());
+        ClientSessionState.setStatus("awaiting_choice");
+        JsonObject payload = toolOk("confirm_variants");
+        payload.addProperty("request_id", requestId);
+        payload.addProperty("rows", table.rows().size());
+        payload.addProperty("message", "Shown to the player; your turn ends here. Their confirmed (possibly edited) "
+                + "table or cancellation arrives as the next user message.");
+        return payload;
+    }
+
+    static final String VARIANTS_CONFIRM = "confirm";
+    static final String VARIANTS_CANCEL = "cancel";
+
+    /**
+     * The player answered a variant table. {@code rows} are the edited rows (null when cancelled); starts a new run
+     * with the confirmation message.
+     */
+    public static void submitVariantTable(List<List<String>> rows, String note) {
+        ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
+        VariantTable original = choice == null ? null : choice.table();
+        if (original == null) {
+            postToClient(() -> ClientSessionState.setStatus("No pending choice"));
+            return;
+        }
+        String trimmedNote = note == null ? "" : note.trim();
+        if (rows == null) {
+            String visible = P2SI18n.tr("message.p2s.agent.variants_cancelled", original.title()).getString()
+                    + (trimmedNote.isEmpty() ? "" : "\n" + trimmedNote);
+            submitChoiceResponse(choice, visible, VariantTable.cancellationMessage(original, trimmedNote));
+            return;
+        }
+        VariantTable confirmed = original.withRows(rows);
+        String visible = P2SI18n.tr("message.p2s.agent.variants_confirmed", original.title(), rows.size()).getString()
+                + "\n" + confirmed.toMarkdown() + (trimmedNote.isEmpty() ? "" : "\n" + trimmedNote);
+        submitChoiceResponse(choice, visible, VariantTable.confirmationMessage(original, confirmed, trimmedNote));
+    }
+
     private static JsonObject clearUserChoicePayload() {
         ClientSessionState.clearPendingChoice();
         JsonObject payload = toolOk("clear_user_choice");
@@ -1451,6 +1522,7 @@ public final class ClientAgentManager {
                 return "message.p2s.agent.tool.summary.update_plan";
             case "request_user_choice":
             case "ask_user":
+            case "confirm_variants":
                 return "message.p2s.agent.tool.summary.request_user_choice";
             case "clear_user_choice":
                 return "message.p2s.agent.tool.summary.clear_user_choice";
@@ -1634,7 +1706,7 @@ public final class ClientAgentManager {
                 options.add(new SessionPersistence.ChoiceOptionEntry(option.id(), option.label(), option.description()));
             }
             choice = new SessionPersistence.ChoiceRequestEntry(view.pendingChoice().requestId(),
-                    view.pendingChoice().prompt(), P2SBackport.listCopyOf(options));
+                    view.pendingChoice().prompt(), P2SBackport.listCopyOf(options), view.pendingChoice().tableJson());
         }
         session.selectedWorkspacePath = view.selectedWorkspacePath();
         // The persisted history keeps the previous wire format: system message first.
@@ -1842,7 +1914,8 @@ public final class ClientAgentManager {
             for (SessionPersistence.ChoiceOptionEntry option : saved.pendingChoice().options()) {
                 options.add(new ClientSessionState.ChoiceOption(option.id(), option.label(), option.description()));
             }
-            savedChoice = new ClientSessionState.ChoiceRequest(saved.pendingChoice().requestId(), saved.pendingChoice().prompt(), options);
+            savedChoice = new ClientSessionState.ChoiceRequest(saved.pendingChoice().requestId(), saved.pendingChoice().prompt(), options,
+                    saved.pendingChoice().tableJson());
         }
         session.lastView = new ClientSessionState.SessionViewSnapshot(session.projectId, session.selectedWorkspacePath,
                 savedMessages, saved.planExplanation(), savedPlan, savedChoice);
@@ -1876,7 +1949,8 @@ public final class ClientAgentManager {
                     }
                     options.add(new ClientSessionState.ChoiceOption(entry.id(), entry.label(), entry.description()));
                 }
-                ClientSessionState.setPendingChoice(saved.pendingChoice().requestId(), saved.pendingChoice().prompt(), options);
+                ClientSessionState.setPendingChoice(saved.pendingChoice().requestId(), saved.pendingChoice().prompt(), options,
+                        saved.pendingChoice().tableJson());
             }
             ClientSessionState.setStatus("restored");
         });

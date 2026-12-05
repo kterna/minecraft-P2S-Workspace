@@ -312,6 +312,38 @@ public final class ScriptSandbox {
     /** As {@link #run(String, List, VirtualFs, Map, AbortSignal, Executor, Options)}, with {@code world.scan()} when {@code world} is set. */
     public static Result run(String rawSource, List<AgentTool> tools, VirtualFs fs, Map<String, JsonElement> store,
                              AbortSignal signal, Executor executor, Options defaults, WorldApi world) {
+        return run(rawSource, tools, fs, store, signal, executor, defaults, world, java.util.Collections.<Library>emptyList());
+    }
+
+    /**
+     * A script file evaluated before the agent's script, e.g. the component library
+     * ({@code skills/component-library/subdocs/parts*.js}) that defines {@code parts.*}.
+     */
+    public static final class Library {
+        private final String name;
+        private final String source;
+
+        public Library(String name, String source) {
+            this.name = name == null ? "library" : name;
+            this.source = source == null ? "" : source;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String source() {
+            return source;
+        }
+    }
+
+    /**
+     * As above, evaluating {@code libraries} (in order, into a shared {@code parts} object) before the script. A
+     * library that fails to load is skipped with a console warning so one broken file cannot block every script.
+     */
+    public static Result run(String rawSource, List<AgentTool> tools, VirtualFs fs, Map<String, JsonElement> store,
+                             AbortSignal signal, Executor executor, Options defaults, WorldApi world,
+                             List<Library> libraries) {
         long started = System.nanoTime();
         State state = new State(tools, new OverlayFs(fs, MAX_WRITE_CHARS), store, signal, executor);
         state.world = world;
@@ -349,6 +381,20 @@ public final class ScriptSandbox {
             if (world != null) {
                 cx.evaluateString(scope, worldPrelude(), "world.js", 1, null);
             }
+            if (libraries != null && !libraries.isEmpty()) {
+                cx.evaluateString(scope, "var parts = {};", "parts", 1, null);
+                for (Library library : libraries) {
+                    try {
+                        cx.evaluateString(scope, ScriptSourceRewriter.rewrite(library.source()), library.name(), 1, null);
+                    } catch (ScriptSourceRewriter.RejectedScriptException | IllegalArgumentException ex) {
+                        state.console.add("[warning] " + library.name() + " was not loaded: " + ex.getMessage());
+                    } catch (JavaScriptException ex) {
+                        state.console.add("[warning] " + library.name() + " was not loaded: " + describeJsError(ex));
+                    } catch (EcmaError | EvaluatorException ex) {
+                        state.console.add("[warning] " + library.name() + " was not loaded: " + ex.details() + location(ex));
+                    }
+                }
+            }
             Object value = cx.evaluateString(scope, "(function(){ " + source + "\n})()", "script", 1, null);
             if (!Undefined.isUndefined(value) && value != null) {
                 state.text(cx, scope, value);
@@ -361,7 +407,7 @@ public final class ScriptSandbox {
         } catch (JavaScriptException ex) {
             return state.result(false, describeJsError(ex), started, options);
         } catch (EcmaError | EvaluatorException ex) {
-            return state.result(false, ex.details() + " (line " + ex.lineNumber() + ")", started, options);
+            return state.result(false, ex.details() + location(ex), started, options);
         } catch (RhinoException ex) {
             return state.result(false, ex.getMessage(), started, options);
         } catch (RuntimeException ex) {
@@ -428,7 +474,16 @@ public final class ScriptSandbox {
         if (message == null) {
             message = Context.toString(value);
         }
-        return message + (ex.lineNumber() > 0 ? " (line " + ex.lineNumber() + ")" : "");
+        return message + (ex.lineNumber() > 0 ? location(ex) : "");
+    }
+
+    /** " (line N)" for the agent's script, " (skills/.../parts.js line N)" when the error is inside a library. */
+    private static String location(RhinoException ex) {
+        String source = ex.sourceName();
+        if (source == null || source.isEmpty() || "script".equals(source)) {
+            return " (line " + ex.lineNumber() + ")";
+        }
+        return " (" + source + " line " + ex.lineNumber() + ")";
     }
 
     static String truncate(String text, int limit) {

@@ -128,6 +128,32 @@ public final class PrefabStore {
         return false;
     }
 
+    private static final Map<String, PrefabEngine.PrefabMeta> BUNDLED_META = new java.util.HashMap<>();
+
+    /**
+     * Metadata of the bundled (shipped) version of a built-in prefab, or null for custom ids. Lets the UI tell
+     * whether the player renamed a built-in prefab before swapping in a translated name.
+     */
+    public static synchronized PrefabEngine.PrefabMeta bundledMeta(String id) {
+        if (!isBuiltin(id)) {
+            return null;
+        }
+        String canon = canonicalId(id).toLowerCase(Locale.ROOT);
+        if (BUNDLED_META.containsKey(canon)) {
+            return BUNDLED_META.get(canon);
+        }
+        PrefabEngine.PrefabMeta meta = null;
+        try (InputStream in = PrefabStore.class.getResourceAsStream("/p2s_default_prefabs/" + canon + ".toml")) {
+            if (in != null) {
+                meta = PrefabEngine.parsePrefabToml(new String(readAllBytes(in), StandardCharsets.UTF_8)).meta;
+            }
+        } catch (Exception e) {
+            P2SMod.LOGGER.warn("Failed reading bundled prefab {}: {}", canon, e.getMessage());
+        }
+        BUNDLED_META.put(canon, meta);
+        return meta;
+    }
+
     /** True when a prefab file exists for the canonical (path-based) id. */
     public static synchronized boolean exists(String id) {
         ensureBootstrap();

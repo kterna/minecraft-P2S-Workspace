@@ -191,6 +191,7 @@ public final class WbKnowledgeView {
     private String prefabPreviewSource;
     private int prefabPreviewRotation;
     private int[] prefabPreviewPixels;
+    private String prefabPreviewError;
     private boolean prefabSourceVisible;
     private String selectedPrefabId = "";
     private String prefabBaseText = "";
@@ -2233,8 +2234,11 @@ public final class WbKnowledgeView {
             if (!q.isEmpty()) {
                 boolean hit = s.id().toLowerCase(Locale.ROOT).contains(q)
                         || s.name().toLowerCase(Locale.ROOT).contains(q)
+                        || prefabDisplayName(s).toLowerCase(Locale.ROOT).contains(q)
                         || s.category().toLowerCase(Locale.ROOT).contains(q)
-                        || s.description().toLowerCase(Locale.ROOT).contains(q);
+                        || prefabCategoryLabel(s.category()).toLowerCase(Locale.ROOT).contains(q)
+                        || s.description().toLowerCase(Locale.ROOT).contains(q)
+                        || prefabDisplayDescription(s).toLowerCase(Locale.ROOT).contains(q);
                 if (!hit) {
                     for (String t : s.tags()) {
                         if (t != null && t.toLowerCase(Locale.ROOT).contains(q)) { hit = true; break; }
@@ -2280,7 +2284,7 @@ public final class WbKnowledgeView {
                 // Group header: the list is sorted by category.
                 category = s.category();
                 if (ry + groupH > prefabListY && ry < prefabListY + prefabListH) {
-                    gfx.drawString(font, WbUi.clip(font, category, prefabListW - 10),
+                    gfx.drawString(font, WbUi.clip(font, prefabCategoryLabel(category), prefabListW - 10),
                             prefabListX + 2, ry + 3, WbUi.c("muted"), false);
                 }
                 ry += groupH;
@@ -2304,15 +2308,15 @@ public final class WbKnowledgeView {
                             WbUi.c(builtin ? "faint" : "info"), WbUi.c("panel"), WbUi.c("line"));
                 }
 
-                String title = (sel && dirty ? "● " : "") + s.name();
+                String title = (sel && dirty ? "● " : "") + prefabDisplayName(s);
                 gfx.drawString(font, WbUi.clip(font, title, Math.max(20, prefabListW - sizeW - 18)),
                         prefabListX + 6, ry + 5, sel ? WbUi.c("accent") : WbUi.c("text"), false);
                 gfx.drawString(font, WbUi.clip(font, s.id(), Math.max(20, prefabListW - 16 - (badgeW > 0 ? badgeW + 4 : 0))),
                         prefabListX + 6, ry + 20, WbUi.c("muted"), false);
 
                 regions.addTooltip(prefabListX, ry, prefabListW - 4, rowH, P2SGameCompat.literal(
-                        s.name() + " · " + s.id() + " · " + badge
-                                + (P2SBackport.isBlank(s.description()) ? "" : "\n" + s.description())));
+                        prefabDisplayName(s) + " · " + s.id() + " · " + badge
+                                + (P2SBackport.isBlank(s.description()) ? "" : "\n" + prefabDisplayDescription(s))));
                 final String pid = s.id();
                 regions.addClick(prefabListX, ry, prefabListW - 4, rowH, () -> requestSelectPrefab(pid));
             }
@@ -2372,7 +2376,7 @@ public final class WbKnowledgeView {
         }
         String badge = tr(builtin ? "screen.p2s.wb.knowledge.badge_builtin" : "screen.p2s.wb.knowledge.badge_custom");
         int badgeW = rw >= 220 ? font.width(badge) + 12 : 0;
-        String headTitle = selSummary == null ? selectedPrefabId : selSummary.name() + "  [" + selSummary.sizeLabel() + "]";
+        String headTitle = selSummary == null ? selectedPrefabId : prefabDisplayName(selSummary) + "  [" + selSummary.sizeLabel() + "]";
         int titleMax = Math.max(20, rx + rw - btnInsertW - 6 - badgeW - tx);
         int drawnW = WbUi.drawClipped(gfx, regions, font, headTitle, tx, ey + 5, titleMax, WbUi.c("text"));
         if (badgeW > 0) {
@@ -2382,7 +2386,7 @@ public final class WbKnowledgeView {
         ey += 22;
 
         if (selSummary != null && !P2SBackport.isBlank(selSummary.description())) {
-            WbUi.drawClipped(gfx, regions, font, selSummary.description(), rx, ey, rw, WbUi.c("muted"));
+            WbUi.drawClipped(gfx, regions, font, prefabDisplayDescription(selSummary), rx, ey, rw, WbUi.c("muted"));
             ey += 13;
         }
 
@@ -2452,16 +2456,44 @@ public final class WbKnowledgeView {
                 builtin ? P2SI18n.tr("screen.p2s.wb.knowledge.hide_tip") : null, this::confirmDeletePrefab);
     }
 
+    /** Translated name of an unrenamed built-in prefab; custom or renamed prefabs keep their TOML name. */
+    static String prefabDisplayName(PrefabStore.PrefabSummary s) {
+        PrefabEngine.PrefabMeta bundled = PrefabStore.bundledMeta(s.id());
+        if (bundled == null || !bundled.name.equals(s.name())) {
+            return s.name();
+        }
+        return trOr("prefab.p2s." + s.id().replace('/', '.') + ".name", s.name());
+    }
+
+    private static String prefabDisplayDescription(PrefabStore.PrefabSummary s) {
+        PrefabEngine.PrefabMeta bundled = PrefabStore.bundledMeta(s.id());
+        if (bundled == null || !bundled.description.equals(s.description())) {
+            return s.description();
+        }
+        return trOr("prefab.p2s." + s.id().replace('/', '.') + ".description", s.description());
+    }
+
+    private static String prefabCategoryLabel(String category) {
+        return trOr("screen.p2s.wb.knowledge.prefab_cat_" + category, category);
+    }
+
+    private static String trOr(String key, String fallback) {
+        String text = P2SI18n.tr(key).getString();
+        return text == null || text.isEmpty() || text.equals(key) ? fallback : text;
+    }
+
     private void renderPrefabPreview(P2SGfx gfx, int x, int y, int w, int h) {
         WbUi.card(gfx, x, y, w, h, "inset", "line");
         String source = prefabBodyEditor.getText();
         if (!source.equals(prefabPreviewSource)) {
             prefabPreviewSource = source;
             P2SGfx.releaseImage(PREFAB_PREVIEW_TEXTURE);
+            prefabPreviewError = null;
             try {
                 prefabPreviewPixels = PrefabPreview.render(source, prefabPreviewRotation);
             } catch (RuntimeException ex) {
                 prefabPreviewPixels = null;
+                prefabPreviewError = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
             }
         }
         int side = Math.min(h, w) - 4;
@@ -2471,6 +2503,14 @@ public final class WbKnowledgeView {
         } else if (h >= 18) {
             String label = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_preview_empty").getString();
             gfx.drawString(font, WbUi.clip(font, label, w - 12), x + 6, y + 6, WbUi.c("muted"), false);
+            if (prefabPreviewError != null) {
+                int ly = y + 6 + font.lineHeight + 4;
+                for (String line : WbUi.wrapLines(font, prefabPreviewError, Math.max(40, w - 12))) {
+                    if (ly + font.lineHeight > y + h - 4) break;
+                    gfx.drawString(font, line, x + 6, ly, WbUi.c("danger"), false);
+                    ly += font.lineHeight + 2;
+                }
+            }
         }
     }
 

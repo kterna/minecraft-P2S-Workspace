@@ -44,7 +44,7 @@
 - 车、船、飞艇等载具与机械 → skills/style-knowledge/subdocs/type-vehicle.md
 
 ## 构件
-- 组件库总览与 geo.* 脚本示例 → skills/component-library/SKILL.md
+- 组件库总览、geo.* 脚本示例、脚本构件 parts.*（屋顶、门窗、楼梯、烟囱、带洞墙） → skills/component-library/SKILL.md
 - 实心块、空心壳、只要四面墙 → skills/component-library/subdocs/box-modes.md
 - 地板、墙面、只画轮廓的平面 → skills/component-library/subdocs/plane-modes.md
 - 梁、柱、轮廓线与零散点位 → skills/component-library/subdocs/line-and-points.md

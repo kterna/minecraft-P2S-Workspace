@@ -66,12 +66,31 @@ public final class WbChatView {
     private final Font font;
     private final P2SThemedEditBox inputBox;
     private final P2SThemedEditBox customChoiceBox;
+    /** confirm_variants: one box edits the clicked cell in place, the other holds the player's note. */
+    private final P2SThemedEditBox tableCellBox;
+    private final P2SThemedEditBox tableNoteBox;
+    private static final int TABLE_VISIBLE_ROWS = 6;
+    private static final int TABLE_ROW_H = 14;
+    private String tableRequestId = "";
+    private final List<List<String>> tableRows = new ArrayList<>();
+    /** Index of each working row in the proposed table, to mark edited cells. */
+    private final List<Integer> tableRowOrigin = new ArrayList<>();
+    private int tableScroll;
+    private int tableEditRow = -1;
+    private int tableEditCol = -1;
+    private int tableAreaX, tableAreaY, tableAreaW, tableAreaH;
     private final Set<String> expandedToolGroups = new HashSet<>();
     private final List<String> attachedPaths = new ArrayList<>();
     private final List<String> attachedImageIds = new ArrayList<>();
     private boolean pastingImage;
 
     private boolean thinkingExpanded;
+
+    /** Shows the code of tool calls the model is still writing. */
+
+    private boolean composingExpanded = true;
+
+    private static final int COMPOSE_PREVIEW_LINES = 8;
     private boolean atPickerOpen;
     private int slashSelectedIdx;
     private String slashDismissedText = "";
@@ -92,10 +111,16 @@ public final class WbChatView {
         this.customChoiceBox = new P2SThemedEditBox(font, 0, 0, 100, 18, P2SI18n.tr("screen.p2s.wb.chat.custom_choice_hint"));
         this.customChoiceBox.setMaxLength(512);
         P2SWidgetCompat.setHint(this.customChoiceBox, P2SI18n.tr("screen.p2s.wb.chat.custom_choice_hint"));
+
+        this.tableCellBox = new P2SThemedEditBox(font, 0, 0, 100, TABLE_ROW_H, P2SI18n.empty());
+        this.tableCellBox.setMaxLength(com.p2s.VariantTable.MAX_CELL_CHARS);
+        this.tableNoteBox = new P2SThemedEditBox(font, 0, 0, 100, 18, P2SI18n.tr("screen.p2s.wb.chat.variants_note_hint"));
+        this.tableNoteBox.setMaxLength(512);
+        P2SWidgetCompat.setHint(this.tableNoteBox, P2SI18n.tr("screen.p2s.wb.chat.variants_note_hint"));
     }
 
     public List<P2SThemedEditBox> widgets() {
-        return P2SBackport.listOf(inputBox, customChoiceBox);
+        return P2SBackport.listOf(inputBox, customChoiceBox, tableCellBox, tableNoteBox);
     }
 
     public void focusInput() {
@@ -111,7 +136,9 @@ public final class WbChatView {
 
     public boolean hasFocusedInput() {
         return (P2SWidgetCompat.isVisible(inputBox) && P2SWidgetCompat.isFocused(inputBox))
-                || (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox));
+                || (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox))
+                || (P2SWidgetCompat.isVisible(tableCellBox) && P2SWidgetCompat.isFocused(tableCellBox))
+                || (P2SWidgetCompat.isVisible(tableNoteBox) && P2SWidgetCompat.isFocused(tableNoteBox));
     }
 
     /** Attach a stored image to the composer tray (max 4, deduped, preserves draft text). */
@@ -146,6 +173,8 @@ public final class WbChatView {
     ) {
         P2SWidgetCompat.setVisible(inputBox, true);
         P2SWidgetCompat.setVisible(customChoiceBox, false);
+        P2SWidgetCompat.setVisible(tableCellBox, false);
+        P2SWidgetCompat.setVisible(tableNoteBox, false);
 
         int topBarH = 26;
         // Stage subheader bar
@@ -393,6 +422,10 @@ public final class WbChatView {
             return;
         }
         ClientSessionState.ChatMessage msg = entry.message();
+        if (ClientSessionState.MESSAGE_KIND_COMPARISON.equals(msg.kind()) && msg.imageIds().size() >= 2) {
+            renderComparisonCard(gfx, regions, msg, x, y, w, callbacks);
+            return;
+        }
         if (ClientSessionState.MESSAGE_KIND_AGENT_IMAGE.equals(msg.kind()) && !msg.imageIds().isEmpty()) {
             renderAgentImageCard(gfx, regions, msg, x, y, w, mx, my, callbacks);
             return;
@@ -401,6 +434,91 @@ public final class WbChatView {
         boolean isSystem = !isUser && !P2SI18n.ROLE_ASSISTANT.equals(msg.role()) && !"assistant".equalsIgnoreCase(msg.role());
         String roleKey = isUser ? "user" : (isSystem ? "system" : "assistant");
         renderMessageBubble(gfx, regions, roleKey, msg.text(), msg.imageIds(), x, y, w, false, callbacks);
+    }
+
+    /** Layout of a report_comparison card, shared by rendering and height estimation. */
+    private static final class ComparisonLayout {
+        final List<String> titles = new ArrayList<>();
+        final List<List<String>> details = new ArrayList<>();
+        String verdict = "";
+        int imageW;
+        int imageH;
+        int height;
+    }
+
+    @SuppressWarnings("deprecation")
+    private ComparisonLayout comparisonCard(ClientSessionState.ChatMessage msg, int w) {
+        ComparisonLayout layout = new ComparisonLayout();
+        int textW = Math.max(40, w - 34);
+        try {
+            JsonObject detail = new com.google.gson.JsonParser().parse(msg.detail()).getAsJsonObject();
+            for (JsonElement element : detail.getAsJsonArray("differences")) {
+                JsonObject difference = element.getAsJsonObject();
+                layout.titles.add(difference.has("title") ? difference.get("title").getAsString() : "");
+                String more = difference.has("detail") ? difference.get("detail").getAsString() : "";
+                List<String> lines = more.isEmpty() ? new ArrayList<>() : WbUi.wrapLines(font, more, textW);
+                layout.details.add(lines.size() > 3 ? new ArrayList<>(lines.subList(0, 3)) : lines);
+            }
+            layout.verdict = detail.has("verdict") ? detail.get("verdict").getAsString() : "";
+        } catch (RuntimeException ex) {
+            layout.titles.clear();
+            layout.details.clear();
+        }
+        layout.imageW = Math.max(40, (w - 20) / 2);
+        layout.imageH = Math.min(120, layout.imageW * 9 / 16);
+        int h = 6 + font.lineHeight + 6 + layout.imageH + 4 + font.lineHeight + 6;
+        for (int i = 0; i < layout.titles.size(); i++) {
+            h += font.lineHeight + 3 + layout.details.get(i).size() * (font.lineHeight + 1) + 3;
+        }
+        if (!layout.verdict.isEmpty()) {
+            h += font.lineHeight + 4;
+        }
+        layout.height = h + 4;
+        return layout;
+    }
+
+    private void renderComparisonCard(P2SGfx gfx, WbUi.Regions regions, ClientSessionState.ChatMessage msg,
+                                      int x, int y, int w, Callbacks callbacks) {
+        ComparisonLayout layout = comparisonCard(msg, w);
+        WbUi.accentCard(gfx, x, y, w, layout.height, "panel", "info");
+        int cy = y + 6;
+        WbIcons.draw(gfx, WbIcons.Icon.PREVIEW, x + 8, cy - 1, WbUi.c("info"));
+        gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.chat.comparison_title").getString(), w - 34),
+                x + 21, cy, WbUi.c("text"), false);
+        cy += font.lineHeight + 6;
+
+        String[] labels = {
+                P2SI18n.tr("screen.p2s.wb.chat.comparison_reference").getString(),
+                P2SI18n.tr("screen.p2s.wb.chat.comparison_capture").getString()};
+        for (int i = 0; i < 2; i++) {
+            String imageId = msg.imageIds().get(i);
+            int ix = x + 8 + i * (layout.imageW + 4);
+            WbUi.box(gfx, ix, cy, layout.imageW, layout.imageH, WbUi.c("inset"), WbUi.c("line"));
+            if (ClientImageStore.get(imageId) != null) {
+                WbUi.drawStoredImageFit(gfx, imageId, ix + 1, cy + 1, layout.imageW - 2, layout.imageH - 2, 0);
+                regions.addClick(ix, cy, layout.imageW, layout.imageH, () -> callbacks.openLightbox(imageId));
+            } else {
+                gfx.drawString(font, WbUi.clip(font, imageId, layout.imageW - 8), ix + 4, cy + 4, WbUi.c("faint"), false);
+            }
+            gfx.drawString(font, WbUi.clip(font, labels[i], layout.imageW), ix, cy + layout.imageH + 4,
+                    WbUi.c("muted"), false);
+        }
+        cy += layout.imageH + 4 + font.lineHeight + 6;
+
+        for (int i = 0; i < layout.titles.size(); i++) {
+            String number = (i + 1) + ".";
+            gfx.drawString(font, number, x + 10, cy, WbUi.c("info"), false);
+            gfx.drawString(font, WbUi.clip(font, layout.titles.get(i), w - 34), x + 24, cy, WbUi.c("text"), false);
+            cy += font.lineHeight + 3;
+            for (String line : layout.details.get(i)) {
+                gfx.drawString(font, line, x + 24, cy, WbUi.c("muted"), false);
+                cy += font.lineHeight + 1;
+            }
+            cy += 3;
+        }
+        if (!layout.verdict.isEmpty()) {
+            gfx.drawString(font, WbUi.clip(font, layout.verdict, w - 20), x + 10, cy + 1, WbUi.c("faint"), false);
+        }
     }
 
     private void renderAgentImageCard(
@@ -757,6 +875,33 @@ public final class WbChatView {
             }
         }
 
+        // Tool calls the model is still writing: "writing script · N lines · Ns", with the code as it arrives.
+        for (ClientSessionState.ComposingView call : ClientSessionState.getComposingCalls()) {
+            WbIcons.draw(gfx, WbIcons.Icon.EDIT, x + 9, curY, WbUi.c("tool-running"));
+            String secs = String.format("%.1fs", Math.max(0.0, (System.currentTimeMillis() - call.startedAtMs()) / 1000.0));
+            String label = composingLabel(call) + " · " + secs;
+            boolean hasCode = call.text() != null && !call.text().isEmpty();
+            int rowY = curY;
+            gfx.drawString(font, WbUi.clip(font, label, w - 40), x + 22, curY + 1, WbUi.c("text"), false);
+            if (hasCode) {
+                String toggle = composingExpanded ? "▾" : "▸";
+                gfx.drawString(font, toggle, x + w - 9 - font.width(toggle), curY + 1, WbUi.c("faint"), false);
+                regions.addClick(x + 4, rowY - 1, w - 8, font.lineHeight + 2, () -> composingExpanded = !composingExpanded);
+            }
+            curY += font.lineHeight + 2;
+            if (hasCode && composingExpanded) {
+                List<String> codeLines = composingTail(call.text(), w - 28);
+                int ch = codeLines.size() * (font.lineHeight + 1) + 6;
+                WbUi.card(gfx, x + 8, curY, w - 16, ch, "inset", "line");
+                int ly = curY + 3;
+                for (String line : codeLines) {
+                    gfx.drawString(font, line, x + 12, ly, WbUi.c("muted"), false);
+                    ly += font.lineHeight + 1;
+                }
+                curY += ch + 4;
+            }
+        }
+
         // Subagents progress
         if (!subagents.isEmpty()) {
             int shown = 0;
@@ -799,8 +944,32 @@ public final class WbChatView {
                 h += Math.min(3, st.nestedLines().size()) * (font.lineHeight + 1);
             }
         }
+        for (ClientSessionState.ComposingView call : ClientSessionState.getComposingCalls()) {
+            h += font.lineHeight + 2;
+            if (composingExpanded && call.text() != null && !call.text().isEmpty()) {
+                h += composingTail(call.text(), w - 28).size() * (font.lineHeight + 1) + 10;
+            }
+        }
         h += Math.min(3, subagents.size()) * (font.lineHeight + 2);
         return h + 6;
+    }
+
+    private static String composingLabel(ClientSessionState.ComposingView call) {
+        String tool = P2SBackport.isBlank(call.toolName()) ? "tool" : call.toolName();
+        if (call.text() != null) {
+            return P2SI18n.tr("screen.p2s.wb.chat.composing_lines", tool, call.lines()).getString();
+        }
+        return P2SI18n.tr("screen.p2s.wb.chat.composing_chars", tool, call.argsChars()).getString();
+    }
+
+    /** The last few display lines of the code being written (long lines clipped, tabs expanded). */
+    private List<String> composingTail(String text, int width) {
+        String[] raw = text.replace("\t", "  ").split("\n", -1);
+        List<String> out = new ArrayList<>();
+        for (int i = Math.max(0, raw.length - COMPOSE_PREVIEW_LINES); i < raw.length; i++) {
+            out.add(WbUi.clip(font, raw[i], width));
+        }
+        return out;
     }
 
     private void renderChoiceBanner(
@@ -815,6 +984,11 @@ public final class WbChatView {
     ) {
         ClientSessionState.ChoiceRequest choice = ClientSessionState.getPendingChoice();
         if (choice == null) {
+            return;
+        }
+        com.p2s.VariantTable table = choice.table();
+        if (table != null) {
+            renderVariantTable(gfx, regions, x, y, w, h, mx, my, choice.requestId(), table);
             return;
         }
         WbUi.accentCard(gfx, x, y, w, h, "inset", "info");
@@ -862,6 +1036,13 @@ public final class WbChatView {
         if (choice == null || choice.options() == null) {
             return 0;
         }
+        com.p2s.VariantTable table = choice.table();
+        if (table != null) {
+            syncVariantTable(choice.requestId(), table);
+            int visible = Math.max(1, Math.min(TABLE_VISIBLE_ROWS, tableRows.size()));
+            return 10 + font.lineHeight + 4 + (table.note().isEmpty() ? 0 : font.lineHeight + 3)
+                    + TABLE_ROW_H + visible * TABLE_ROW_H + 6 + 20 + 4;
+        }
         int rows = 1;
         int ox = 8;
         for (ClientSessionState.ChoiceOption opt : choice.options()) {
@@ -873,6 +1054,184 @@ public final class WbChatView {
             ox += bw + 4;
         }
         return 14 + font.lineHeight + rows * 20 + 24;
+    }
+
+    /** Resets the working copy when a new variant table arrives (or the session switches). */
+    private void syncVariantTable(String requestId, com.p2s.VariantTable table) {
+        String id = requestId == null ? "" : requestId;
+        if (id.equals(tableRequestId)) {
+            return;
+        }
+        tableRequestId = id;
+        tableRows.clear();
+        tableRowOrigin.clear();
+        for (int r = 0; r < table.rows().size(); r++) {
+            tableRows.add(new ArrayList<>(table.rows().get(r)));
+            tableRowOrigin.add(r);
+        }
+        tableScroll = 0;
+        tableEditRow = -1;
+        tableEditCol = -1;
+        tableNoteBox.setValue("");
+        tableCellBox.setValue("");
+    }
+
+    private void commitTableCellEdit() {
+        if (tableEditRow >= 0 && tableEditRow < tableRows.size() && tableEditCol >= 0
+                && tableEditCol < tableRows.get(tableEditRow).size()) {
+            tableRows.get(tableEditRow).set(tableEditCol, tableCellBox.getValue().replace('\n', ' ').trim());
+        }
+        stopTableCellEdit();
+    }
+
+    private void stopTableCellEdit() {
+        tableEditRow = -1;
+        tableEditCol = -1;
+        P2SWidgetCompat.setFocused(tableCellBox, false);
+    }
+
+    private void startTableCellEdit(int row, int col) {
+        commitTableCellEdit();
+        if (row < 0 || row >= tableRows.size()) {
+            return;
+        }
+        tableEditRow = row;
+        tableEditCol = col;
+        tableCellBox.setValue(tableRows.get(row).get(col));
+        P2SWidgetCompat.moveCursorToEnd(tableCellBox, false);
+        P2SWidgetCompat.setFocused(inputBox, false);
+        P2SWidgetCompat.setFocused(tableNoteBox, false);
+        P2SWidgetCompat.setFocused(tableCellBox, true);
+        // Keep the edited row on screen.
+        tableScroll = Math.max(Math.min(tableScroll, row), row - TABLE_VISIBLE_ROWS + 1);
+    }
+
+    private void removeTableRow(int row) {
+        commitTableCellEdit();
+        if (row >= 0 && row < tableRows.size()) {
+            tableRows.remove(row);
+            tableRowOrigin.remove(row);
+        }
+        tableScroll = Math.max(0, Math.min(tableScroll, tableRows.size() - TABLE_VISIBLE_ROWS));
+    }
+
+    private void submitVariantTable(boolean confirm) {
+        commitTableCellEdit();
+        List<List<String>> rows = null;
+        if (confirm) {
+            rows = new ArrayList<>();
+            for (List<String> row : tableRows) {
+                rows.add(new ArrayList<>(row));
+            }
+        }
+        String note = tableNoteBox.getValue();
+        tableNoteBox.setValue("");
+        P2SWidgetCompat.setFocused(tableNoteBox, false);
+        ClientAgentManager.submitVariantTable(rows, note);
+    }
+
+    private void renderVariantTable(P2SGfx gfx, WbUi.Regions regions, int x, int y, int w, int h,
+                                    double mx, double my, String requestId, com.p2s.VariantTable table) {
+        syncVariantTable(requestId, table);
+        WbUi.accentCard(gfx, x, y, w, h, "inset", "info");
+        int cy = y + 5;
+        String count = P2SI18n.tr("screen.p2s.wb.chat.variants_count", tableRows.size(), table.rows().size()).getString();
+        int countW = font.width(count);
+        gfx.drawString(font, WbUi.clip(font, table.title(), w - countW - 24), x + 8, cy, WbUi.c("text"), false);
+        gfx.drawString(font, count, x + w - 8 - countW, cy, WbUi.c("faint"), false);
+        cy += font.lineHeight + 4;
+        if (!table.note().isEmpty()) {
+            WbUi.drawClipped(gfx, regions, font, table.note(), x + 8, cy, w - 16, WbUi.c("muted"));
+            cy += font.lineHeight + 3;
+        }
+
+        // Header: # | columns... | (remove)
+        int idxW = 16;
+        int delW = 14;
+        int tx = x + 8;
+        int tw = w - 16;
+        int cols = table.columns().size();
+        int colW = Math.max(16, (tw - idxW - delW) / Math.max(1, cols));
+        WbUi.rect(gfx, tx, cy, tw, TABLE_ROW_H, WbUi.c("panel"));
+        gfx.drawString(font, "#", tx + 4, cy + 3, WbUi.c("faint"), false);
+        for (int c = 0; c < cols; c++) {
+            gfx.drawString(font, WbUi.clip(font, table.columns().get(c), colW - 6),
+                    tx + idxW + c * colW + 3, cy + 3, WbUi.c("muted"), false);
+        }
+        cy += TABLE_ROW_H;
+
+        int visible = Math.max(1, Math.min(TABLE_VISIBLE_ROWS, tableRows.size()));
+        tableScroll = Math.max(0, Math.min(tableScroll, tableRows.size() - visible));
+        tableAreaX = tx;
+        tableAreaY = cy;
+        tableAreaW = tw;
+        tableAreaH = visible * TABLE_ROW_H;
+        if (tableRows.isEmpty()) {
+            gfx.drawString(font, WbUi.clip(font, P2SI18n.tr("screen.p2s.wb.chat.variants_empty").getString(), tw - 8),
+                    tx + 4, cy + 3, WbUi.c("warning"), false);
+        }
+        for (int i = 0; i < visible && tableScroll + i < tableRows.size(); i++) {
+            int r = tableScroll + i;
+            int ry = cy + i * TABLE_ROW_H;
+            List<String> row = tableRows.get(r);
+            List<String> origin = table.rows().get(tableRowOrigin.get(r));
+            if (WbUi.isHovered(mx, my, tx, ry, tw, TABLE_ROW_H)) {
+                WbUi.rect(gfx, tx, ry, tw, TABLE_ROW_H, WbUi.c("hover"));
+            }
+            gfx.drawString(font, Integer.toString(r + 1), tx + 4, ry + 3, WbUi.c("faint"), false);
+            for (int c = 0; c < cols; c++) {
+                int cx = tx + idxW + c * colW;
+                if (r == tableEditRow && c == tableEditCol) {
+                    P2SWidgetCompat.setVisible(tableCellBox, true);
+                    P2SWidgetCompat.setX(tableCellBox, cx);
+                    P2SWidgetCompat.setY(tableCellBox, ry);
+                    P2SWidgetCompat.setWidth(tableCellBox, colW - 2);
+                    tableCellBox.renderBox(gfx, (int) mx, (int) my, 0f);
+                    continue;
+                }
+                String cell = row.get(c);
+                boolean edited = c < origin.size() && !cell.equals(origin.get(c));
+                int color = edited ? WbUi.c("accent") : WbUi.c("text");
+                String shown = cell.isEmpty() ? "—" : cell;
+                gfx.drawString(font, WbUi.clip(font, shown, colW - 6), cx + 3, ry + 3,
+                        cell.isEmpty() ? WbUi.c("faint") : color, false);
+                if (font.width(shown) > colW - 6) {
+                    regions.addTooltip(cx, ry, colW, TABLE_ROW_H, P2SGameCompat.literal(cell));
+                }
+                final int fr = r;
+                final int fc = c;
+                regions.addClick(cx, ry, colW, TABLE_ROW_H, () -> startTableCellEdit(fr, fc));
+            }
+            final int fr = r;
+            int dx = tx + tw - delW;
+            boolean delHover = WbUi.isHovered(mx, my, dx, ry, delW, TABLE_ROW_H);
+            WbIcons.draw(gfx, WbIcons.Icon.CROSS, dx + 2, ry + 2, delHover ? WbUi.c("danger") : WbUi.c("faint"));
+            regions.addTooltip(dx, ry, delW, TABLE_ROW_H, P2SI18n.tr("screen.p2s.wb.chat.variants_remove_row"));
+            regions.addClick(dx, ry, delW, TABLE_ROW_H, () -> removeTableRow(fr));
+        }
+        if (tableRows.size() > visible) {
+            String more = (tableScroll + 1) + "-" + Math.min(tableRows.size(), tableScroll + visible) + "/" + tableRows.size();
+            gfx.drawString(font, more, tx + tw - delW - 4 - font.width(more), cy + tableAreaH + 1, WbUi.c("faint"), false);
+        }
+        cy += tableAreaH + 6;
+
+        // Note + confirm / cancel
+        int confirmW = Math.max(56, font.width(P2SI18n.tr("screen.p2s.wb.chat.variants_confirm").getString()) + 16);
+        int cancelW = Math.max(40, font.width(P2SI18n.tr("screen.p2s.common.cancel").getString()) + 14);
+        int noteW = Math.max(60, w - 16 - confirmW - cancelW - 8);
+        P2SWidgetCompat.setVisible(tableNoteBox, true);
+        P2SWidgetCompat.setX(tableNoteBox, x + 8);
+        P2SWidgetCompat.setY(tableNoteBox, cy);
+        P2SWidgetCompat.setWidth(tableNoteBox, noteW);
+        tableNoteBox.renderBox(gfx, (int) mx, (int) my, 0f);
+        int bx = x + 8 + noteW + 4;
+        WbUi.button(gfx, regions, font, mx, my, bx, cy, confirmW, 18,
+                P2SI18n.tr("screen.p2s.wb.chat.variants_confirm").getString(), WbIcons.Icon.CHECK,
+                WbUi.ButtonStyle.PRIMARY, !tableRows.isEmpty(), false,
+                P2SI18n.tr("screen.p2s.wb.chat.variants_confirm_tip"), () -> submitVariantTable(true));
+        WbUi.button(gfx, regions, font, mx, my, bx + confirmW + 4, cy, cancelW, 18,
+                P2SI18n.tr("screen.p2s.common.cancel").getString(), null,
+                WbUi.ButtonStyle.GHOST, true, false, null, () -> submitVariantTable(false));
     }
 
     private void renderQueueBar(
@@ -1094,7 +1453,7 @@ public final class WbChatView {
         for (PrefabStore.PrefabSummary pref : PrefabStore.listPrefabs("", "")) {
             if (pref == null || P2SBackport.isBlank(pref.id())) continue;
             all.add(new SlashOption("/prefab:" + pref.id() + " ",
-                    pref.name() + " [" + pref.sizeLabel() + "]", true, ""));
+                    WbKnowledgeView.prefabDisplayName(pref) + " [" + pref.sizeLabel() + "]", true, ""));
         }
         List<SlashOption> filtered = new ArrayList<>();
         for (SlashOption opt : all) {
@@ -1489,6 +1848,40 @@ public final class WbChatView {
             atPickerOpen = false;
             return true;
         }
+        if (P2SWidgetCompat.isVisible(tableCellBox) && P2SWidgetCompat.isFocused(tableCellBox)) {
+            if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
+                commitTableCellEdit();
+                return true;
+            }
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
+                stopTableCellEdit();
+                return true;
+            }
+            if (keyCode == P2SInputCompat.KEY_TAB) {
+                // Next cell, wrapping to the next row.
+                int row = tableEditRow;
+                int col = tableEditCol + 1;
+                int cols = tableRows.isEmpty() ? 0 : tableRows.get(0).size();
+                if (col >= cols) {
+                    col = 0;
+                    row++;
+                }
+                if (row < tableRows.size()) {
+                    startTableCellEdit(row, col);
+                } else {
+                    commitTableCellEdit();
+                }
+                return true;
+            }
+            return P2SWidgetCompat.keyPressed(tableCellBox, keyCode, scanCode, modifiers);
+        }
+        if (P2SWidgetCompat.isVisible(tableNoteBox) && P2SWidgetCompat.isFocused(tableNoteBox)) {
+            if (keyCode == P2SInputCompat.KEY_ESCAPE) {
+                P2SWidgetCompat.setFocused(tableNoteBox, false);
+                return true;
+            }
+            return P2SWidgetCompat.keyPressed(tableNoteBox, keyCode, scanCode, modifiers);
+        }
         if (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox)) {
             if (keyCode == P2SInputCompat.KEY_ENTER || keyCode == P2SInputCompat.KEY_KP_ENTER) {
                 String val = customChoiceBox.getValue().trim();
@@ -1546,6 +1939,12 @@ public final class WbChatView {
     }
 
     public boolean charTyped(char ch, int modifiers) {
+        if (P2SWidgetCompat.isVisible(tableCellBox) && P2SWidgetCompat.isFocused(tableCellBox)) {
+            return P2SWidgetCompat.charTyped(tableCellBox, ch, modifiers);
+        }
+        if (P2SWidgetCompat.isVisible(tableNoteBox) && P2SWidgetCompat.isFocused(tableNoteBox)) {
+            return P2SWidgetCompat.charTyped(tableNoteBox, ch, modifiers);
+        }
         if (P2SWidgetCompat.isVisible(customChoiceBox) && P2SWidgetCompat.isFocused(customChoiceBox)) {
             return P2SWidgetCompat.charTyped(customChoiceBox, ch, modifiers);
         }
@@ -1556,6 +1955,12 @@ public final class WbChatView {
     }
 
     public boolean mouseScrolled(double mx, double my, double deltaY) {
+        if (ClientSessionState.hasPendingChoice() && tableAreaH > 0 && mx >= tableAreaX && mx < tableAreaX + tableAreaW
+                && my >= tableAreaY && my < tableAreaY + tableAreaH) {
+            tableScroll = Math.max(0, Math.min(Math.max(0, tableRows.size() - TABLE_VISIBLE_ROWS),
+                    tableScroll - (int) Math.signum(deltaY)));
+            return true;
+        }
         if (mx < listX || mx >= listX + listW || my < listY || my >= listY + listH) {
             return false;
         }
@@ -1607,6 +2012,9 @@ public final class WbChatView {
             return 20 + Math.min(160, lines * (font.lineHeight + 2) + 8);
         }
         ClientSessionState.ChatMessage msg = entry.message();
+        if (ClientSessionState.MESSAGE_KIND_COMPARISON.equals(msg.kind()) && msg.imageIds().size() >= 2) {
+            return comparisonCard(msg, w).height;
+        }
         if (ClientSessionState.MESSAGE_KIND_AGENT_IMAGE.equals(msg.kind()) && !msg.imageIds().isEmpty()) {
             return 88;
         }
