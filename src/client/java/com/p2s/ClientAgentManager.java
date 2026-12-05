@@ -105,7 +105,7 @@ public final class ClientAgentManager {
             + "%KNOWLEDGE%"
             + "- Use inspect_world to see what is actually built before modifying an existing structure.\n"
             + "- Reusable Prefab Library (list_prefabs / read_prefab / place_prefab / extract_prefab): before hand-coding repetitive architectural modules (bay windows, arched doorways, roof trusses, street lamps, courtyard walls, fireplaces, torii gates), check list_prefabs and stamp matching prefabs with place_prefab (supports rotate 0/90/180/270, mirror x/z, and palette_override to match the build's materials). When the user builds or approves a great reusable module, extract it with extract_prefab.\n"
-            + "- Structural self-audit (audit_build): after major construction or edits (before capture_build_view), call audit_build (pass check_lighting=true for enclosed interiors) to catch unsupported blocks, broken doors/beds, floating debris, and dark interiors deterministically at zero vision cost, then fix any reported issues.\n"
+            + "- Structural self-audit (audit_build): after major construction or edits (before capture_build_view), call audit_build (pass check_lighting=true for enclosed interiors) to catch unsupported blocks, broken doors/beds, floating debris, parts held only by torches/plants/water, and dark interiors deterministically at zero vision cost, then fix any reported issues. Its checks are editable scripts in skills/build-audit/; add one there when the player wants a rule checked every time.\n"
             + "- Visual self-verification (capture_build_view): after building or modifying significant structures (especially roofs, facades, proportions, or builds guided by a reference image), use capture_build_view with from/to framing the changed structure. Use exact street-level or indoor shots (position and look_at) to show changes to entrances, interiors, or small details. Keep a wide project view for overall composition. If framing or visibility prevents verification, say what you could verify. Max 3 captures per run.\n"
             + "- World import refactor workflow (ONLY when the player asks to refactor captured/imported blocks or requests world capture; NEVER trigger refactoring automatically on import):\n"
             + "  1) Check project_info / inspect_world / captured.toml (or call capture_world if no baseline exists yet; air blocks are never written).\n"
@@ -2317,6 +2317,7 @@ public final class ClientAgentManager {
             case "describe_block_state":
             case "inspect_world":
             case "audit_build":
+            case "scan_region":
             case "extract_prefab":
             case "transform_prefab":
             case "list_projects":

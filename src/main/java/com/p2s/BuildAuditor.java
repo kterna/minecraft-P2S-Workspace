@@ -39,75 +39,21 @@ final class BuildAuditor {
                 && !P2SBackport.isBlank(playerDim) && !project.dimension.equals(playerDim)) {
             return error("Dimension mismatch: project belongs to '" + project.dimension + "', but you are in '" + playerDim + "'");
         }
-        int[] from;
-        int[] to;
-        boolean defaultRegion = false;
+        Region region;
         try {
-            if (args != null && args.has("path") && !args.get("path").isJsonNull()
-                    && !P2SBackport.isBlank(args.get("path").getAsString())) {
-                String rawPath = args.get("path").getAsString();
-                ProjectPersistence.WorkspaceFileRecord workspace = project.workspaceFiles.get(
-                        ProjectPersistence.normalizeWorkspacePath(rawPath));
-                if (workspace == null || workspace.origin == null || workspace.size == null) {
-                    return error("Workspace file not found or has no origin/size: " + rawPath);
-                }
-                from = new int[]{workspace.origin.x, workspace.origin.y, workspace.origin.z};
-                to = new int[]{workspace.origin.x + workspace.size.x - 1,
-                        workspace.origin.y + workspace.size.y - 1,
-                        workspace.origin.z + workspace.size.z - 1};
-            } else if (args != null && (args.has("from") || args.has("to"))) {
-                from = vec(args, "from");
-                to = vec(args, "to");
-            } else {
-                // Default to what was actually built (union of workspace boxes); the selection is often far larger.
-                defaultRegion = true;
-                int[] union = workspaceUnionBounds(project);
-                if (union != null) {
-                    from = new int[]{union[0], union[1], union[2]};
-                    to = new int[]{union[3], union[4], union[5]};
-                } else if (project.boundsOrigin != null && project.boundsSize != null) {
-                    from = new int[]{project.boundsOrigin.x, project.boundsOrigin.y, project.boundsOrigin.z};
-                    to = new int[]{project.boundsOrigin.x + project.boundsSize.x - 1,
-                            project.boundsOrigin.y + project.boundsSize.y - 1,
-                            project.boundsOrigin.z + project.boundsSize.z - 1};
-                } else {
-                    return error("Project has no bounds or workspace files; provide path or from/to world coordinates [x, y, z]");
-                }
-            }
-        } catch (RuntimeException ex) {
-            return error("Invalid audit region: " + ex.getMessage());
+            region = resolveRegion(project, args);
+        } catch (IllegalArgumentException ex) {
+            return error(ex.getMessage());
         }
-
-        int minX = Math.min(from[0], to[0]);
-        int minY = Math.min(from[1], to[1]);
-        int minZ = Math.min(from[2], to[2]);
-        int maxX = Math.max(from[0], to[0]);
-        int maxY = Math.max(from[1], to[1]);
-        int maxZ = Math.max(from[2], to[2]);
-
-        if (project.boundsOrigin != null && project.boundsSize != null) {
-            int bx = project.boundsOrigin.x;
-            int by = project.boundsOrigin.y;
-            int bz = project.boundsOrigin.z;
-            if (minX < bx || minY < by || minZ < bz || maxX >= bx + project.boundsSize.x
-                    || maxY >= by + project.boundsSize.y || maxZ >= bz + project.boundsSize.z) {
-                return error("Region is outside the project bounds " + bx + "," + by + "," + bz + " size "
-                        + project.boundsSize.x + "x" + project.boundsSize.y + "x" + project.boundsSize.z);
-            }
-        }
-
+        int minX = region.minX;
+        int minY = region.minY;
+        int minZ = region.minZ;
+        int maxX = region.maxX;
+        int maxY = region.maxY;
+        int maxZ = region.maxZ;
         long dxL = (long) maxX - (long) minX + 1L;
         long dyL = (long) maxY - (long) minY + 1L;
         long dzL = (long) maxZ - (long) minZ + 1L;
-        if (dxL <= 0L || dyL <= 0L || dzL <= 0L || dxL > MAX_AUDIT_VOLUME || dyL > MAX_AUDIT_VOLUME || dzL > MAX_AUDIT_VOLUME
-                || dxL * dyL > MAX_AUDIT_VOLUME || (dxL * dyL) * dzL > MAX_AUDIT_VOLUME) {
-            String message = "Region " + dxL + "x" + dyL + "x" + dzL + " exceeds the audit limit of " + MAX_AUDIT_VOLUME
-                    + " blocks. Audit a smaller from/to box or one workspace path at a time";
-            if (defaultRegion) {
-                message += auditablePathsHint(project);
-            }
-            return error(message);
-        }
         int dx = (int) dxL;
         int dy = (int) dyL;
         int dz = (int) dzL;
@@ -247,6 +193,107 @@ final class BuildAuditor {
 
         return buildPayload(minX, minY, minZ, maxX, maxY, maxZ, (long) totalCells, nonAir, unloaded,
                 checkLighting, maxIssues, unsupportedBlocks, brokenMultiblocks, floatingIslands, darkZones);
+    }
+
+    /** An inclusive world box chosen for an audit or scan. */
+    static final class Region {
+        final int minX, minY, minZ, maxX, maxY, maxZ;
+        final boolean defaultRegion;
+
+        Region(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean defaultRegion) {
+            this.minX = minX;
+            this.minY = minY;
+            this.minZ = minZ;
+            this.maxX = maxX;
+            this.maxY = maxY;
+            this.maxZ = maxZ;
+            this.defaultRegion = defaultRegion;
+        }
+
+        int volume() {
+            return (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+        }
+    }
+
+    /**
+     * Resolves {@code path} (one workspace file box), {@code from}/{@code to}, or by default the union of all
+     * workspace boxes (falling back to the project bounds); checks the project bounds and the volume limit.
+     *
+     * @throws IllegalArgumentException with a message meant for the model
+     */
+    static Region resolveRegion(ProjectPersistence.ProjectRecord project, JsonObject args) {
+        int[] from;
+        int[] to;
+        boolean defaultRegion = false;
+        try {
+            if (args != null && args.has("path") && !args.get("path").isJsonNull()
+                    && !P2SBackport.isBlank(args.get("path").getAsString())) {
+                String rawPath = args.get("path").getAsString();
+                ProjectPersistence.WorkspaceFileRecord workspace = project.workspaceFiles.get(
+                        ProjectPersistence.normalizeWorkspacePath(rawPath));
+                if (workspace == null || workspace.origin == null || workspace.size == null) {
+                    throw new IllegalArgumentException("Workspace file not found or has no origin/size: " + rawPath);
+                }
+                from = new int[]{workspace.origin.x, workspace.origin.y, workspace.origin.z};
+                to = new int[]{workspace.origin.x + workspace.size.x - 1,
+                        workspace.origin.y + workspace.size.y - 1,
+                        workspace.origin.z + workspace.size.z - 1};
+            } else if (args != null && (args.has("from") || args.has("to"))) {
+                from = vec(args, "from");
+                to = vec(args, "to");
+            } else {
+                // Default to what was actually built (union of workspace boxes); the selection is often far larger.
+                defaultRegion = true;
+                int[] union = workspaceUnionBounds(project);
+                if (union != null) {
+                    from = new int[]{union[0], union[1], union[2]};
+                    to = new int[]{union[3], union[4], union[5]};
+                } else if (project.boundsOrigin != null && project.boundsSize != null) {
+                    from = new int[]{project.boundsOrigin.x, project.boundsOrigin.y, project.boundsOrigin.z};
+                    to = new int[]{project.boundsOrigin.x + project.boundsSize.x - 1,
+                            project.boundsOrigin.y + project.boundsSize.y - 1,
+                            project.boundsOrigin.z + project.boundsSize.z - 1};
+                } else {
+                    throw new IllegalArgumentException("Project has no bounds or workspace files; provide path or from/to world coordinates [x, y, z]");
+                }
+            }
+        } catch (IllegalArgumentException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Invalid region: " + ex.getMessage());
+        }
+
+        int minX = Math.min(from[0], to[0]);
+        int minY = Math.min(from[1], to[1]);
+        int minZ = Math.min(from[2], to[2]);
+        int maxX = Math.max(from[0], to[0]);
+        int maxY = Math.max(from[1], to[1]);
+        int maxZ = Math.max(from[2], to[2]);
+
+        if (project.boundsOrigin != null && project.boundsSize != null) {
+            int bx = project.boundsOrigin.x;
+            int by = project.boundsOrigin.y;
+            int bz = project.boundsOrigin.z;
+            if (minX < bx || minY < by || minZ < bz || maxX >= bx + project.boundsSize.x
+                    || maxY >= by + project.boundsSize.y || maxZ >= bz + project.boundsSize.z) {
+                throw new IllegalArgumentException("Region is outside the project bounds " + bx + "," + by + "," + bz + " size "
+                        + project.boundsSize.x + "x" + project.boundsSize.y + "x" + project.boundsSize.z);
+            }
+        }
+
+        long dxL = (long) maxX - (long) minX + 1L;
+        long dyL = (long) maxY - (long) minY + 1L;
+        long dzL = (long) maxZ - (long) minZ + 1L;
+        if (dxL <= 0L || dyL <= 0L || dzL <= 0L || dxL > MAX_AUDIT_VOLUME || dyL > MAX_AUDIT_VOLUME || dzL > MAX_AUDIT_VOLUME
+                || dxL * dyL > MAX_AUDIT_VOLUME || (dxL * dyL) * dzL > MAX_AUDIT_VOLUME) {
+            String message = "Region " + dxL + "x" + dyL + "x" + dzL + " exceeds the limit of " + MAX_AUDIT_VOLUME
+                    + " blocks. Use a smaller from/to box or one workspace path at a time";
+            if (defaultRegion) {
+                message += auditablePathsHint(project);
+            }
+            throw new IllegalArgumentException(message);
+        }
+        return new Region(minX, minY, minZ, maxX, maxY, maxZ, defaultRegion);
     }
 
     private static boolean isAnchoredOutside(ServerLevel level, BlockPos.MutableBlockPos tmp,

@@ -30,7 +30,7 @@ public final class SkillStore {
     private static final Pattern FRONTMATTER_PATTERN = Pattern.compile("(?s)^---\\s*\\R(.*?)\\R---\\s*\\R?(.*)$");
     private static final String SKILL_FILE_NAME = "SKILL.md";
     private static final String ACTIVE_FILE_NAME = "active.json";
-    private static final List<DefaultSkillTemplate> DEFAULT_SKILL_TEMPLATES = com.p2s.P2SBackport.listOf(new DefaultSkillTemplate("default-builder", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/default-builder/SKILL.md"))), new DefaultSkillTemplate("size-planner", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/size-planner/SKILL.md"), new TemplateFile("subdocs/footprint-presets.md", "/p2s_default_skills/size-planner/subdocs/footprint-presets.md"), new TemplateFile("subdocs/floor-height.md", "/p2s_default_skills/size-planner/subdocs/floor-height.md"), new TemplateFile("subdocs/proportion-rules.md", "/p2s_default_skills/size-planner/subdocs/proportion-rules.md"), new TemplateFile("subdocs/zoning-grids.md", "/p2s_default_skills/size-planner/subdocs/zoning-grids.md"), new TemplateFile("subdocs/scaling-and-fit.md", "/p2s_default_skills/size-planner/subdocs/scaling-and-fit.md"), new TemplateFile("subdocs/quick-size-recipes.md", "/p2s_default_skills/size-planner/subdocs/quick-size-recipes.md"))), new DefaultSkillTemplate("style-knowledge", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/style-knowledge/SKILL.md"), new TemplateFile("subdocs/modern-minimalist.md", "/p2s_default_skills/style-knowledge/subdocs/modern-minimalist.md"), new TemplateFile("subdocs/modern-skyscraper.md", "/p2s_default_skills/style-knowledge/subdocs/modern-skyscraper.md"), new TemplateFile("subdocs/modern-eco.md", "/p2s_default_skills/style-knowledge/subdocs/modern-eco.md"), new TemplateFile("subdocs/medieval-castle.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-castle.md"), new TemplateFile("subdocs/medieval-rustic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-rustic.md"), new TemplateFile("subdocs/medieval-gothic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-gothic.md"), new TemplateFile("subdocs/japanese-general.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-general.md"), new TemplateFile("subdocs/japanese-shrine.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-shrine.md"), new TemplateFile("subdocs/japanese-castle.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-castle.md"), new TemplateFile("subdocs/japanese-vernacular.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-vernacular.md"), new TemplateFile("subdocs/chinese-royal.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-royal.md"), new TemplateFile("subdocs/chinese-garden.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-garden.md"), new TemplateFile("subdocs/classical-roman.md", "/p2s_default_skills/style-knowledge/subdocs/classical-roman.md"), new TemplateFile("subdocs/nordic-viking.md", "/p2s_default_skills/style-knowledge/subdocs/nordic-viking.md"), new TemplateFile("subdocs/cyberpunk.md", "/p2s_default_skills/style-knowledge/subdocs/cyberpunk.md"), new TemplateFile("subdocs/steampunk-industrial.md", "/p2s_default_skills/style-knowledge/subdocs/steampunk-industrial.md"), new TemplateFile("subdocs/desert-egyptian.md", "/p2s_default_skills/style-knowledge/subdocs/desert-egyptian.md"), new TemplateFile("subdocs/rustic-farmhouse.md", "/p2s_default_skills/style-knowledge/subdocs/rustic-farmhouse.md"), new TemplateFile("subdocs/gothic-noir.md", "/p2s_default_skills/style-knowledge/subdocs/gothic-noir.md"), new TemplateFile("subdocs/fantasy-floating.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-floating.md"), new TemplateFile("subdocs/fantasy-magic.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-magic.md"), new TemplateFile("subdocs/fantasy-nature.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-nature.md"), new TemplateFile("subdocs/underwater-atlantis.md", "/p2s_default_skills/style-knowledge/subdocs/underwater-atlantis.md"), new TemplateFile("subdocs/type-landscape.md", "/p2s_default_skills/style-knowledge/subdocs/type-landscape.md"), new TemplateFile("subdocs/type-statue.md", "/p2s_default_skills/style-knowledge/subdocs/type-statue.md"), new TemplateFile("subdocs/type-vehicle.md", "/p2s_default_skills/style-knowledge/subdocs/type-vehicle.md"))), new DefaultSkillTemplate("interior-furniture", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/interior-furniture/SKILL.md"), new TemplateFile("subdocs/table.md", "/p2s_default_skills/interior-furniture/subdocs/table.md"), new TemplateFile("subdocs/chair.md", "/p2s_default_skills/interior-furniture/subdocs/chair.md"), new TemplateFile("subdocs/bed.md", "/p2s_default_skills/interior-furniture/subdocs/bed.md"), new TemplateFile("subdocs/sofa.md", "/p2s_default_skills/interior-furniture/subdocs/sofa.md"), new TemplateFile("subdocs/storage.md", "/p2s_default_skills/interior-furniture/subdocs/storage.md"), new TemplateFile("subdocs/kitchen.md", "/p2s_default_skills/interior-furniture/subdocs/kitchen.md"), new TemplateFile("subdocs/bathroom.md", "/p2s_default_skills/interior-furniture/subdocs/bathroom.md"), new TemplateFile("subdocs/lighting.md", "/p2s_default_skills/interior-furniture/subdocs/lighting.md"), new TemplateFile("subdocs/outdoor.md", "/p2s_default_skills/interior-furniture/subdocs/outdoor.md"))), new DefaultSkillTemplate("component-library", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/component-library/SKILL.md"), new TemplateFile("subdocs/box-modes.md", "/p2s_default_skills/component-library/subdocs/box-modes.md"), new TemplateFile("subdocs/plane-modes.md", "/p2s_default_skills/component-library/subdocs/plane-modes.md"), new TemplateFile("subdocs/line-and-points.md", "/p2s_default_skills/component-library/subdocs/line-and-points.md"), new TemplateFile("subdocs/hollow-frame.md", "/p2s_default_skills/component-library/subdocs/hollow-frame.md"), new TemplateFile("subdocs/solid-frame.md", "/p2s_default_skills/component-library/subdocs/solid-frame.md"), new TemplateFile("subdocs/window-module.md", "/p2s_default_skills/component-library/subdocs/window-module.md"), new TemplateFile("subdocs/door-module.md", "/p2s_default_skills/component-library/subdocs/door-module.md"), new TemplateFile("subdocs/roof-gable.md", "/p2s_default_skills/component-library/subdocs/roof-gable.md"), new TemplateFile("subdocs/roof-hip.md", "/p2s_default_skills/component-library/subdocs/roof-hip.md"), new TemplateFile("subdocs/stairs-spiral.md", "/p2s_default_skills/component-library/subdocs/stairs-spiral.md"), new TemplateFile("subdocs/geometry-cylinder.md", "/p2s_default_skills/component-library/subdocs/geometry-cylinder.md"), new TemplateFile("subdocs/geometry-sphere.md", "/p2s_default_skills/component-library/subdocs/geometry-sphere.md"), new TemplateFile("subdocs/geometry-pyramid.md", "/p2s_default_skills/component-library/subdocs/geometry-pyramid.md"), new TemplateFile("subdocs/geometry-polygon.md", "/p2s_default_skills/component-library/subdocs/geometry-polygon.md"), new TemplateFile("subdocs/geometry-torus.md", "/p2s_default_skills/component-library/subdocs/geometry-torus.md"), new TemplateFile("subdocs/curve-bezier.md", "/p2s_default_skills/component-library/subdocs/curve-bezier.md"), new TemplateFile("subdocs/scatter-patterns.md", "/p2s_default_skills/component-library/subdocs/scatter-patterns.md"), new TemplateFile("subdocs/geometry-ellipsoid.md", "/p2s_default_skills/component-library/subdocs/geometry-ellipsoid.md"), new TemplateFile("subdocs/hanging-decor.md", "/p2s_default_skills/component-library/subdocs/hanging-decor.md"), new TemplateFile("subdocs/roof-poly.md", "/p2s_default_skills/component-library/subdocs/roof-poly.md"))), new DefaultSkillTemplate("subagent-orchestrator", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/subagent-orchestrator/SKILL.md"))));
+    private static final List<DefaultSkillTemplate> DEFAULT_SKILL_TEMPLATES = com.p2s.P2SBackport.listOf(new DefaultSkillTemplate("default-builder", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/default-builder/SKILL.md"))), new DefaultSkillTemplate("size-planner", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/size-planner/SKILL.md"), new TemplateFile("subdocs/footprint-presets.md", "/p2s_default_skills/size-planner/subdocs/footprint-presets.md"), new TemplateFile("subdocs/floor-height.md", "/p2s_default_skills/size-planner/subdocs/floor-height.md"), new TemplateFile("subdocs/proportion-rules.md", "/p2s_default_skills/size-planner/subdocs/proportion-rules.md"), new TemplateFile("subdocs/zoning-grids.md", "/p2s_default_skills/size-planner/subdocs/zoning-grids.md"), new TemplateFile("subdocs/scaling-and-fit.md", "/p2s_default_skills/size-planner/subdocs/scaling-and-fit.md"), new TemplateFile("subdocs/quick-size-recipes.md", "/p2s_default_skills/size-planner/subdocs/quick-size-recipes.md"))), new DefaultSkillTemplate("style-knowledge", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/style-knowledge/SKILL.md"), new TemplateFile("subdocs/modern-minimalist.md", "/p2s_default_skills/style-knowledge/subdocs/modern-minimalist.md"), new TemplateFile("subdocs/modern-skyscraper.md", "/p2s_default_skills/style-knowledge/subdocs/modern-skyscraper.md"), new TemplateFile("subdocs/modern-eco.md", "/p2s_default_skills/style-knowledge/subdocs/modern-eco.md"), new TemplateFile("subdocs/medieval-castle.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-castle.md"), new TemplateFile("subdocs/medieval-rustic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-rustic.md"), new TemplateFile("subdocs/medieval-gothic.md", "/p2s_default_skills/style-knowledge/subdocs/medieval-gothic.md"), new TemplateFile("subdocs/japanese-general.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-general.md"), new TemplateFile("subdocs/japanese-shrine.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-shrine.md"), new TemplateFile("subdocs/japanese-castle.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-castle.md"), new TemplateFile("subdocs/japanese-vernacular.md", "/p2s_default_skills/style-knowledge/subdocs/japanese-vernacular.md"), new TemplateFile("subdocs/chinese-royal.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-royal.md"), new TemplateFile("subdocs/chinese-garden.md", "/p2s_default_skills/style-knowledge/subdocs/chinese-garden.md"), new TemplateFile("subdocs/classical-roman.md", "/p2s_default_skills/style-knowledge/subdocs/classical-roman.md"), new TemplateFile("subdocs/nordic-viking.md", "/p2s_default_skills/style-knowledge/subdocs/nordic-viking.md"), new TemplateFile("subdocs/cyberpunk.md", "/p2s_default_skills/style-knowledge/subdocs/cyberpunk.md"), new TemplateFile("subdocs/steampunk-industrial.md", "/p2s_default_skills/style-knowledge/subdocs/steampunk-industrial.md"), new TemplateFile("subdocs/desert-egyptian.md", "/p2s_default_skills/style-knowledge/subdocs/desert-egyptian.md"), new TemplateFile("subdocs/rustic-farmhouse.md", "/p2s_default_skills/style-knowledge/subdocs/rustic-farmhouse.md"), new TemplateFile("subdocs/gothic-noir.md", "/p2s_default_skills/style-knowledge/subdocs/gothic-noir.md"), new TemplateFile("subdocs/fantasy-floating.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-floating.md"), new TemplateFile("subdocs/fantasy-magic.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-magic.md"), new TemplateFile("subdocs/fantasy-nature.md", "/p2s_default_skills/style-knowledge/subdocs/fantasy-nature.md"), new TemplateFile("subdocs/underwater-atlantis.md", "/p2s_default_skills/style-knowledge/subdocs/underwater-atlantis.md"), new TemplateFile("subdocs/type-landscape.md", "/p2s_default_skills/style-knowledge/subdocs/type-landscape.md"), new TemplateFile("subdocs/type-statue.md", "/p2s_default_skills/style-knowledge/subdocs/type-statue.md"), new TemplateFile("subdocs/type-vehicle.md", "/p2s_default_skills/style-knowledge/subdocs/type-vehicle.md"))), new DefaultSkillTemplate("interior-furniture", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/interior-furniture/SKILL.md"), new TemplateFile("subdocs/table.md", "/p2s_default_skills/interior-furniture/subdocs/table.md"), new TemplateFile("subdocs/chair.md", "/p2s_default_skills/interior-furniture/subdocs/chair.md"), new TemplateFile("subdocs/bed.md", "/p2s_default_skills/interior-furniture/subdocs/bed.md"), new TemplateFile("subdocs/sofa.md", "/p2s_default_skills/interior-furniture/subdocs/sofa.md"), new TemplateFile("subdocs/storage.md", "/p2s_default_skills/interior-furniture/subdocs/storage.md"), new TemplateFile("subdocs/kitchen.md", "/p2s_default_skills/interior-furniture/subdocs/kitchen.md"), new TemplateFile("subdocs/bathroom.md", "/p2s_default_skills/interior-furniture/subdocs/bathroom.md"), new TemplateFile("subdocs/lighting.md", "/p2s_default_skills/interior-furniture/subdocs/lighting.md"), new TemplateFile("subdocs/outdoor.md", "/p2s_default_skills/interior-furniture/subdocs/outdoor.md"))), new DefaultSkillTemplate("component-library", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/component-library/SKILL.md"), new TemplateFile("subdocs/box-modes.md", "/p2s_default_skills/component-library/subdocs/box-modes.md"), new TemplateFile("subdocs/plane-modes.md", "/p2s_default_skills/component-library/subdocs/plane-modes.md"), new TemplateFile("subdocs/line-and-points.md", "/p2s_default_skills/component-library/subdocs/line-and-points.md"), new TemplateFile("subdocs/hollow-frame.md", "/p2s_default_skills/component-library/subdocs/hollow-frame.md"), new TemplateFile("subdocs/solid-frame.md", "/p2s_default_skills/component-library/subdocs/solid-frame.md"), new TemplateFile("subdocs/window-module.md", "/p2s_default_skills/component-library/subdocs/window-module.md"), new TemplateFile("subdocs/door-module.md", "/p2s_default_skills/component-library/subdocs/door-module.md"), new TemplateFile("subdocs/roof-gable.md", "/p2s_default_skills/component-library/subdocs/roof-gable.md"), new TemplateFile("subdocs/roof-hip.md", "/p2s_default_skills/component-library/subdocs/roof-hip.md"), new TemplateFile("subdocs/stairs-spiral.md", "/p2s_default_skills/component-library/subdocs/stairs-spiral.md"), new TemplateFile("subdocs/geometry-cylinder.md", "/p2s_default_skills/component-library/subdocs/geometry-cylinder.md"), new TemplateFile("subdocs/geometry-sphere.md", "/p2s_default_skills/component-library/subdocs/geometry-sphere.md"), new TemplateFile("subdocs/geometry-pyramid.md", "/p2s_default_skills/component-library/subdocs/geometry-pyramid.md"), new TemplateFile("subdocs/geometry-polygon.md", "/p2s_default_skills/component-library/subdocs/geometry-polygon.md"), new TemplateFile("subdocs/geometry-torus.md", "/p2s_default_skills/component-library/subdocs/geometry-torus.md"), new TemplateFile("subdocs/curve-bezier.md", "/p2s_default_skills/component-library/subdocs/curve-bezier.md"), new TemplateFile("subdocs/scatter-patterns.md", "/p2s_default_skills/component-library/subdocs/scatter-patterns.md"), new TemplateFile("subdocs/geometry-ellipsoid.md", "/p2s_default_skills/component-library/subdocs/geometry-ellipsoid.md"), new TemplateFile("subdocs/hanging-decor.md", "/p2s_default_skills/component-library/subdocs/hanging-decor.md"), new TemplateFile("subdocs/roof-poly.md", "/p2s_default_skills/component-library/subdocs/roof-poly.md"))), new DefaultSkillTemplate("subagent-orchestrator", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/subagent-orchestrator/SKILL.md"))), new DefaultSkillTemplate("build-audit", com.p2s.P2SBackport.listOf(new TemplateFile("SKILL.md", "/p2s_default_skills/build-audit/SKILL.md"), new TemplateFile("subdocs/audit.js", "/p2s_default_skills/build-audit/subdocs/audit.js"), new TemplateFile("subdocs/check-unsupported.js", "/p2s_default_skills/build-audit/subdocs/check-unsupported.js"), new TemplateFile("subdocs/check-multiblock.js", "/p2s_default_skills/build-audit/subdocs/check-multiblock.js"), new TemplateFile("subdocs/check-floating.js", "/p2s_default_skills/build-audit/subdocs/check-floating.js"), new TemplateFile("subdocs/check-visual-floating.js", "/p2s_default_skills/build-audit/subdocs/check-visual-floating.js"), new TemplateFile("subdocs/check-dark-interior.js", "/p2s_default_skills/build-audit/subdocs/check-dark-interior.js"), new TemplateFile("subdocs/check-file-overlap.js", "/p2s_default_skills/build-audit/subdocs/check-file-overlap.js"))));
     private static final String HIDDEN_DEFAULTS_FILE_NAME = "hidden_defaults.json";
     private static final long READ_CACHE_TTL_MS = 2_000L;
     private static final AtomicLong REVISION = new AtomicLong();
@@ -282,6 +282,12 @@ public final class SkillStore {
                 }
             }
             boolean fileExists = skillExists && Files.isRegularFile(resolved);
+            if (fileExists && isScriptSubdoc(rel) && isDefaultSubdoc(skillId, rel)) {
+                return new AgentSubdocWriteResult(false, "error", skillId, rel, false, 0,
+                        "skills/" + skillId + "/" + rel + " is a built-in script and cannot be changed by the agent; "
+                                + "write a new script subdoc instead (for build-audit: subdocs/check-<name>.js; a check "
+                                + "registered under an existing name replaces the built-in one)");
+            }
             if (!append && fileExists && isDefaultSubdoc(skillId, rel)) {
                 return new AgentSubdocWriteResult(false, "error", skillId, rel, false, 0,
                         "skills/" + skillId + "/" + rel + " is a built-in default subdoc and cannot be replaced; "
@@ -419,7 +425,7 @@ public final class SkillStore {
     }
 
     private static String formatSubdocWithFrontmatter(String title, String description, String relPath, String body) {
-        if (FRONTMATTER_PATTERN.matcher(body).matches()) {
+        if (isScriptSubdoc(relPath) || FRONTMATTER_PATTERN.matcher(body).matches()) {
             return body.endsWith("\n") ? body : (body + "\n");
         }
         String fallbackName = relPath.substring(relPath.lastIndexOf('/') + 1);
@@ -516,7 +522,8 @@ public final class SkillStore {
         if (P2SBackport.isBlank(cleaned)) {
             return null;
         }
-        if (!cleaned.toLowerCase(Locale.ROOT).endsWith(".md")) {
+        String lower = cleaned.toLowerCase(Locale.ROOT);
+        if (!lower.endsWith(".md") && !lower.endsWith(".js")) {
             cleaned = cleaned + ".md";
         }
         if (!cleaned.contains("/")) {
@@ -782,7 +789,13 @@ public final class SkillStore {
         if (SKILL_FILE_NAME.equalsIgnoreCase(normalized)) {
             return false;
         }
-        return normalized.toLowerCase(Locale.ROOT).endsWith(".md");
+        String lower = normalized.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".md") || lower.endsWith(".js");
+    }
+
+    /** Script subdocs ({@code subdocs/*.js}), e.g. the build-audit checks; they carry no frontmatter and no index line. */
+    public static boolean isScriptSubdoc(String path) {
+        return path != null && path.trim().toLowerCase(Locale.ROOT).endsWith(".js");
     }
 
     private static Path resolveSubdocPath(Path root, String rawPath) {
@@ -1472,6 +1485,61 @@ public final class SkillStore {
         }
         legacyTemplateHashes = java.util.Collections.unmodifiableMap(parsed);
         return legacyTemplateHashes;
+    }
+
+    /**
+     * Script files of {@code audit_build}: {@code build-audit/subdocs/audit.js} first, then the built-in
+     * {@code subdocs/check-*.js} (sorted), then the player's and agent's own checks (sorted), so a later check
+     * with the same name overrides a built-in one. Hidden built-in checks stay off. When the whole skill is
+     * hidden or missing, the bundled files are used so the audit keeps working.
+     */
+    public static synchronized List<com.p2s.agent.script.AuditScript.Source> auditScriptSources() {
+        ensureBootstrap();
+        String id = com.p2s.agent.script.AuditScript.SKILL_ID;
+        String prefix = "skills/" + id + "/";
+        List<com.p2s.agent.script.AuditScript.Source> out = new ArrayList<>();
+        java.util.Map<String, String> bundled = new java.util.TreeMap<>();
+        for (DefaultSkillTemplate template : DEFAULT_SKILL_TEMPLATES) {
+            if (template.id().equals(id)) {
+                for (TemplateFile file : template.files()) {
+                    if (isScriptSubdoc(file.relativePath())) {
+                        bundled.put(file.relativePath(), file.resourcePath());
+                    }
+                }
+            }
+        }
+        String corePath = com.p2s.agent.script.AuditScript.CORE_PATH;
+        if (!existsSkill(id)) {
+            out.add(new com.p2s.agent.script.AuditScript.Source(prefix + corePath + " (bundled)", loadTemplate(bundled.get(corePath))));
+            for (java.util.Map.Entry<String, String> entry : bundled.entrySet()) {
+                if (entry.getKey().startsWith(com.p2s.agent.script.AuditScript.CHECK_PREFIX)) {
+                    out.add(new com.p2s.agent.script.AuditScript.Source(prefix + entry.getKey() + " (bundled)", loadTemplate(entry.getValue())));
+                }
+            }
+            return out;
+        }
+        SubdocDocument core = readSubdoc(id, corePath);
+        out.add(core != null
+                ? new com.p2s.agent.script.AuditScript.Source(prefix + corePath, core.body())
+                : new com.p2s.agent.script.AuditScript.Source(prefix + corePath + " (bundled)", loadTemplate(bundled.get(corePath))));
+        List<String> builtIn = new ArrayList<>();
+        List<String> own = new ArrayList<>();
+        for (SubdocMeta meta : listSubdocs(id)) {
+            String rel = meta.path();
+            if (rel.startsWith(com.p2s.agent.script.AuditScript.CHECK_PREFIX) && isScriptSubdoc(rel)) {
+                (bundled.containsKey(rel) ? builtIn : own).add(rel);
+            }
+        }
+        java.util.Collections.sort(builtIn);
+        java.util.Collections.sort(own);
+        builtIn.addAll(own);
+        for (String rel : builtIn) {
+            SubdocDocument doc = readSubdoc(id, rel);
+            if (doc != null) {
+                out.add(new com.p2s.agent.script.AuditScript.Source(prefix + rel, doc.body()));
+            }
+        }
+        return out;
     }
 
     private static String loadTemplate(String resourcePath) {

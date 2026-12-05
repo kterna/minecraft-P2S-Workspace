@@ -796,7 +796,7 @@ public final class StructurePatchEngine {
                     if (part == null) {
                         continue;
                     }
-                    entries.add(new CompositePartEntry(script.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz));
+                    entries.add(new CompositePartEntry(script.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz, wsPath));
                 }
                 fileOrder++;
             }
@@ -810,7 +810,7 @@ public final class StructurePatchEngine {
                 if (part == null) {
                     continue;
                 }
-                entries.add(new CompositePartEntry(overrideScript.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz));
+                entries.add(new CompositePartEntry(overrideScript.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz, normalizedTarget));
             }
         }
         entries.sort(Comparator
@@ -836,6 +836,68 @@ public final class StructurePatchEngine {
             }
         }
         return composite;
+    }
+
+    /**
+     * For every world cell written by any workspace file, the paths that write it in composite precedence order
+     * (the last one wins in the world). Explicit air carving counts as a write. Used by {@code scan_region} to tell
+     * the audit which file placed a block and which cells several files fight over.
+     */
+    public static Map<Int3, List<String>> projectCellWriters(ProjectPersistence.ProjectRecord project) {
+        Map<Int3, List<String>> writers = new HashMap<>();
+        if (project == null || project.workspaceFiles == null) {
+            return writers;
+        }
+        List<CompositePartEntry> entries = new ArrayList<>();
+        int fileOrder = 0;
+        for (Map.Entry<String, ProjectPersistence.WorkspaceFileRecord> fileEntry : project.workspaceFiles.entrySet()) {
+            ProjectPersistence.WorkspaceFileRecord ws = fileEntry.getValue();
+            StructureBuilder.VbsScriptV2 script = ws == null ? null : ws.current;
+            if (script == null || script.structures == null || script.structures.isEmpty()) {
+                fileOrder++;
+                continue;
+            }
+            String wsPath = ProjectPersistence.normalizeWorkspacePath(ws.path != null ? ws.path : fileEntry.getKey());
+            int ox = ws.origin != null ? ws.origin.x : (project.boundsOrigin != null ? project.boundsOrigin.x : 0);
+            int oy = ws.origin != null ? ws.origin.y : (project.boundsOrigin != null ? project.boundsOrigin.y : 0);
+            int oz = ws.origin != null ? ws.origin.z : (project.boundsOrigin != null ? project.boundsOrigin.z : 0);
+            for (int pIdx = 0; pIdx < script.structures.size(); pIdx++) {
+                StructureBuilder.StructurePart part = script.structures.get(pIdx);
+                if (part != null) {
+                    entries.add(new CompositePartEntry(script.palette, part, part.priority, fileOrder, pIdx, ox, oy, oz, wsPath));
+                }
+            }
+            fileOrder++;
+        }
+        entries.sort(Comparator
+                .comparingInt((CompositePartEntry e) -> e.priority)
+                .thenComparingInt(e -> e.fileOrder)
+                .thenComparingInt(e -> e.partIndex));
+        int cellLimit = P2SDefaults.MAX_MATERIALIZED_BLOCKS;
+        for (CompositePartEntry entry : entries) {
+            StructureBuilder.VbsScriptV2 single = new StructureBuilder.VbsScriptV2();
+            single.palette = entry.palette == null ? java.util.Collections.emptyMap() : entry.palette;
+            single.structures = java.util.Collections.singletonList(entry.part);
+            for (Int3 local : materialize(single, cellLimit).keySet()) {
+                Int3 worldPos = new Int3(local.x + entry.originX, local.y + entry.originY, local.z + entry.originZ);
+                List<String> paths = writers.get(worldPos);
+                if (paths == null) {
+                    paths = new ArrayList<>(1);
+                    writers.put(worldPos, paths);
+                    if (writers.size() > cellLimit) {
+                        throw new IllegalArgumentException("Composite project block count exceeds server safety limit (" + cellLimit + " blocks)");
+                    }
+                }
+                // Several parts of one file count once; a later file moves to the end (it wins).
+                paths.remove(entry.path);
+                paths.add(entry.path);
+            }
+        }
+        return writers;
+    }
+
+    public static Int3 cell(int x, int y, int z) {
+        return new Int3(x, y, z);
     }
 
     /**
@@ -967,10 +1029,12 @@ public final class StructurePatchEngine {
         final int originX;
         final int originY;
         final int originZ;
+        final String path;
 
         CompositePartEntry(Map<String, String> palette, StructureBuilder.StructurePart part,
                            int priority, int fileOrder, int partIndex,
-                           int originX, int originY, int originZ) {
+                           int originX, int originY, int originZ, String path) {
+            this.path = path;
             this.palette = palette;
             this.part = part;
             this.priority = priority;

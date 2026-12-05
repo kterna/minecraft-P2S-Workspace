@@ -226,10 +226,16 @@ class SkillStoreKnowledgeTest {
                 assertTrue(SkillStore.skillDocExists(target), "Index line points at a missing doc: " + line);
             }
         }
+        int docs = 0;
         for (String key : SkillStore.defaultTemplateResources().keySet()) {
+            if (SkillStore.isScriptSubdoc(key)) {
+                assertFalse(SkillStore.indexMentions("skills/" + key), "Scripts are run, not indexed: " + key);
+                continue;
+            }
+            docs++;
             assertTrue(SkillStore.indexMentions("skills/" + key), "Bundled doc has no index line: " + key);
         }
-        assertEquals(SkillStore.defaultTemplateResources().size(), targets);
+        assertEquals(docs, targets);
     }
 
     @Test

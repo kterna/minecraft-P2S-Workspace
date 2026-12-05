@@ -1293,7 +1293,10 @@ public final class WbChatView {
         }
         JsonObject args = new JsonObject();
         args.addProperty("check_lighting", checkLighting);
-        ClientToolBridge.call("audit_build", args).whenComplete((res, ex) -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
+        com.p2s.agent.script.ScriptSandbox.WorldApi world = (scanArgs, signal) ->
+                ClientToolBridge.call("scan_region", scanArgs).get(60, java.util.concurrent.TimeUnit.SECONDS);
+        java.util.concurrent.CompletableFuture.supplyAsync(() -> com.p2s.ClientBuildAudit.run(args, world,
+                com.p2s.agent.core.AbortSignal.create())).whenComplete((res, ex) -> P2SClientLifecycleCompat.execute(Minecraft.getInstance(), () -> {
             if (ex != null || res == null) {
                 String msg = ex != null && ex.getMessage() != null ? ex.getMessage() : "Audit failed";
                 ClientSessionState.addSystemMessage("[audit_build] " + msg);
@@ -1324,6 +1327,20 @@ public final class WbChatView {
         sb.append("[audit_build] ").append(summary);
         appendBlockIssueSamples(sb, "\n- Unsupported: ", res.getAsJsonArray("unsupported_blocks"));
         appendBlockIssueSamples(sb, "\n- Broken multiblocks: ", res.getAsJsonArray("broken_multiblocks"));
+        appendClusterSamples(sb, "\n- Looks floating: ", res.getAsJsonArray("visual_floating"), "size", " blk @ ");
+        JsonArray overlaps = res.getAsJsonArray("file_overlaps");
+        if (overlaps != null && overlaps.size() > 0) {
+            sb.append("\n- File overlaps: ");
+            int n = Math.min(4, overlaps.size());
+            for (int i = 0; i < n; i++) {
+                JsonObject o = overlaps.get(i).getAsJsonObject();
+                if (i > 0) sb.append("; ");
+                sb.append(o.get("cells").getAsInt()).append(" cells ").append(o.get("files"));
+            }
+        }
+        if (res.has("check_errors")) {
+            sb.append("\n- Check errors: ").append(res.get("check_errors"));
+        }
         JsonArray islands = res.getAsJsonArray("floating_islands");
         if (islands != null && islands.size() > 0) {
             sb.append("\n- Floating islands: ");
@@ -1345,6 +1362,21 @@ public final class WbChatView {
             }
         }
         return sb.toString();
+    }
+
+    private static void appendClusterSamples(StringBuilder sb, String prefix, JsonArray items, String countKey, String sep) {
+        if (items == null || items.size() == 0) {
+            return;
+        }
+        sb.append(prefix);
+        int n = Math.min(4, items.size());
+        for (int i = 0; i < n; i++) {
+            JsonElement el = items.get(i);
+            if (!el.isJsonObject()) continue;
+            JsonObject obj = el.getAsJsonObject();
+            if (i > 0) sb.append("; ");
+            sb.append(obj.has(countKey) ? obj.get(countKey).getAsInt() : 0).append(sep).append(obj.get("sample"));
+        }
     }
 
     private static void appendBlockIssueSamples(StringBuilder sb, String prefix, JsonArray items) {

@@ -62,6 +62,34 @@ public final class ScriptSandbox {
     private ScriptSandbox() {
     }
 
+    /**
+     * World access for {@code world.scan()}: one bulk read of a box (see {@code WorldScanner}). Only the main agent's
+     * scripts and {@code audit_build} get it; the response is decoded by {@code /p2s_script/world.js}.
+     */
+    public interface WorldApi {
+        /** @return the {@code scan_region} payload ({@code ok:false} with {@code error} on failure) */
+        JsonObject scan(JsonObject args, AbortSignal signal) throws Exception;
+    }
+
+    private static volatile String worldPrelude;
+
+    private static String worldPrelude() {
+        String cached = worldPrelude;
+        if (cached != null) {
+            return cached;
+        }
+        try (java.io.InputStream in = ScriptSandbox.class.getResourceAsStream("/p2s_script/world.js")) {
+            if (in == null) {
+                throw new IllegalStateException("missing /p2s_script/world.js");
+            }
+            cached = new String(com.p2s.P2SBackport.readAllBytes(in), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("cannot read /p2s_script/world.js: " + ex.getMessage(), ex);
+        }
+        worldPrelude = cached;
+        return cached;
+    }
+
     /** Limits of one run; the script's {@code // @options:} line may change them within bounds. */
     public static final class Options {
         private final long timeoutMs;
@@ -278,8 +306,15 @@ public final class ScriptSandbox {
      */
     public static Result run(String rawSource, List<AgentTool> tools, VirtualFs fs, Map<String, JsonElement> store,
                              AbortSignal signal, Executor executor, Options defaults) {
+        return run(rawSource, tools, fs, store, signal, executor, defaults, null);
+    }
+
+    /** As {@link #run(String, List, VirtualFs, Map, AbortSignal, Executor, Options)}, with {@code world.scan()} when {@code world} is set. */
+    public static Result run(String rawSource, List<AgentTool> tools, VirtualFs fs, Map<String, JsonElement> store,
+                             AbortSignal signal, Executor executor, Options defaults, WorldApi world) {
         long started = System.nanoTime();
         State state = new State(tools, new OverlayFs(fs, MAX_WRITE_CHARS), store, signal, executor);
+        state.world = world;
         Options options;
         String source;
         try {
@@ -311,6 +346,9 @@ public final class ScriptSandbox {
                 return state.result(false, abortedReason(scriptSignal), started, options);
             }
             cx.evaluateString(scope, PRELUDE, "prelude", 1, null);
+            if (world != null) {
+                cx.evaluateString(scope, worldPrelude(), "world.js", 1, null);
+            }
             Object value = cx.evaluateString(scope, "(function(){ " + source + "\n})()", "script", 1, null);
             if (!Undefined.isUndefined(value) && value != null) {
                 state.text(cx, scope, value);
@@ -484,6 +522,7 @@ public final class ScriptSandbox {
         private final List<NestedCall> calls = new ArrayList<>();
         private final AtomicInteger callIds = new AtomicInteger();
         private AbortSignal toolSignal;
+        private WorldApi world;
         private int maxOutput = Options.defaults().maxOutputChars();
         private int outputItems;
         private Function jsonParse;
@@ -576,6 +615,45 @@ public final class ScriptSandbox {
             installFs(cx, scope);
             installWs(cx, scope);
             installGeo(cx, scope);
+            if (world != null) {
+                define(scope, scope, "__worldScan", 1, (c, s, t, args) -> {
+                    try {
+                        return toJs(c, s, worldScan(args.length > 0 && args[0] instanceof Scriptable
+                                ? toJsonObject(c, s, args[0]) : new JsonObject()));
+                    } catch (ToolFailure failure) {
+                        throw jsError(c, s, failure.getMessage());
+                    }
+                });
+            }
+        }
+
+        private JsonObject worldScan(JsonObject args) {
+            if (callCount() >= MAX_NESTED_CALLS) {
+                throw new StopSignal("Script exceeded " + MAX_NESTED_CALLS + " tool calls");
+            }
+            long started = System.nanoTime();
+            JsonObject payload;
+            try {
+                payload = world.scan(args, toolSignal);
+            } catch (AbortSignal.AbortedException ex) {
+                throw new StopSignal(ex.getMessage());
+            } catch (Exception ex) {
+                if (ex instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                if (toolSignal.isAborted()) {
+                    throw new StopSignal(abortedReason(toolSignal));
+                }
+                String message = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+                record("world.scan", false, message, started);
+                throw new ToolFailure("world.scan: " + message, null);
+            }
+            if (toolSignal.isAborted()) {
+                throw new StopSignal(abortedReason(toolSignal));
+            }
+            boolean ok = payload != null && payload.has("ok") && payload.get("ok").getAsBoolean();
+            record("world.scan", ok, ok ? "" : (payload != null && payload.has("error") ? payload.get("error").getAsString() : "failed"), started);
+            return payload == null ? new JsonObject() : payload;
         }
 
         private void installFs(Context cx, ScriptableObject scope) {

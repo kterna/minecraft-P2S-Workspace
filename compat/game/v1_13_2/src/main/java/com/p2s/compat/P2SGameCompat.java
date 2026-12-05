@@ -436,4 +436,29 @@ public final class P2SGameCompat {
                                                        net.minecraft.core.BlockPos pos, BlockState state) {
         return Block.method_9510(state, level, pos);
     }
+
+    /** True when the block has any collision box (stone, slabs, fences, glass panes; not torches, flowers, signs). */
+    public static boolean hasCollision(BlockState state, net.minecraft.server.level.ServerLevel level,
+                                       net.minecraft.core.BlockPos pos) {
+        if (state == null || level == null || pos == null) {
+            return false;
+        }
+        try {
+            return !state.getBlock().method_9549(state, level, pos).isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** True when the state holds a fluid (water, lava, or a waterlogged block). */
+    public static boolean hasFluid(BlockState state) {
+        if (state == null) {
+            return false;
+        }
+        try {
+            return !state.method_0_15989().isEmpty();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
 }

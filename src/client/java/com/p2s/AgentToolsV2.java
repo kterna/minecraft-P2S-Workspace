@@ -190,7 +190,7 @@ final class AgentToolsV2 {
                 .register("delete", call -> fileOp(host, "delete", fs -> fs.delete(str(args(call), "path"))))
                 .register("project_info", call -> projectInfo(host))
                 .register("inspect_world", call -> host.server("inspect_world", args(call)))
-                .register("audit_build", call -> host.server("audit_build", args(call)))
+                .register("audit_build", call -> auditBuild(host, args(call), call.signal()))
                 .register("list_prefabs", call -> listPrefabs(args(call)))
                 .register("read_prefab", call -> readPrefab(args(call)))
                 .register("extract_prefab", call -> extractPrefab(host, args(call)))
@@ -496,7 +496,7 @@ final class AgentToolsV2 {
             }
         }
         ScriptSandbox.Result result = ScriptSandbox.run(str(args, "source"), callable, fs(host), host.scriptStore(), signal,
-                ToolExecutors.shared(), ScriptSandbox.Options.defaults());
+                ToolExecutors.shared(), ScriptSandbox.Options.defaults(), worldApi(host));
         if (result.ok()) {
             result.storeUpdates().forEach((key, value) -> {
                 if (value == null || value.isJsonNull()) {
@@ -507,6 +507,16 @@ final class AgentToolsV2 {
             });
         }
         return result.toPayload(64);
+    }
+
+    /** world.scan() for scripts: one read-only scan_region round trip to the server. */
+    static ScriptSandbox.WorldApi worldApi(Host host) {
+        return (scanArgs, scanSignal) -> host.server("scan_region", scanArgs);
+    }
+
+    /** audit_build: runs the build-audit skill's scripts (see {@link com.p2s.agent.script.AuditScript}). */
+    static JsonObject auditBuild(Host host, JsonObject args, AbortSignal signal) {
+        return ClientBuildAudit.run(args, worldApi(host), signal);
     }
 
     private static JsonObject shell(Host host, JsonObject args, AbortSignal signal) {
@@ -992,7 +1002,11 @@ final class AgentToolsV2 {
             rel = rel.substring(2);
         }
         String candidate = "skills/" + skillId.trim() + "/" + (rel.startsWith("subdocs/") ? rel : "subdocs/" + rel);
-        if (indexLine.isEmpty() && !SkillStore.indexMentions(candidate)) {
+        boolean script = SkillStore.isScriptSubdoc(candidate);
+        if (script) {
+            // Script subdocs (build-audit checks) are run, not read on demand: they get no index line.
+            indexLine = "";
+        } else if (indexLine.isEmpty() && !SkillStore.indexMentions(candidate)) {
             return error("skill_upsert_subdoc", "index_line is required: " + candidate
                     + " is not in skills/INDEX.md yet. Say when to read it, e.g. \"window sills with flower pots, glass pane connections\".");
         }

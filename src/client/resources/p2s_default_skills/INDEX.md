@@ -12,6 +12,7 @@
 - 划分房间、开间与功能区 → skills/size-planner/subdocs/zoning-grids.md
 - 方案超出选区，需要缩放或裁剪 → skills/size-planner/subdocs/scaling-and-fit.md
 - 大型建造要拆给子 Agent 并行 → skills/subagent-orchestrator/SKILL.md
+- audit_build 的检查项与参数、写自定义审查检查、脚本里用 world.scan 读世界 → skills/build-audit/SKILL.md
 
 ## 风格
 - 确定风格的体块、材料、屋顶与开窗语汇 → skills/style-knowledge/SKILL.md

@@ -49,6 +49,7 @@ P2S Workspace 是一个在 Minecraft 内用对话建造和编辑结构的 Fabric
 - Agent 通过一套虚拟文件读写项目：`workspace/` 是工作区文件，`skills/`、`agents/` 是参考资料，只能用 `read`/`grep` 等读取，不能用普通写入工具修改。
 - 它可以写脚本：用 JavaScript 一次完成很多查找、计算出曲面形状，或者用类 bash 命令批量替换文本。
 - 所有通过校验的工作区写入（`write`、`edit`、`set_part`、`script`、`sh`、`propose_patch`）都会直接提交并即时应用到世界，同时自动写入组合感知的撤销栈与检查点。
+- 建完后 Agent 会用 `audit_build` 自查（聊天里输入 `/audit` 也能手动跑）：默认检查无法存在的方块、缺一半的门和床、完全悬空的方块团，以及只靠火把、植物、告示牌或水连着、看上去悬空的部分；暗处刷怪点和多个文件重叠写入的格子可按需打开（`checks` 参数）。这些检查是知识库 `build-audit` 技能里的 JavaScript 文件，你可以直接改，也可以让 Agent 新建 `check-<名字>.js` 加入自己的规则；Agent 的脚本也能用 `world.scan()` 一次读取一个区域的全部方块。
 - 想用旧的工具集，在 `config/p2s_client.json` 里设置 `"toolset": "legacy"`。
 
 - 多个 Agent 分工时，可让子任务独占指定文件。规划用的 `general-planner` 只读，负责写文件的 `patch-planner` 可以直接执行最小改动。运行中的子任务可等待或停止。

@@ -872,6 +872,7 @@ public final class WbKnowledgeView {
             }
             bodyTop += 4;
         } else if (!creatingSkill && !creatingSubdoc && !P2SBackport.isBlank(selectedSubdocPath)
+                && !SkillStore.isScriptSubdoc(selectedSubdocPath)
                 && !SkillStore.indexMentions(subdocVfsPath(selectedSkillId, selectedSubdocPath))) {
             String hint = tr("screen.p2s.wb.knowledge.index_missing_doc");
             int hw = Math.max(40, edW - 16);
