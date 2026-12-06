@@ -264,4 +264,27 @@ class WorldCaptureEngineTest {
         assertEquals(WorldCaptureEngine.STATE_OVERRIDE_PART, lastPart.name);
         assertEquals(Integer.MAX_VALUE, lastPart.priority);
     }
+
+    @Test
+    void partsSharingTheSameBlockAreAJointNotAnOverwrite() {
+        StructureBuilder.VbsScriptV2 script = new StructureBuilder.VbsScriptV2();
+        script.palette = new LinkedHashMap<>();
+        script.palette.put("post", "minecraft:stone_bricks");
+        script.palette.put("cap", "minecraft:stone_brick_slab");
+        script.structures = Arrays.asList(postPart("wall_a", "post"), postPart("wall_b", "post"), postPart("gate", "cap"));
+        StructurePatchEngine.OverrideStats stats = StructurePatchEngine.analyzeOverrides(script);
+        assertEquals(1, stats.overriddenBlocks, "only the different block (gate cap over the post) is an overwrite");
+    }
+
+    private static StructureBuilder.StructurePart postPart(String name, String block) {
+        StructureBuilder.StructurePart part = new StructureBuilder.StructurePart();
+        part.name = name;
+        part.priority = 0;
+        StructureBuilder.VbsAction point = new StructureBuilder.VbsAction();
+        point.type = "points";
+        point.block = block;
+        point.at = Collections.singletonList(Arrays.asList(0, 0, 0));
+        part.actions = Collections.singletonList(point);
+        return part;
+    }
 }

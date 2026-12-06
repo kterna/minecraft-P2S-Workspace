@@ -31,7 +31,7 @@ GitHub Actions 中的 `build.yml` 会安装 JDK `8` / `25` / `21` 并执行 `./g
 Gradle 当前没有强制格式化器。较新的 Java 文件大多使用 4 空格缩进，但部分旧文件仍保留制表符；修改代码时请遵循所在文件的本地风格，不要顺手重排无关内容。
 
 ## 测试规范
-共享 JUnit 5 回归测试位于 `src/test/java`，由 `common.gradle` 接入全部 16 个版本的 `test` / `build`。目前覆盖 Agent 核心循环（事件顺序、工具调度屏障、暂停与停止、插话与排队）、取消信号竞态、SSE 解析与工具参数校验、会话记录编解码、上下文配对修复与裁剪、运行归属、延迟回调失效、客户端会话快照隔离、工具协议兼容及权限边界。此外覆盖 v2 工具：脚本源码修正（Rhino 1.9 的循环与 `const` 问题）、脚本沙箱（超时、停止、事务、`batch` 并发）、`geo` 几何、`sh` 命令与提交规则、虚拟文件系统与事务、工作区文档模型、补丁合成、v2 工具目录与扩展注册、v2 工具接线。依赖完整游戏初始化的部分（补丁校验与方块差异、世界读取、界面）只能在游戏内验证。Agent 核心结构与迁移记录见 `docs/architecture/agent-runtime-migration.md`。共享测试资源位于 `src/test/resources`，其中旧工具定义快照用于核对重构前后的协议兼容性。请将 `./gradlew build` 视为最低验证门槛；构建和测试均需 Java 21 JDK。然后在对应版本的开发服务器中手动验证受影响的游戏内流程或 UI 流程，尤其是：
+共享 JUnit 5 回归测试位于 `src/test/java`，由 `common.gradle` 接入全部 16 个版本的 `test` / `build`。目前覆盖 Agent 核心循环（事件顺序、工具调度屏障、暂停与停止、插话与排队）、取消信号竞态、SSE 解析与工具参数校验、会话记录编解码、上下文配对修复与裁剪、运行归属、延迟回调失效、客户端会话快照隔离、工具协议兼容及权限边界。此外覆盖 v2 工具：脚本源码修正（Rhino 1.9 的循环与 `const` 问题）、脚本沙箱（超时、停止、事务、`batch` 并发）、`geo` 几何、`sh` 命令与提交规则、虚拟文件系统与事务、工作区文档模型、补丁合成、v2 工具目录与扩展注册、v2 工具接线。知识库与组件相关覆盖：持久记忆存储、Skills 默认模板升级与索引、预制件库的放置/提取/预览、`audit_build` 审查脚本、`parts.*` 构件库、方案表、参考建筑解析（`.litematic` / `.schem` / `.nbt` 与跨版本改名方块）。依赖完整游戏初始化的部分（补丁校验与方块差异、世界读取、界面）只能在游戏内验证。Agent 核心结构与迁移记录见 `docs/architecture/agent-runtime-migration.md`。共享测试资源位于 `src/test/resources`，其中旧工具定义快照用于核对重构前后的协议兼容性。请将 `./gradlew build` 视为最低验证门槛；构建和测试均需 Java 21 JDK。然后在对应版本的开发服务器中手动验证受影响的游戏内流程或 UI 流程，尤其是：
 
 - 项目创建 / 打开 / 重命名
 - 工作区浏览、内联保存并应用、创建、重命名、删除
@@ -95,6 +95,6 @@ Pull Request 应包含：
 - 相关 issue 链接，或后续待处理说明（如果有）。
 
 ## 配置与密钥
-运行时配置位于 `config/p2s_client.json`。项目 / 工作区 / 会话 / 长期记忆 / skills / profiles 还会写入 `config/p2s_projects_v2/`、`config/p2s_sessions_v2/`、`config/p2s_memories_v1/`、`config/p2s_skills/` 等目录；`config/p2s_schematics/` 存放玩家放入、供 `import_structure` 读取的参考存档。
+运行时配置位于 `config/p2s_client.json`。项目 / 工作区 / 会话 / 长期记忆 / skills / profiles 还会写入 `config/p2s_projects_v2/`、`config/p2s_sessions_v2/`、`config/p2s_memories_v1/`、`config/p2s_skills/`、`config/p2s_prefabs/`（玩家与 Agent 提取的预制件）等目录；`config/p2s_schematics/` 存放玩家放入、供 `import_structure` 读取的参考存档。
 
 不要提交 API Key、本地配置，或自动生成的世界/项目数据。LLM 协议配置、会话签名回放和参数覆盖范围见 `docs/architecture/llm-transports.md`。协议测试用离线样例，不读取真实凭据。

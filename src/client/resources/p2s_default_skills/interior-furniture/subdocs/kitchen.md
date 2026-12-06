@@ -1,327 +1,118 @@
 ---
-name: "厨房模板"
-description: "多风格厨房家具模板（12+示例），覆盖灶台、水槽、冰箱、橱柜、电器等。"
+name: "厨房做法"
+description: "中世纪灶台、现代整体厨房、中岛、吊柜、水槽、餐边柜的真实方块配方；工作三角与工位带规则。"
 ---
 
-# 厨房模板
-以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
+# 厨房做法
 
+约定：局部坐标，`y=0` 是地面上方第一格，片段放进同一个 `[[part]]`。
 
-## 使用约定
-- 台面优先 `plane(axis=y)` 或 `line`，柜体优先 `box:solid`，电器/配件用 `points`。
+## 组织
+- 厨房 = 一条靠墙的工位带：**储物（桶）→ 备料台 → 水槽 → 灶（烟熏炉/营火）**，按做饭顺序排，总长 4–7 格。不要把灶、水、柜分散在三面墙上。
+- 台面统一高度：整块柜体（桶、木板、`smoker`）高 1 格，台面就在格顶，上面能放饰品。
+- 工位带前留 2 格宽通道；中岛与工位带之间也是 2 格。
+- 灶上方 2 格内不放可燃物；营火灶上方留 1 格空，再接一个竖向烟道通到屋顶。
 
-## 1) 直线型厨房（整体）
+## 1) 中世纪灶台（靠北墙，长 5）
 ```toml
 [[part]]
 name = "kitchen_1"
 priority = 0
 
+# 柜体与设备：桶 - 桶 - 水锅 - 烟熏炉 - 桶
 [[part.action]]
-type = "box"
-block = "counter"
-mode = "solid"
-from = [0, 0, 0]
-to = [5, 0, 1]
-
-[[part.action]]
-type = "plane"
-block = "backsplash"
-axis = "z"
-mode = "solid"
-from = [0, 1, 0]
-to = [5, 2, 0]
-
-[[part.action]]
-type = "box"
-block = "upper_cabinet"
-mode = "solid"
-from = [0, 3, 0]
-to = [5, 4, 1]
+type = "points"
+block = "minecraft:barrel[facing=up]"
+at = [[0, 0, 0], [1, 0, 0], [4, 0, 0]]
 
 [[part.action]]
 type = "points"
-block = "sink_or_stove"
-at = [[1, 1, 1], [4, 1, 1]]
-```
+block = "minecraft:water_cauldron[level=3]"
+at = [[2, 0, 0]]
 
-## 2) 现代燃气灶
+[[part.action]]
+type = "points"
+block = "minecraft:smoker[facing=south,lit=true]"
+at = [[3, 0, 0]]
+
+# 台面上的饰品（下方是整块桶，贴合）
+[[part.action]]
+type = "points"
+block = "minecraft:decorated_pot"
+at = [[0, 1, 0]]
+
+[[part.action]]
+type = "points"
+block = "minecraft:candle[candles=2,lit=true]"
+at = [[4, 1, 0]]
+
+# 吊柜：上方一排闭合上半活板门（离台面空 1 格）
+[[part.action]]
+type = "line"
+block = "minecraft:spruce_trapdoor[facing=south,half=top,open=false]"
+from = [0, 2, 0]
+to = [4, 2, 0]
+
+# 灯：吊柜下沿的上半活板门底面不完整，灯笼挂不住；台面上放一盏
+[[part.action]]
+type = "points"
+block = "minecraft:lantern[hanging=false]"
+at = [[1, 1, 0]]
+```
+- 要做吊灯，就挂在天花上：灯笼上方是整块、下半砖、栅栏或铁链（1.21.9+ `iron_chain`，更早 `chain`）。
+- `decorated_pot`、`candle` 是 1.20+/1.17+ 方块；更早版本用 `flower_pot`、`torch`。
+
+## 2) 营火炉灶（壁炉式，嵌墙）
+营火退进墙内 1 格，两侧和上沿用石砖或砖块收框，上沿用 `*_stairs[half=top]` 做出挑的炉罩，炉罩上方是向上的烟道（整块围成 1×1 竖井，开口到屋顶）。
+
+## 3) 现代整体厨房（靠北墙）
 ```toml
 [[part]]
 name = "kitchen_2"
 priority = 0
 
 [[part.action]]
-type = "box"
-block = "stove_top"
-mode = "solid"
-from = [0, 1, 0]
-to = [1, 1, 1]
-
-[[part.action]]
-type = "points"
-block = "burner"
-at = [[0, 1, 0], [1, 1, 0]]
-
-[[part.action]]
-type = "box"
-block = "oven"
-mode = "solid"
+type = "line"
+block = "minecraft:white_concrete"
 from = [0, 0, 0]
-to = [1, 0, 1]
+to = [4, 0, 0]
 
-[[part.action]]
-type = "points"
-block = "oven_door"
-at = [[0, 0, 1], [1, 0, 1]]
-```
-
-## 3) 中世纪灶台
-```toml
-[[part]]
-name = "kitchen_3"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "hearth"
-mode = "solid"
-from = [0, 0, 0]
-to = [2, 1, 1]
-
-[[part.action]]
-type = "points"
-block = "fire"
-at = [[1, 2, 0]]
-
-[[part.action]]
-type = "points"
-block = "pot"
-at = [[1, 2, 1]]
-```
-
-## 4) 现代水槽
-```toml
-[[part]]
-name = "kitchen_4"
-priority = 0
-
+# 柜门：前面一格的打开铁活板门（贴北边缘）
 [[part.action]]
 type = "line"
-block = "counter_top"
-from = [-1, 1, 0]
-to = [1, 1, 0]
-
-[[part.action]]
-type = "points"
-block = "sink_basin"
-at = [[0, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "faucet"
-at = [[0, 2, -1]]
-```
-
-## 5) 双槽水槽
-```toml
-[[part]]
-name = "kitchen_5"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "counter_top"
-from = [-1, 1, 0]
-to = [2, 1, 0]
-
-[[part.action]]
-type = "points"
-block = "sink_basin"
-at = [[0, 1, 0], [1, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "faucet"
-at = [[0, 2, -1]]
-```
-
-## 6) 现代冰箱
-```toml
-[[part]]
-name = "kitchen_6"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "fridge_body"
-mode = "solid"
-from = [0, 0, 0]
-to = [0, 3, 1]
-
-[[part.action]]
-type = "plane"
-block = "fridge_door"
-axis = "z"
-mode = "solid"
+block = "minecraft:iron_trapdoor[facing=south,half=bottom,open=true]"
 from = [0, 0, 1]
-to = [0, 3, 1]
+to = [4, 0, 1]
 
+# 水槽：柜体中段换成水锅
 [[part.action]]
 type = "points"
-block = "fridge_handle"
-at = [[0, 2, 1]]
-```
+block = "minecraft:water_cauldron[level=3]"
+at = [[2, 0, 0]]
 
-## 7) 复古冰箱
-```toml
-[[part]]
-name = "kitchen_7"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "retro_fridge"
-mode = "solid"
-from = [0, 0, 0]
-to = [0, 3, 1]
-
+# 灶：黑石压力板放在柜体上方，表示电磁炉
 [[part.action]]
 type = "points"
-block = "fridge_door"
-at = [[0, 1, 1], [0, 2, 1]]
+block = "minecraft:polished_blackstone_pressure_plate"
+at = [[4, 1, 0]]
 
-[[part.action]]
-type = "points"
-block = "fridge_top"
-at = [[0, 3, 0]]
-```
-
-## 8) 岛台
-```toml
-[[part]]
-name = "kitchen_8"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "island_body"
-mode = "solid"
-from = [0, 0, 0]
-to = [3, 1, 1]
-
-[[part.action]]
-type = "plane"
-block = "island_top"
-axis = "y"
-mode = "solid"
-from = [0, 2, 0]
-to = [3, 2, 1]
-
-[[part.action]]
-type = "points"
-block = "bar_stool"
-at = [[0, 0, 2], [3, 0, 2]]
-```
-
-## 9) 上柜 + 下柜（带抽屉）
-```toml
-[[part]]
-name = "kitchen_9"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "lower_cabinet"
-mode = "solid"
-from = [0, 0, 0]
-to = [3, 1, 1]
-
-[[part.action]]
-type = "points"
-block = "drawer"
-at = [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 0, 1]]
-
-[[part.action]]
-type = "plane"
-block = "counter_top"
-axis = "y"
-mode = "solid"
-from = [0, 2, 0]
-to = [3, 2, 1]
-
-[[part.action]]
-type = "box"
-block = "upper_cabinet"
-mode = "solid"
-from = [0, 4, 0]
-to = [3, 5, 0]
-
-[[part.action]]
-type = "points"
-block = "cabinet_door"
-at = [[0, 4, 1], [1, 4, 1], [2, 4, 1], [3, 4, 1]]
-```
-
-## 10) 锅具挂架
-```toml
-[[part]]
-name = "kitchen_10"
-priority = 0
-
+# 吊柜：离台面 1 格空，再一排上半砖
 [[part.action]]
 type = "line"
-block = "hanging_bar"
-from = [0, 3, 0]
-to = [3, 3, 0]
-
-[[part.action]]
-type = "points"
-block = "hanging_pot"
-at = [[0, 2, 0], [2, 2, 0]]
-
-[[part.action]]
-type = "points"
-block = "hanging_pan"
-at = [[1, 2, 0], [3, 2, 0]]
-```
-
-## 11) 调料架
-```toml
-[[part]]
-name = "kitchen_11"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "shelf"
+block = "minecraft:smooth_quartz_slab[type=top]"
 from = [0, 2, 0]
-to = [3, 2, 0]
-
-[[part.action]]
-type = "points"
-block = "spice_jar"
-at = [[0, 3, 0], [1, 3, 0], [2, 3, 0], [3, 3, 0]]
+to = [4, 2, 0]
 ```
+- 现代风格的“台面”就是柜体整块的顶面；想让台面和柜体有色差，柜体用 `white_concrete`，台面行改成在柜体上方放 `*_pressure_plate` 或地毯（顶面完整，贴合）。
+- 冰箱：2 格高 `iron_block` 或 `white_concrete`，前面一扇 `iron_door`，或两块打开的铁活板门。
 
-## 12) 厨房电器（微波炉 + 咖啡机）
-```toml
-[[part]]
-name = "kitchen_12"
-priority = 0
+## 4) 中岛（2×3，带吧凳）
+柜体整块 2×3，台面就是顶面；一侧 1 格外放 `*_fence` + 压力板吧凳，或楼梯朝向中岛。中岛四周都留 2 格通道。
 
-[[part.action]]
-type = "points"
-block = "microwave"
-at = [[0, 2, 0]]
+## 5) 餐边柜 / 碗柜（墙龛）
+在墙上挖一个 3 宽 × 2 高、1 格深的龛：下层木桶（台面），上层 `*_slab[type=top]` 搁板，搁板上放 `flower_pot`、`decorated_pot`、蛋糕。龛口上沿用倒置楼梯收边。
 
-[[part.action]]
-type = "points"
-block = "coffee_maker"
-at = [[2, 1, 0]]
-```
-
-## 推荐 block key
-- 台面：`counter_top`, `island_top`
-- 柜体：`counter`, `lower_cabinet`, `upper_cabinet`, `island_body`
-- 设备：`sink_basin`, `faucet`, `stove_top`, `burner`, `oven`, `fridge_body`
-- 配件：`drawer`, `cabinet_door`, `hanging_pot`, `spice_jar`, `microwave`
+## 检查
+- 工位带连续，顺序合理，前方 2 格通道。
+- 吊灯上方有支撑；营火上方有烟道。
+- 台面饰品下面都是整块或上半砖。

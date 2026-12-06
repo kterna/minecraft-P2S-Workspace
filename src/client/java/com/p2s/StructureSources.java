@@ -176,9 +176,25 @@ public final class StructureSources {
 
     /**
      * The state the running game accepts for a canonical structure state: unchanged when valid, with unknown
-     * properties dropped when only those fail, or null when the block itself does not exist in this version.
+     * properties dropped when only those fail, under the block's other name when Mojang renamed it (e.g. chain →
+     * iron_chain), or null when the block itself does not exist in this version.
      */
     public static String resolveState(String state) {
+        String resolved = resolveExact(state);
+        if (resolved != null) {
+            return resolved;
+        }
+        int bracket = state.indexOf('[');
+        for (String other : com.p2s.structure.BlockRenames.alternatives(bracket < 0 ? state : state.substring(0, bracket))) {
+            resolved = resolveExact(com.p2s.structure.BlockRenames.withId(state, other));
+            if (resolved != null) {
+                return resolved;
+            }
+        }
+        return null;
+    }
+
+    private static String resolveExact(String state) {
         net.minecraft.world.level.block.state.BlockState parsed = BlockStateSupport.parseOrNull(state);
         if (parsed != null) {
             return BlockStateSupport.formatCanonical(parsed);

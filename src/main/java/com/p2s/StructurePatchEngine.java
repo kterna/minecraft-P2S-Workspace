@@ -1602,7 +1602,7 @@ public final class StructurePatchEngine {
             mode = "solid";
         }
         emitBox(bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5], mode,
-                (x, y, z) -> recordWrite(written, stats, part, x, y, z));
+                (x, y, z) -> recordWrite(written, stats, part, action.block, x, y, z));
     }
 
     private static void analyzePlane(Map<Int3, BlockSource> written, OverrideStats stats, StructureBuilder.StructurePart part,
@@ -1622,7 +1622,7 @@ public final class StructurePatchEngine {
             mode = "solid";
         }
         emitPlane(axisIdx, bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5], mode,
-                (x, y, z) -> recordWrite(written, stats, part, x, y, z));
+                (x, y, z) -> recordWrite(written, stats, part, action.block, x, y, z));
     }
 
     private static void analyzeLine(Map<Int3, BlockSource> written, OverrideStats stats, StructureBuilder.StructurePart part,
@@ -1632,7 +1632,7 @@ public final class StructurePatchEngine {
         if (from == null || to == null) {
             return;
         }
-        drawLine(from[0], from[1], from[2], to[0], to[1], to[2], (x, y, z) -> recordWrite(written, stats, part, x, y, z));
+        drawLine(from[0], from[1], from[2], to[0], to[1], to[2], (x, y, z) -> recordWrite(written, stats, part, action.block, x, y, z));
     }
 
     private static void analyzePoints(Map<Int3, BlockSource> written, OverrideStats stats, StructureBuilder.StructurePart part,
@@ -1645,22 +1645,27 @@ public final class StructurePatchEngine {
             if (c == null) {
                 continue;
             }
-            recordWrite(written, stats, part, c[0], c[1], c[2]);
+            recordWrite(written, stats, part, action.block, c[0], c[1], c[2]);
         }
     }
 
-    private static void recordWrite(Map<Int3, BlockSource> written, OverrideStats stats, StructureBuilder.StructurePart part, int x, int y, int z) {
+    private static void recordWrite(Map<Int3, BlockSource> written, OverrideStats stats, StructureBuilder.StructurePart part,
+                                    String block, int x, int y, int z) {
         if (stats == null) {
             return;
         }
         stats.totalWrites++;
         Int3 key = new Int3(x, y, z);
-        BlockSource next = new BlockSource(part == null ? "" : part.name, part == null ? 0 : part.priority);
+        BlockSource next = new BlockSource(part == null ? "" : part.name, part == null ? 0 : part.priority, block);
         BlockSource prev = written.put(key, next);
         if (prev == null) {
             return;
         }
         if (prev.partName.equals(next.partName)) {
+            return;
+        }
+        if (!prev.block.isEmpty() && prev.block.equals(next.block)) {
+            // Two parts writing the very same block (a shared fence post, a joint pillar) are a joint, not a conflict.
             return;
         }
         stats.overriddenBlocks++;
@@ -1835,11 +1840,13 @@ public final class StructurePatchEngine {
     private static final class BlockSource {
         private final String partName;
         private final int priority;
+        private final String block;
 
-        private BlockSource(String partName, int priority) {
+        private BlockSource(String partName, int priority, String block) {
             partName = partName == null ? "" : partName;
             this.partName = partName;
             this.priority = priority;
+            this.block = block == null ? "" : block.trim();
         }
 
         public String partName() {

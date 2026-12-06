@@ -1,367 +1,101 @@
 ---
-name: "床模板"
-description: "多风格床体模板（10+示例），覆盖现代、中世纪、东方、特殊类型。"
+name: "床与卧室做法"
+description: "单人床、双人床、窗下床组、床龛、带床头柜/床幔的卧室配方，以及床的朝向与通道规则。"
 ---
 
-# 床模板
-以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
+# 床与卧室做法
 
+约定：局部坐标，`y=0` 是地面上方第一格，片段放进同一个 `[[part]]`。
 
-## 使用约定
-- 所有模板为局部坐标，可整体平移复用。
-- 床头/床尾优先 `plane`，床体优先 `box:solid`，装饰用 `points`。
+## 床的状态
+- 一张床 = 两格：`part=head`（枕头端）和 `part=foot`。`facing` 指向**床头方向**：`facing=north` 时床头在北，`head` 在 z 较小的一格。
+- 例：床头靠北墙 → `head` 在 `[0,0,0]`，`foot` 在 `[0,0,1]`，两格都写 `facing=north`。
+- 双人床 = 两张同色床并排（同 `facing`）。
 
-## 1) 现代简约双人床
+## 1) 单人床 + 床头小台（床头靠北墙）
 ```toml
 [[part]]
 name = "bed_1"
 priority = 0
 
 [[part.action]]
-type = "box"
-block = "bed_base"
-mode = "solid"
-from = [0, 0, 0]
-to = [2, 0, 4]
+type = "points"
+block = "minecraft:white_bed[facing=north,part=head]"
+at = [[0, 0, 0]]
 
 [[part.action]]
-type = "plane"
-block = "bed_head"
-axis = "z"
-mode = "solid"
-from = [0, 1, 0]
-to = [2, 2, 0]
+type = "points"
+block = "minecraft:white_bed[facing=north,part=foot]"
+at = [[0, 0, 1]]
+
+# 床头小台：一块闭合上半活板门托花盆，或木桶托蜡烛
+[[part.action]]
+type = "points"
+block = "minecraft:spruce_trapdoor[facing=south,half=top,open=false]"
+at = [[1, 0, 0]]
 
 [[part.action]]
-type = "line"
-block = "bed_tail"
-from = [0, 1, 4]
-to = [2, 1, 4]
+type = "points"
+block = "minecraft:potted_lily_of_the_valley"
+at = [[1, 1, 0]]
 ```
 
-## 2) 榻榻米床
+## 2) 双人床 + 两侧床头柜 + 床尾凳
 ```toml
 [[part]]
 name = "bed_2"
 priority = 0
 
 [[part.action]]
-type = "box"
-block = "platform"
-mode = "solid"
-from = [0, 0, 0]
-to = [3, 0, 4]
-
-[[part.action]]
-type = "box"
-block = "mattress"
-mode = "solid"
-from = [0, 1, 0]
-to = [2, 1, 3]
+type = "points"
+block = "minecraft:red_bed[facing=north,part=head]"
+at = [[1, 0, 0], [2, 0, 0]]
 
 [[part.action]]
 type = "points"
-block = "pillow"
-at = [[0, 2, 0], [1, 2, 0]]
-```
-
-## 3) 四柱大床（中世纪）
-```toml
-[[part]]
-name = "bed_3"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "post"
-from = [0, 0, 0]
-to = [0, 4, 0]
-
-[[part.action]]
-type = "line"
-block = "post"
-from = [2, 0, 0]
-to = [2, 4, 0]
-
-[[part.action]]
-type = "line"
-block = "post"
-from = [0, 0, 3]
-to = [0, 4, 3]
-
-[[part.action]]
-type = "line"
-block = "post"
-from = [2, 0, 3]
-to = [2, 4, 3]
-
-[[part.action]]
-type = "plane"
-block = "canopy"
-axis = "y"
-mode = "solid"
-from = [0, 4, 0]
-to = [2, 4, 3]
-
-[[part.action]]
-type = "box"
-block = "mattress"
-mode = "solid"
-from = [0, 1, 0]
-to = [2, 1, 3]
+block = "minecraft:red_bed[facing=north,part=foot]"
+at = [[1, 0, 1], [2, 0, 1]]
 
 [[part.action]]
 type = "points"
-block = "curtain"
-at = [[0, 3, 0], [0, 3, 3], [2, 3, 0], [2, 3, 3]]
-```
-
-## 4) 稻草床（乡村）
-```toml
-[[part]]
-name = "bed_4"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "hay_mattress"
-mode = "solid"
-from = [0, 0, 0]
-to = [1, 0, 2]
+block = "minecraft:barrel[facing=up]"
+at = [[0, 0, 0], [3, 0, 0]]
 
 [[part.action]]
 type = "points"
-block = "blanket"
-at = [[0, 1, 1], [1, 1, 1], [0, 1, 2], [1, 1, 2]]
-```
-
-## 5) 木质单人床
-```toml
-[[part]]
-name = "bed_5"
-priority = 0
+block = "minecraft:candle[candles=2,lit=true]"
+at = [[0, 1, 0]]
 
 [[part.action]]
-type = "box"
-block = "bed_frame"
-mode = "solid"
-from = [0, 0, 0]
-to = [1, 0, 3]
+type = "points"
+block = "minecraft:lantern[hanging=false]"
+at = [[3, 1, 0]]
 
-[[part.action]]
-type = "box"
-block = "mattress"
-mode = "solid"
-from = [0, 1, 0]
-to = [1, 1, 3]
-
-[[part.action]]
-type = "plane"
-block = "headboard"
-axis = "z"
-mode = "solid"
-from = [0, 1, 0]
-to = [1, 2, 0]
-
+# 床尾凳：楼梯靠背贴床尾
 [[part.action]]
 type = "line"
-block = "footboard"
-from = [0, 1, 3]
-to = [1, 1, 3]
+block = "minecraft:spruce_stairs[facing=north,half=bottom]"
+from = [1, 0, 2]
+to = [2, 0, 2]
 ```
+- 床头板：把床头后面那段墙（`z=-1`，`y=0..1`）换成与墙面不同的材料，比如横放的去皮原木或 `*_planks`，在墙里嵌出一块床头板；不要在床格里另放方块。
+- 床幔、四柱床：四角立栅栏，顶上一圈 `*_slab[type=bottom]` 或打开的活板门，侧面挂羊毛或旗帜。床周围要留出 1 格能走到床侧。
 
-## 6) 日式布团
-```toml
-[[part]]
-name = "bed_6"
-priority = 0
+## 3) 窗下组合床（三床并排，宿舍/客房）
+三张床并排靠窗墙，床头朝窗；床尾一排空白 `*_wall_sign` 或打开的活板门做连续木饰边；两端各一个木桶，一边放蜡烛，一边放盆栽。
+- 窗宽覆盖床组的宽度，玻璃起在床头上方（窗台高 ≥ 1 格），这样床和窗看起来是一起设计的。
+- 床尾至少留 1 格通道；能缩成双床，但保留床脚通道。
 
-[[part.action]]
-type = "box"
-block = "futon"
-mode = "solid"
-from = [0, 0, 0]
-to = [2, 0, 3]
+## 4) 床龛 / 阁楼床
+床放进一个 2–3 格宽、比房间低 1 格的凹龛：龛口用倒置楼梯或上半砖做低矮门楣，龛内一盏 `lantern[hanging=true]`。阁楼坡屋顶下的床，床头朝低矮的一侧，床脚朝高的一侧（人起身的位置要够高）。
 
-[[part.action]]
-type = "points"
-block = "pillow"
-at = [[0, 1, 0], [1, 1, 0]]
+## 卧室组织
+- 床的位置：床头靠实墙，不靠门所在的墙；从门口看过去，床侧面或床尾先进入视线。
+- 收纳（衣柜、箱子）集中在门旁或床对面一段墙；梳妆台、书桌放在窗下采光。
+- 卧室层净高 3 格就够；比起居层低 1 格更有亲切感。
+- 夜间光源：床头一盏灯或蜡烛就够，天花再挂一盏，避免整片亮灯。
 
-[[part.action]]
-type = "box"
-block = "blanket"
-mode = "solid"
-from = [0, 0, 1]
-to = [2, 0, 3]
-```
-
-## 7) 中式架子床
-```toml
-[[part]]
-name = "bed_7"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "bed_platform"
-mode = "solid"
-from = [0, 0, 0]
-to = [3, 0, 4]
-
-[[part.action]]
-type = "plane"
-block = "railing"
-axis = "x"
-mode = "outline"
-from = [0, 1, 0]
-to = [0, 3, 4]
-
-[[part.action]]
-type = "plane"
-block = "railing"
-axis = "x"
-mode = "outline"
-from = [3, 1, 0]
-to = [3, 3, 4]
-
-[[part.action]]
-type = "box"
-block = "mattress"
-mode = "solid"
-from = [1, 1, 0]
-to = [2, 1, 3]
-
-[[part.action]]
-type = "plane"
-block = "canopy"
-axis = "y"
-mode = "solid"
-from = [0, 4, 0]
-to = [3, 4, 4]
-```
-
-## 8) 上下铺
-```toml
-[[part]]
-name = "bed_8"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "bed_frame"
-mode = "solid"
-from = [0, 0, 0]
-to = [1, 0, 3]
-
-[[part.action]]
-type = "box"
-block = "mattress"
-mode = "solid"
-from = [0, 1, 0]
-to = [1, 1, 3]
-
-[[part.action]]
-type = "box"
-block = "bed_frame"
-mode = "solid"
-from = [0, 3, 0]
-to = [1, 3, 3]
-
-[[part.action]]
-type = "box"
-block = "mattress"
-mode = "solid"
-from = [0, 4, 0]
-to = [1, 4, 3]
-
-[[part.action]]
-type = "line"
-block = "ladder"
-from = [2, 0, 0]
-to = [2, 4, 0]
-```
-
-## 9) 吊床
-```toml
-[[part]]
-name = "bed_9"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "hook"
-at = [[-2, 2, 0], [2, 2, 0]]
-
-[[part.action]]
-type = "line"
-block = "hammock"
-from = [-1, 1, 0]
-to = [1, 1, 0]
-```
-
-## 10) 棺材床（哥特）
-```toml
-[[part]]
-name = "bed_10"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "coffin_base"
-mode = "solid"
-from = [0, 0, 0]
-to = [1, 0, 3]
-
-[[part.action]]
-type = "points"
-block = "coffin_head"
-at = [[0, 1, 0], [1, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "coffin_foot"
-at = [[0, 1, 3], [1, 1, 3]]
-
-[[part.action]]
-type = "box"
-block = "lining"
-mode = "solid"
-from = [0, 0, 1]
-to = [1, 0, 2]
-```
-
-## 11) 沙发床
-```toml
-[[part]]
-name = "bed_11"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "sofa_base"
-mode = "solid"
-from = [0, 0, 0]
-to = [3, 0, 1]
-
-[[part.action]]
-type = "plane"
-block = "sofa_back"
-axis = "z"
-mode = "solid"
-from = [0, 1, 0]
-to = [3, 2, 0]
-
-[[part.action]]
-type = "box"
-block = "cushion"
-mode = "solid"
-from = [0, 1, 0]
-to = [3, 1, 1]
-```
-
-## 推荐 block key
-- 床体：`bed_frame`, `bed_base`, `platform`
-- 床垫：`mattress`, `futon`, `hay_mattress`
-- 床头/尾：`headboard`, `footboard`, `bed_head`
-- 装饰：`pillow`, `blanket`, `curtain`, `canopy`
+## 检查
+- 每张床的 `head`、`foot` 都在房内，朝向一致，床侧至少一面可走到。
+- 床头小台上的饰品下方是整块、上半砖或闭合上半活板门。
+- 旋转或镜像床组后，检查 `facing` 与头尾的相对位置。

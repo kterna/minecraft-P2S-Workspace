@@ -144,6 +144,25 @@ class ScriptSandboxTest {
     }
 
     @Test
+    void aToolThatRunsItsOwnScriptWorksInsideAScript() {
+        // audit_build runs the build-audit scripts in a sandbox of its own; calling it from a script used to fail
+        // with "Cannot overwrite existing ClassShutter object" because both shared the thread's Rhino Context.
+        AgentTool inner = tool("inner", AgentTool.ExecutionMode.SEQUENTIAL, args -> {
+            ScriptSandbox.Result nested = ScriptSandbox.run("return 6 * 7;", com.p2s.P2SBackport.<AgentTool>listOf(), fs,
+                    new HashMap<>(), AbortSignal.create(), pool, ScriptSandbox.Options.defaults());
+            JsonObject payload = new JsonObject();
+            payload.addProperty("ok", nested.ok());
+            payload.addProperty("value", nested.ok() ? nested.output() : nested.error());
+            return AgentToolResult.of(payload);
+        });
+        ScriptSandbox.Result result = ScriptSandbox.run("var r = tools.inner({}); return r.value + '/' + r.value;",
+                com.p2s.P2SBackport.listOf(inner), fs, new HashMap<>(), AbortSignal.create(), pool,
+                ScriptSandbox.Options.defaults());
+        assertTrue(result.ok(), result.error());
+        assertEquals("42/42", result.output());
+    }
+
+    @Test
     void toolFailuresAreCatchableErrors() {
         ScriptSandbox.Result caught = run("try { tools.fail({}) } catch (e) { return 'caught: ' + e.message }");
         assertEquals("caught: fail: boom", caught.output());

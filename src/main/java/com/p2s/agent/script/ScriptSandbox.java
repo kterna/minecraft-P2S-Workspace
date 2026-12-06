@@ -344,6 +344,11 @@ public final class ScriptSandbox {
     public static Result run(String rawSource, List<AgentTool> tools, VirtualFs fs, Map<String, JsonElement> store,
                              AbortSignal signal, Executor executor, Options defaults, WorldApi world,
                              List<Library> libraries) {
+        if (Context.getCurrentContext() != null) {
+            // A script tool (e.g. audit_build) called from inside a script: Rhino would hand back the caller's
+            // Context, whose class shutter, deadline and signal must not be replaced. Run on a thread of its own.
+            return runNested(() -> run(rawSource, tools, fs, store, signal, executor, defaults, world, libraries));
+        }
         long started = System.nanoTime();
         State state = new State(tools, new OverlayFs(fs, MAX_WRITE_CHARS), store, signal, executor);
         state.world = world;
@@ -434,6 +439,36 @@ public final class ScriptSandbox {
 
     private static Options options(Options defaults) {
         return defaults == null ? Options.defaults() : defaults;
+    }
+
+    /** Runs {@code body} on a fresh thread (so it enters a Context of its own) and waits for it. */
+    private static Result runNested(java.util.function.Supplier<Result> body) {
+        long started = System.nanoTime();
+        Result[] out = new Result[1];
+        Throwable[] failure = new Throwable[1];
+        Thread thread = new Thread(() -> {
+            try {
+                out[0] = body.get();
+            } catch (Throwable t) {
+                failure[0] = t;
+            }
+        }, "p2s-script-nested");
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            thread.interrupt();
+            Thread.currentThread().interrupt();
+            failure[0] = e;
+        }
+        if (out[0] != null) {
+            return out[0];
+        }
+        String reason = failure[0] == null ? "nested script produced no result"
+                : failure[0].getClass().getSimpleName() + ": " + failure[0].getMessage();
+        return new Result(false, "", "", reason, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started),
+                com.p2s.P2SBackport.listOf(), com.p2s.P2SBackport.listOf(), com.p2s.P2SBackport.mapOf());
     }
 
     /** {@code // @options: {"timeout_ms": 60000, "max_output_chars": 20000}} on the first line. */

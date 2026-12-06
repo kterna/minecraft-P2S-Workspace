@@ -46,6 +46,7 @@ description: "建筑总控规则：定义工作区 TOML 动作协议、v2 工具
   - 活塞：`facing=...`、`extended=true|false`
   - 激活/点亮态：`lit=true|false`、`powered=true|false`
 - 方块 ID 与状态严格校验、无静默回退；不确定某版本属性名或枚举值时先调 `describe_block_state` 查询。
+- 改过名的方块：铁链在 1.21.9+ 是 `iron_chain`（更早是 `chain`），矮草在 1.20.3+ 是 `short_grass`（更早是 `grass`）。
 
 ## 导入区域与多步重构工作流（仅在用户要求时执行）
 - 玩家导入世界选区后只会生成原始 `workspace/captured.toml`（空气不写入文件）与基线，**切勿未经请求自动重构**；当玩家要求整理/重构或分析现有建筑时按以下多步流程执行：
@@ -55,7 +56,8 @@ description: "建筑总控规则：定义工作区 TOML 动作协议、v2 工具
 4. 程序覆写状态并提交：`verify_capture_equivalence` 返回 `equivalent=true` 后，调 `commit_capture_refactor`（默认 `override_states=true` 会由程序自动保留/覆写基线常见状态差异，并在不破坏现有世界的前提下零写入提交模块化文件）。
 
 ## 任务分流（必须）
-- 内饰、桌椅、厨房、卧室等：`skills/interior-furniture/SKILL.md`
+- 设计体量、立面、屋顶、配色之前：`skills/design-principles/SKILL.md`（12 条核心规则）
+- 内饰、桌椅、厨房、卧室等：`skills/interior-furniture/SKILL.md`；摆任何饰品、做桌面、窗台、门灯前读 `skills/interior-furniture/subdocs/support-rules.md`
 - 建筑风格、材料语义、屋顶语汇：`skills/style-knowledge/SKILL.md`
 - 占地/层高/开间/进深/尺度约束：`skills/size-planner/SKILL.md`
 - 结构组件与几何模板 / `geo.*` 写法：`skills/component-library/SKILL.md`

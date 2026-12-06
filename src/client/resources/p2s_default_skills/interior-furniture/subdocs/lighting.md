@@ -1,33 +1,44 @@
 ---
-name: "照明模板"
-description: "多风格照明模板（13+示例），覆盖吊灯、壁灯、台灯、落地灯、特殊灯具。"
+name: "照明与壁炉做法"
+description: "吊灯、壁灯、落地灯、嵌入式灯、蜡烛组、壁炉的真实方块配方；光照等级与灯位规则。"
 ---
 
-# 照明模板
-以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
+# 照明与壁炉做法
 
+约定：局部坐标，`y=0` 是地面上方第一格，片段放进同一个 `[[part]]`。
 
-## 使用约定
-- 灯体优先 `points`，灯柱/吊链用 `line`，灯罩用 `plane` 或 `box`。
+## 光照规则
+- 刷怪条件：1.18+ 方块光照为 0 才刷怪，更早版本 ≤ 7 就会刷。为了看起来明亮，室内地面仍以方块光照 ≥ 8 为目标；按一盏灯照亮半径约 6 格估算，房间每 5–7 格一盏。灯笼 15、火把 14、蜡烛 3/6/9/12（1–4 根）、营火 15、海晶灯 15、末地烛 14、铜灯随氧化变暗。
+- 先放**功能光**（门口、工位、楼梯），再放**氛围光**（蜡烛、壁炉），最后补暗角。夜里截图检查，不要只看白天。
+- 外墙灯笼多不代表室内够亮。每个封闭房间单独检查。
 
-## 1) 2x2 主灯阵列
+## 1) 吊灯（铁链 + 灯笼）
 ```toml
 [[part]]
 name = "lighting_1"
 priority = 0
 
 [[part.action]]
-type = "points"
-block = "ceiling_light"
-at = [[2, 4, 2], [6, 4, 2], [2, 4, 6], [6, 4, 6]]
+type = "line"
+block = "minecraft:iron_chain[axis=y]"
+from = [0, 2, 0]
+to = [0, 3, 0]
 
 [[part.action]]
 type = "points"
-block = "wall_light"
-at = [[0, 3, 4], [8, 3, 4]]
+block = "minecraft:lantern[hanging=true]"
+at = [[0, 1, 0]]
 ```
+- 1.21.9 之前的版本把 `iron_chain` 写成 `chain`；拿不准时先 `describe_block_state`。
+- 铁链顶端要接天花整块；灯笼底离地 ≥ 2 格，别挡头。
+- 枝形吊灯：中间一根链，下方十字摆 4 个 `lantern[hanging=true]` 挂在一圈 `*_fence` 或 `*_slab[type=bottom]` 下面。
 
-## 2) 现代吊灯
+## 2) 壁灯
+- 最简单：`wall_torch[facing=south]`（贴北墙）或 `soul_wall_torch`。
+- 托架壁灯：墙上伸出一块 `*_fence`，栅栏下面挂 `lantern[hanging=true]`。不要用闭合的上半活板门当托板，它的底面不完整，灯笼挂不住。
+- 嵌墙灯：墙里埋一块 `shroomlight`、`glowstone` 或 `ochre_froglight`，前面盖一块打开的活板门做灯罩。
+
+## 3) 落地灯
 ```toml
 [[part]]
 name = "lighting_2"
@@ -35,287 +46,62 @@ priority = 0
 
 [[part.action]]
 type = "line"
-block = "chain"
-from = [0, 5, 0]
-to = [0, 4, 0]
+block = "minecraft:dark_oak_fence"
+from = [0, 0, 0]
+to = [0, 1, 0]
 
 [[part.action]]
 type = "points"
-block = "lamp_body"
-at = [[0, 3, 0]]
-
-[[part.action]]
-type = "points"
-block = "lamp_shade"
-at = [[-1, 3, 0], [1, 3, 0], [0, 3, -1], [0, 3, 1]]
+block = "minecraft:lantern[hanging=false]"
+at = [[0, 2, 0]]
 ```
+灯罩版：栅栏顶上放 `*_wool` 或 `white_stained_glass`，罩下方嵌一块 `glowstone`——但光源被罩住会变暗，更推荐直接用 `lantern` 或 `end_rod[facing=up]`。
 
-## 3) 水晶吊灯
+## 4) 地灯 / 嵌入式顶灯
+- 地灯：地板里埋一块 `sea_lantern` 或 `ochre_froglight`，上面盖 `*_carpet`（地毯不挡光，顶面平齐）；或者与地板齐平的 `*_copper_grate` 下面放光源。
+- 现代顶灯：天花里嵌一排 `sea_lantern`/`pearlescent_froglight`，与天花齐平。
+
+## 5) 蜡烛组
+`candle[candles=1..4,lit=true]` 放在整块、上半砖、闭合上半活板门或栅栏顶上；不能放在下半砖上。同一台面放 1–2 组就够，单数更自然。
+
+## 6) 壁炉（嵌墙，宽 3）
 ```toml
 [[part]]
 name = "lighting_3"
 priority = 0
 
-[[part.action]]
-type = "line"
-block = "chain"
-from = [0, 5, 0]
-to = [0, 4, 0]
-
+# 炉口：营火退进墙里 1 格（墙在 z=0，炉膛在 z=-1）
 [[part.action]]
 type = "points"
-block = "light_core"
-at = [[0, 4, 0]]
+block = "minecraft:campfire[lit=true,facing=south]"
+at = [[1, 0, -1]]
 
+# 炉框：两侧与上沿用浅色石材，与深色墙面形成对比
 [[part.action]]
 type = "points"
-block = "crystal_arm"
-at = [[-1, 4, 0], [1, 4, 0], [0, 4, -1], [0, 4, 1]]
-
-[[part.action]]
-type = "points"
-block = "crystal_drop"
-at = [[-1, 3, 0], [1, 3, 0], [0, 3, -1], [0, 3, 1]]
-```
-
-## 4) 中世纪枝形吊灯
-```toml
-[[part]]
-name = "lighting_4"
-priority = 0
+block = "minecraft:stone_bricks"
+at = [[0, 0, 0], [2, 0, 0], [0, 1, 0], [2, 1, 0]]
 
 [[part.action]]
 type = "line"
-block = "chain"
-from = [0, 5, 0]
-to = [0, 4, 0]
+block = "minecraft:stone_brick_stairs[facing=north,half=top]"
+from = [0, 2, 0]
+to = [2, 2, 0]
 
-[[part.action]]
-type = "points"
-block = "chandelier_center"
-at = [[0, 4, 0]]
-
-[[part.action]]
-type = "points"
-block = "chandelier_arm"
-at = [[-1, 4, 0], [1, 4, 0], [0, 4, -1], [0, 4, 1]]
-
-[[part.action]]
-type = "points"
-block = "candle"
-at = [[-1, 5, 0], [1, 5, 0], [0, 5, -1], [0, 5, 1]]
-```
-
-## 5) 日式纸灯笼
-```toml
-[[part]]
-name = "lighting_5"
-priority = 0
-
+# 炉床：向房间伸出 1 格、略高于地面的下半砖
 [[part.action]]
 type = "line"
-block = "chain"
-from = [0, 4, 0]
-to = [0, 3, 0]
-
-[[part.action]]
-type = "line"
-block = "lantern_body"
-from = [0, 1, 0]
-to = [0, 3, 0]
-
-[[part.action]]
-type = "points"
-block = "light_core"
-at = [[0, 2, 0]]
-
-[[part.action]]
-type = "points"
-block = "lantern_bottom"
-at = [[0, 0, 0]]
+block = "minecraft:stone_brick_slab[type=bottom]"
+from = [0, 0, 1]
+to = [2, 0, 1]
 ```
+- 炉床比地面高半格，表示炉前石台；不要在它上面放地毯和饰品（下半砖顶面不完整）。
+- 炉口暗、炉框亮，正面辨识度最高；斜看也有进深，不像营火贴墙。
+- 炉膛上方是 1×1 烟道，一直通到屋顶外的烟囱（烟囱高出屋脊 ≥ 1 格）。
+- 双火炉口：两个营火并排退进墙里，宽 4 的框。
+- 炉前 1 格不放地毯和木家具。
 
-## 6) 火把壁灯
-```toml
-[[part]]
-name = "lighting_6"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "bracket"
-at = [[0, 2, 1]]
-
-[[part.action]]
-type = "points"
-block = "torch"
-at = [[0, 2, 0]]
-```
-
-## 7) 现代壁灯
-```toml
-[[part]]
-name = "lighting_7"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "wall_mount"
-at = [[0, 2, 1]]
-
-[[part.action]]
-type = "points"
-block = "lamp_body"
-at = [[0, 2, 0]]
-
-[[part.action]]
-type = "points"
-block = "lamp_shade"
-at = [[0, 2, -1]]
-```
-
-## 8) 哥特壁灯
-```toml
-[[part]]
-name = "lighting_8"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "wall_chain"
-at = [[0, 2, 1]]
-
-[[part.action]]
-type = "points"
-block = "soul_lamp"
-at = [[0, 1, 0]]
-```
-
-## 9) 现代台灯
-```toml
-[[part]]
-name = "lighting_9"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "lamp_base"
-at = [[0, 0, 0]]
-
-[[part.action]]
-type = "points"
-block = "lamp_shade"
-at = [[0, 1, 0]]
-```
-
-## 10) 蜡烛台
-```toml
-[[part]]
-name = "lighting_10"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "candle_base"
-at = [[0, 0, 0]]
-
-[[part.action]]
-type = "points"
-block = "candle"
-at = [[-1, 1, 0], [0, 1, 0], [1, 1, 0]]
-```
-
-## 11) 现代落地灯
-```toml
-[[part]]
-name = "lighting_11"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "floor_base"
-at = [[0, 0, 0]]
-
-[[part.action]]
-type = "line"
-block = "lamp_pole"
-from = [0, 1, 0]
-to = [0, 3, 0]
-
-[[part.action]]
-type = "points"
-block = "lamp_shade"
-at = [[0, 4, 0]]
-```
-
-## 12) 路灯
-```toml
-[[part]]
-name = "lighting_12"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "lamp_post"
-from = [0, 0, 0]
-to = [0, 3, 0]
-
-[[part.action]]
-type = "points"
-block = "lamp_top"
-at = [[0, 4, 0]]
-
-[[part.action]]
-type = "points"
-block = "lamp_light"
-at = [[0, 3, 1]]
-```
-
-## 13) 日式石灯笼
-```toml
-[[part]]
-name = "lighting_13"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "stone_base"
-at = [[0, 0, 0]]
-
-[[part.action]]
-type = "line"
-block = "stone_pillar"
-from = [0, 1, 0]
-to = [0, 2, 0]
-
-[[part.action]]
-type = "points"
-block = "lantern_chamber"
-at = [[0, 2, 0]]
-
-[[part.action]]
-type = "plane"
-block = "stone_cap"
-axis = "y"
-mode = "solid"
-from = [-1, 3, -1]
-to = [1, 3, 1]
-```
-
-## 光源方块参考
-| 方块 | 亮度 | 风格 |
-|------|------|------|
-| glowstone | 15 | 魔法/现代 |
-| sea_lantern | 15 | 海洋/现代 |
-| lantern | 15 | 中世纪/乡村 |
-| soul_lantern | 10 | 哥特/阴森 |
-| candle | 3-12 | 浪漫/古典 |
-| campfire | 15 | 乡村/野外 |
-| end_rod | 14 | 奇幻/现代 |
-| shroomlight | 15 | 奇幻/自然 |
-| froglight | 15 | 自然/温馨 |
-
-## 推荐 block key
-- 灯体：`lamp_body`, `light_core`, `torch`, `soul_lamp`, `candle`
-- 灯罩/结构：`lamp_shade`, `lantern_body`, `lamp_post`, `chain`
-- 底座/支架：`lamp_base`, `floor_base`, `stone_base`, `bracket`, `wall_mount`
+## 检查
+- 每个房间夜间地面光照 ≥ 8；楼梯和门口有灯。
+- 悬挂灯具上方有支撑；落地的灯具下方是顶面完整的方块。
+- 灯不在楼梯落脚点或门洞的 2 格净空内。

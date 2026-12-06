@@ -1,81 +1,68 @@
 ---
-name: "卫浴模板"
-description: "多风格卫浴模板（12+示例），覆盖马桶、浴缸、淋浴、洗手台、配件等。"
+name: "卫浴做法"
+description: "洗手台、浴缸、淋浴间、马桶、镜面与毛巾架的真实方块配方。"
 ---
 
-# 卫浴模板
-以下示例采用标准工作区 `[[part]]` / `[[part.action]]` 片段，可用于 `workspace/*.toml`（`write`）、`set_part` 或 `script`（`ws.load` / `ws.save` / `geo.*`）。
+# 卫浴做法
 
+约定：局部坐标，`y=0` 是地面上方第一格，片段放进同一个 `[[part]]`。Minecraft 没有卫浴方块，靠**轮廓 + 材质 + 水**让人认出来：白色/浅色光滑材料、水、金属小件。
 
-## 使用约定
-- 洁具主体优先 `box:solid` 或 `points`，墙面/玻璃用 `plane`，管件用 `points`。
-
-## 1) 紧凑卫浴（整体）
+## 1) 洗手台 + 镜子（靠北墙）
 ```toml
 [[part]]
 name = "bathroom_1"
 priority = 0
 
+# 台面柜：石英整块，中间换水锅当水盆
 [[part.action]]
-type = "plane"
-block = "tile_floor"
-axis = "y"
-mode = "solid"
-from = [0, 0, 0]
-to = [4, 0, 4]
+type = "points"
+block = "minecraft:smooth_quartz"
+at = [[0, 0, 0], [2, 0, 0]]
 
 [[part.action]]
-type = "box"
-block = "vanity"
-mode = "solid"
-from = [0, 0, 0]
-to = [1, 1, 1]
+type = "points"
+block = "minecraft:water_cauldron[level=3]"
+at = [[1, 0, 0]]
 
+# 水龙头：水盆上方墙面的拉杆 / 铁按钮
 [[part.action]]
-type = "plane"
-block = "mirror"
-axis = "z"
-mode = "solid"
-from = [0, 2, 0]
-to = [1, 3, 0]
+type = "points"
+block = "minecraft:lever[face=wall,facing=south,powered=false]"
+at = [[1, 1, 0]]
 
+# 镜子：墙面一块玻璃（与墙平齐），上方一盏小灯
 [[part.action]]
-type = "plane"
-block = "shower_glass"
-axis = "x"
-mode = "outline"
-from = [4, 1, 1]
-to = [4, 3, 4]
+type = "points"
+block = "minecraft:light_gray_stained_glass"
+at = [[1, 2, -1]]
 ```
+- 拉杆贴在它北侧那格的墙上，`[1,1,0]` 的北面 `[1,1,-1]` 必须是实心墙。
+- 柜门：前面一格放打开的 `*_trapdoor[facing=south,open=true]`（贴北边缘）。
 
-## 2) 现代马桶
+## 2) 浴缸（2×1，嵌地或落地）
 ```toml
 [[part]]
 name = "bathroom_2"
 priority = 0
 
 [[part.action]]
-type = "points"
-block = "toilet_base"
-at = [[0, 0, 0]]
+type = "box"
+block = "minecraft:smooth_quartz"
+from = [0, 0, 0]
+to = [3, 0, 2]
 
 [[part.action]]
-type = "points"
-block = "toilet_seat"
-at = [[0, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "toilet_tank"
-at = [[0, 1, -1]]
-
-[[part.action]]
-type = "points"
-block = "flush_button"
-at = [[0, 0, 1]]
+type = "line"
+block = "minecraft:water[level=0]"
+from = [1, 0, 1]
+to = [2, 0, 1]
 ```
+四周一圈石英边，中间 2 格水源；边沿想更薄，就把边换成 `smooth_quartz_slab[type=bottom]`，水的高度保持在格内。水源会流到相邻的空气格，边一定要封闭，写完看有没有外溢。`waterlogged` 的半砖也可以当浅水台。
 
-## 3) 简约马桶
+## 3) 淋浴间
+地面一格 `*_trapdoor[half=bottom,open=false]`（铁活板门像地漏格栅），上方 3 格处墙上一个 `tripwire_hook` 或 `lightning_rod[facing=down]` 当花洒；侧面两格高玻璃板（检查连接状态，见 `support-rules.md`）。
+
+## 4) 马桶
 ```toml
 [[part]]
 name = "bathroom_3"
@@ -83,278 +70,25 @@ priority = 0
 
 [[part.action]]
 type = "points"
-block = "toilet_body"
+block = "minecraft:quartz_stairs[facing=north,half=bottom]"
 at = [[0, 0, 0]]
 
 [[part.action]]
 type = "points"
-block = "toilet_bowl"
-at = [[0, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "tank"
-at = [[0, 1, -1]]
+block = "minecraft:quartz_slab[type=bottom]"
+at = [[0, 0, -1]]
 ```
+靠背是水箱（后面一格），座面是楼梯。也可以用 `hopper` + 上方活板门做更写实的版本。
 
-## 4) 现代浴缸
-```toml
-[[part]]
-name = "bathroom_4"
-priority = 0
+## 5) 毛巾架与收纳
+- 毛巾：墙上挂一面浅色或条纹 `*_wall_banner`（背后要有实心墙）。地毯不能贴墙，别拿地毯当毛巾。
+- 小储物：木桶或 `decorated_pot` 放在浴缸端头。
 
-[[part.action]]
-type = "box"
-block = "tub_shell"
-mode = "solid"
-from = [0, 0, 0]
-to = [1, 1, 3]
+## 组织
+- 卫生间 3×4 足够：门开在短边，洗手台对门，浴缸或淋浴在最里面。
+- 地面换成浅色材料（`calcite`、`white_concrete`、`smooth_quartz`、`diorite`），墙面下半部 1 格换瓷砖色，做出“墙裙”。
+- 照明：天花一盏，镜子上方一盏；用 `end_rod` 或 `sea_lantern` 读成冷白光。
 
-[[part.action]]
-type = "box"
-block = "tub_water"
-mode = "solid"
-from = [0, 0, 1]
-to = [1, 0, 2]
-
-[[part.action]]
-type = "points"
-block = "faucet"
-at = [[1, 2, 0]]
-```
-
-## 5) 爪足浴缸（复古）
-```toml
-[[part]]
-name = "bathroom_5"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "tub_body"
-mode = "solid"
-from = [0, 1, 0]
-to = [1, 1, 3]
-
-[[part.action]]
-type = "points"
-block = "claw_foot"
-at = [[0, 0, 0], [1, 0, 0], [0, 0, 3], [1, 0, 3]]
-
-[[part.action]]
-type = "points"
-block = "tub_water"
-at = [[0, 1, 1], [1, 1, 1], [0, 1, 2], [1, 1, 2]]
-```
-
-## 6) 现代淋浴间
-```toml
-[[part]]
-name = "bathroom_6"
-priority = 0
-
-[[part.action]]
-type = "plane"
-block = "shower_base"
-axis = "y"
-mode = "solid"
-from = [0, 0, 0]
-to = [1, 0, 1]
-
-[[part.action]]
-type = "plane"
-block = "glass_wall"
-axis = "x"
-mode = "solid"
-from = [0, 1, 0]
-to = [0, 3, 1]
-
-[[part.action]]
-type = "plane"
-block = "glass_wall"
-axis = "z"
-mode = "solid"
-from = [0, 1, 0]
-to = [1, 3, 0]
-
-[[part.action]]
-type = "points"
-block = "shower_head"
-at = [[1, 3, 1]]
-
-[[part.action]]
-type = "line"
-block = "shower_pipe"
-from = [1, 1, 1]
-to = [1, 3, 1]
-```
-
-## 7) 现代洗手台
-```toml
-[[part]]
-name = "bathroom_7"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "counter_top"
-from = [0, 1, 0]
-to = [2, 1, 0]
-
-[[part.action]]
-type = "points"
-block = "sink"
-at = [[1, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "faucet"
-at = [[1, 2, -1]]
-
-[[part.action]]
-type = "plane"
-block = "mirror"
-axis = "z"
-mode = "solid"
-from = [0, 2, -1]
-to = [2, 4, -1]
-```
-
-## 8) 双人洗手台
-```toml
-[[part]]
-name = "bathroom_8"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "counter_top"
-from = [0, 1, 0]
-to = [4, 1, 0]
-
-[[part.action]]
-type = "points"
-block = "sink"
-at = [[1, 1, 0], [3, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "faucet"
-at = [[1, 2, -1], [3, 2, -1]]
-
-[[part.action]]
-type = "plane"
-block = "mirror"
-axis = "z"
-mode = "solid"
-from = [0, 2, -1]
-to = [4, 4, -1]
-```
-
-## 9) 毛巾架 + 镜柜
-```toml
-[[part]]
-name = "bathroom_9"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "towel_bar"
-from = [0, 2, 0]
-to = [2, 2, 0]
-
-[[part.action]]
-type = "points"
-block = "towel"
-at = [[1, 1, 0]]
-
-[[part.action]]
-type = "plane"
-block = "mirror_cabinet"
-axis = "z"
-mode = "solid"
-from = [3, 2, 0]
-to = [5, 4, 0]
-
-[[part.action]]
-type = "box"
-block = "cabinet_back"
-mode = "solid"
-from = [3, 2, -1]
-to = [5, 4, -1]
-```
-
-## 10) 卫浴配件组合
-```toml
-[[part]]
-name = "bathroom_10"
-priority = 0
-
-[[part.action]]
-type = "points"
-block = "toilet_paper"
-at = [[0, 1, 0]]
-
-[[part.action]]
-type = "points"
-block = "brush_holder"
-at = [[0, 0, 1]]
-
-[[part.action]]
-type = "points"
-block = "soap_dish"
-at = [[2, 2, 0]]
-```
-
-## 11) 按摩浴缸
-```toml
-[[part]]
-name = "bathroom_11"
-priority = 0
-
-[[part.action]]
-type = "box"
-block = "jacuzzi_body"
-mode = "solid"
-from = [0, 0, 0]
-to = [3, 1, 3]
-
-[[part.action]]
-type = "box"
-block = "jacuzzi_water"
-mode = "solid"
-from = [1, 0, 1]
-to = [2, 0, 2]
-
-[[part.action]]
-type = "points"
-block = "jacuzzi_light"
-at = [[0, 1, 0], [3, 1, 0], [0, 1, 3], [3, 1, 3]]
-```
-
-## 12) 浴帘
-```toml
-[[part]]
-name = "bathroom_12"
-priority = 0
-
-[[part.action]]
-type = "line"
-block = "curtain_rod"
-from = [0, 4, 0]
-to = [3, 4, 0]
-
-[[part.action]]
-type = "plane"
-block = "curtain"
-axis = "z"
-mode = "solid"
-from = [0, 1, 0]
-to = [3, 3, 0]
-```
-
-## 推荐 block key
-- 洁具：`toilet_base`, `toilet_seat`, `tub_shell`, `sink`, `shower_head`
-- 台面/柜：`counter_top`, `vanity`, `mirror`, `mirror_cabinet`
-- 玻璃：`shower_glass`, `glass_wall`
-- 配件：`faucet`, `towel_bar`, `towel`, `toilet_paper`, `curtain`
+## 检查
+- 水不外溢，所有水源都被方块围住。
+- 墙面附着物（拉杆、旗帜、按钮）背后是实心墙。

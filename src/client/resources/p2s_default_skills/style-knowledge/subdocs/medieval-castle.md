@@ -15,7 +15,7 @@ description: "城堡防御语汇、体量要素与动作模板。"
 ## 材料与配色
 - 主材：`stone_bricks`, `cobblestone`, `mossy_stone_bricks`
 - 木构：`spruce_planks`, `dark_oak_planks`
-- 金属：`iron_bars`, `chain`
+- 金属：`iron_bars`, `iron_chain`（1.21.9 前为 `chain`）
 - 地面：`gravel`, `cobblestone`
 
 ## 防御构成建议

@@ -253,4 +253,15 @@ class StructureFileTest {
                 () -> StructureFile.read(new ByteArrayInputStream(nbt(root, true)), "old.schematic"));
         assertTrue(ex.getMessage().contains("MCEdit"), ex.getMessage());
     }
+
+    @Test
+    void renamedBlocksResolveBothWaysAndKeepTheirProperties() {
+        assertEquals(Arrays.asList("minecraft:chain"), BlockRenames.alternatives("minecraft:iron_chain"));
+        assertEquals(Arrays.asList("minecraft:iron_chain"), BlockRenames.alternatives("minecraft:chain"));
+        assertEquals(Arrays.asList("minecraft:short_grass"), BlockRenames.alternatives("minecraft:grass"));
+        assertTrue(BlockRenames.alternatives("minecraft:stone").isEmpty());
+        assertEquals("minecraft:iron_chain[axis=y,waterlogged=false]",
+                BlockRenames.withId("minecraft:chain[axis=y,waterlogged=false]", "minecraft:iron_chain"));
+        assertEquals("minecraft:dirt_path", BlockRenames.withId("minecraft:grass_path", "minecraft:dirt_path"));
+    }
 }
