@@ -321,7 +321,7 @@ public final class AgentLoop {
             AgentToolResult result = prepared.tool().execute(prepared.call().id(), prepared.call().arguments(), signal);
             return result == null
                     ? AgentToolResult.error(prepared.call().name(), "empty_result", "Tool returned no result")
-                    : result;
+                    : ToolArguments.annotate(result, ToolArguments.unknownKeys(prepared.tool(), prepared.call().arguments()));
         } catch (AbortSignal.AbortedException ex) {
             return AgentToolResult.error(prepared.call().name(), "aborted", "Tool was cancelled: " + ex.getMessage());
         } catch (InterruptedException ex) {

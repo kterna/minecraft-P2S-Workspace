@@ -184,6 +184,12 @@ final class TransportSupport {
      */
     static final int MAX_IMAGE_MESSAGES = 20;
     static final int IMAGE_DROP_BATCH = 10;
+    /**
+     * Byte backstop: image messages are grouped into consecutive buckets of this many stored bytes, and only
+     * the newest two buckets are sent. The boundary only moves when a new bucket starts, so a screenshot-heavy
+     * session re-uploads at most about twice this much per request and still breaks the cache rarely.
+     */
+    static final long IMAGE_BYTE_BUCKET = 2L * 1024 * 1024;
 
     static java.util.Set<Integer> activeImageMessageIndices(List<AgentMessage> messages) {
         java.util.Set<Integer> active = new java.util.HashSet<>();
@@ -200,8 +206,35 @@ final class TransportSupport {
         }
         int drop = Math.max(0, withImages.size() - MAX_IMAGE_MESSAGES);
         drop -= drop % IMAGE_DROP_BATCH;
+        drop = Math.max(drop, byteBucketDrop(messages, withImages));
         active.addAll(withImages.subList(drop, withImages.size()));
         return active;
+    }
+
+    /** Number of oldest image messages outside the newest two {@link #IMAGE_BYTE_BUCKET} buckets. */
+    private static int byteBucketDrop(List<AgentMessage> messages, List<Integer> withImages) {
+        long[] bucketOf = new long[withImages.size()];
+        long cumulative = 0;
+        for (int k = 0; k < withImages.size(); k++) {
+            bucketOf[k] = cumulative / IMAGE_BYTE_BUCKET;
+            AgentMessage m = messages.get(withImages.get(k));
+            List<AgentMessage.ImageRef> refs = m instanceof AgentMessage.User
+                    ? ((AgentMessage.User) m).images() : ((AgentMessage.ToolResult) m).images();
+            for (AgentMessage.ImageRef ref : refs) {
+                if (ref != null) {
+                    cumulative += Math.max(0, ref.sizeBytes());
+                }
+            }
+        }
+        if (withImages.isEmpty()) {
+            return 0;
+        }
+        long keepFrom = bucketOf[withImages.size() - 1] - 1;
+        int drop = 0;
+        while (drop < withImages.size() - 1 && bucketOf[drop] < keepFrom) {
+            drop++;
+        }
+        return drop;
     }
 
     static List<AgentMessage.ImageRef> hydrateImages(List<AgentMessage.ImageRef> refs) {

@@ -143,4 +143,28 @@ class MultimodalTransportTest {
             assertTrue(json.contains("B64_img_" + i + "_"));
         }
     }
+
+    @Test
+    void byteBackstopKeepsOnlyTheNewestTwoBucketsAndMovesRarely() {
+        long mb = 1024 * 1024;
+        // 1 MB screenshots: buckets of 2 MB hold two each.
+        java.util.function.IntFunction<List<AgentMessage>> history = n -> {
+            List<AgentMessage> out = new ArrayList<>();
+            for (int i = 0; i < n; i++) {
+                out.add(AgentMessage.User.of("shot " + i, P2SBackport.listOf(
+                        new AgentMessage.ImageRef("img_" + i, "image/jpeg", 1400, 1050, mb, "agent", "", ""))));
+            }
+            return out;
+        };
+        assertEquals(4, TransportSupport.activeImageMessageIndices(history.apply(4)).size(), "4 MB fits two buckets");
+        java.util.Set<Integer> five = TransportSupport.activeImageMessageIndices(history.apply(5));
+        assertEquals(3, five.size());
+        assertFalse(five.contains(0));
+        assertFalse(five.contains(1));
+        // The sixth screenshot lands in the same bucket, so the cut does not move (cached prefix kept).
+        java.util.Set<Integer> six = TransportSupport.activeImageMessageIndices(history.apply(6));
+        assertEquals(4, six.size());
+        assertFalse(six.contains(1));
+        assertTrue(six.contains(2));
+    }
 }

@@ -24,7 +24,7 @@ public final class AuditScript {
     public static final String CHECK_PREFIX = "subdocs/check-";
     public static final long TIMEOUT_MS = 60_000L;
     public static final int MAX_OUTPUT_CHARS = 100_000;
-    private static final Pattern LINE = Pattern.compile("\\(line (\\d+)\\)");
+    private static final Pattern LINE = Pattern.compile("\\(line (\\d+)(, column \\d+)?\\)");
 
     private AuditScript() {
     }
@@ -67,7 +67,8 @@ public final class AuditScript {
                 String replacement = m.group(0);
                 for (int i = names.size() - 1; i >= 0; i--) {
                     if (line >= firstLines.get(i)) {
-                        replacement = "(" + names.get(i) + " line " + (line - firstLines.get(i) + 1) + ")";
+                        replacement = "(" + names.get(i) + " line " + (line - firstLines.get(i) + 1)
+                                + (m.group(2) == null ? "" : m.group(2)) + ")";
                         break;
                     }
                 }

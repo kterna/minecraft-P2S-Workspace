@@ -92,6 +92,58 @@ class ScriptSandboxTest {
     }
 
     @Test
+    void syntaxErrorsPointAtTheColumnAndExplainUnsupportedSpread() {
+        ScriptSandbox.Result arrowRest = run("const c=[]; const add=(...a)=>a.forEach(q=>c.push(q)); add(1,2); return c.length;");
+        assertFalse(arrowRest.ok());
+        assertTrue(arrowRest.error().contains("column"), arrowRest.error());
+        assertTrue(arrowRest.error().contains("<-- HERE"), arrowRest.error());
+        assertFalse(arrowRest.error().contains("(function(){"), "the sandbox wrapper must not leak into the snippet");
+        assertTrue(arrowRest.error().contains("function (...args)"), arrowRest.error());
+
+        ScriptSandbox.Result spreadCall = run("const c=[]; c.push(...[1,2]); return c.length;");
+        assertFalse(spreadCall.ok());
+        assertTrue(spreadCall.error().contains(".apply(null, args)"), spreadCall.error());
+
+        // Rest parameters on function expressions stay supported (array spread needs the modern Rhino tier).
+        ScriptSandbox.Result fine = run("const f=function(...a){return a.length}; return 'n' + f(1,2);");
+        assertTrue(fine.ok(), fine.error());
+        assertEquals("n2", fine.output());
+    }
+
+    @Test
+    void undeclaredToolArgumentsAreReportedNotSilentlyDropped() {
+        AgentTool closed = new AgentTool() {
+            @Override
+            public String name() {
+                return "save";
+            }
+
+            @Override
+            public JsonObject declaration() {
+                return com.p2s.P2SJson.parse("{\"type\":\"function\",\"function\":{\"name\":\"save\",\"parameters\":"
+                        + "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"additionalProperties\":false}}}")
+                        .getAsJsonObject();
+            }
+
+            @Override
+            public AgentToolResult execute(String id, JsonObject args, AbortSignal signal) {
+                JsonObject payload = new JsonObject();
+                payload.addProperty("ok", true);
+                return AgentToolResult.of(payload);
+            }
+        };
+        ScriptSandbox.Result result = ScriptSandbox.run(
+                "return tools.save({id: 'a', front_facing: 'south'}).ignored_arguments.join(',');",
+                com.p2s.P2SBackport.listOf(closed), fs, new HashMap<>(), AbortSignal.create(), pool,
+                ScriptSandbox.Options.defaults());
+        assertTrue(result.ok(), result.error());
+        assertEquals("front_facing", result.output());
+        assertTrue(result.console().contains("ignored unknown argument(s): front_facing"), result.console());
+        assertTrue(com.p2s.agent.core.ToolArguments.unknownKeys(closed, com.p2s.P2SJson.parse("{\"id\":\"a\"}")
+                .getAsJsonObject()).isEmpty());
+    }
+
+    @Test
     void toolFailuresAreCatchableErrors() {
         ScriptSandbox.Result caught = run("try { tools.fail({}) } catch (e) { return 'caught: ' + e.message }");
         assertEquals("caught: fail: boom", caught.output());

@@ -1196,8 +1196,12 @@ final class AgentToolsV2 {
             if (serverRes.has("action_count")) payload.add("action_count", serverRes.get("action_count"));
             if (serverRes.has("palette")) payload.add("palette", serverRes.get("palette"));
             if (serverRes.has("id_note")) payload.add("id_note", serverRes.get("id_note"));
-            payload.addProperty("note", "Saved to Prefab Library; reuse anytime with place_prefab. front_facing is not "
-                    + "inferred; edit the prefab header to declare it if the module has a front side.");
+            if (serverRes.has("anchor")) payload.add("anchor", serverRes.get("anchor"));
+            if (serverRes.has("front_facing")) payload.add("front_facing", serverRes.get("front_facing"));
+            payload.addProperty("note", serverRes.has("front_facing")
+                    ? "Saved to Prefab Library; reuse anytime with place_prefab."
+                    : "Saved to Prefab Library; reuse anytime with place_prefab. No front_facing was given; pass it when "
+                    + "the module has a front side.");
             return payload;
         } catch (RuntimeException ex) {
             return error("extract_prefab", ex.getMessage());

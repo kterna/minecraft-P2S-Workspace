@@ -185,7 +185,7 @@ public final class ProjectPersistence {
             stripHistory(json);
             tempProjectFile = projectFile.resolveSibling(projectFile.getFileName().toString() + ".tmp-" + UUID.randomUUID());
             P2SBackport.writeString(tempProjectFile, GSON.toJson(json));
-            Files.move(tempProjectFile, projectFile, StandardCopyOption.REPLACE_EXISTING);
+            moveReplacing(tempProjectFile, projectFile);
             tempProjectFile = null;
         } catch (Exception e) {
             if (tempProjectFile != null) {
@@ -194,8 +194,9 @@ public final class ProjectPersistence {
                 } catch (Exception ignored) {
                 }
             }
-            P2SMod.LOGGER.warn("Failed saving project {}: {}", project.id, e.getMessage());
-            throw new IllegalStateException("Failed saving project " + project.id + ": " + e.getMessage(), e);
+            String reason = e.getClass().getSimpleName() + ": " + e.getMessage();
+            P2SMod.LOGGER.warn("Failed saving project {}: {}", project.id, reason);
+            throw new IllegalStateException("Failed saving project " + project.id + ": " + reason, e);
         }
         updateIndex(project);
     }
@@ -322,7 +323,7 @@ public final class ProjectPersistence {
             try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(temp))) {
                 out.write(GSON.toJson(root).getBytes(StandardCharsets.UTF_8));
             }
-            Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            moveReplacing(temp, path);
             temp = null;
         } finally {
             if (temp != null) {
@@ -532,9 +533,9 @@ public final class ProjectPersistence {
             }
             if (Files.exists(root)) {
                 backup = root.resolveSibling(root.getFileName().toString() + ".bak-" + UUID.randomUUID());
-                Files.move(root, backup, StandardCopyOption.REPLACE_EXISTING);
+                moveReplacing(root, backup);
             }
-            Files.move(staging, root, StandardCopyOption.REPLACE_EXISTING);
+            moveReplacing(staging, root);
             staging = null;
             if (backup != null) {
                 try {
@@ -546,7 +547,7 @@ public final class ProjectPersistence {
         } catch (IOException | RuntimeException e) {
             if (backup != null && Files.exists(backup) && !Files.exists(root)) {
                 try {
-                    Files.move(backup, root, StandardCopyOption.REPLACE_EXISTING);
+                    moveReplacing(backup, root);
                 } catch (Exception ignored) {
                 }
             }
@@ -557,6 +558,34 @@ public final class ProjectPersistence {
                     deleteDirectoryRecursively(staging);
                 } catch (Exception ignored) {
                 }
+            }
+        }
+    }
+
+    /**
+     * {@code Files.move} with REPLACE_EXISTING, retried briefly: on Windows a rename fails with
+     * AccessDeniedException while antivirus or the search indexer still holds a handle on a file that
+     * was written a moment ago, which made rapid consecutive saves (e.g. several place_prefab calls in
+     * one script) fail at random.
+     */
+    static void moveReplacing(Path source, Path target) throws IOException {
+        long delayMillis = 40;
+        for (int attempt = 1; ; attempt++) {
+            try {
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            } catch (java.nio.file.FileSystemException e) {
+                if (attempt >= 6 || e instanceof java.nio.file.NoSuchFileException
+                        || e instanceof java.nio.file.DirectoryNotEmptyException) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(delayMillis);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+                delayMillis *= 2;
             }
         }
     }

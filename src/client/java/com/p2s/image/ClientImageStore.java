@@ -46,7 +46,11 @@ public final class ClientImageStore {
     public static final int MAX_RAW_BYTES = 8 * 1024 * 1024;
     public static final int MAX_DECODE_DIMENSION = 4096;
     public static final int DEFAULT_MAX_EDGE = 1024;
-    private static final int JPEG_FALLBACK_BYTES = 600 * 1024;
+    /**
+     * Opaque images above this size are re-encoded as JPEG when that saves at least a quarter: screenshots are
+     * resent with every request while they stay in context, and PNG renders of terrain are often 3x larger.
+     */
+    private static final int JPEG_FALLBACK_BYTES = 160 * 1024;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     public static final class DecodedPixels {
@@ -309,7 +313,7 @@ public final class ClientImageStore {
         String ext = "png";
         if (!hasAlpha && encoded.length > JPEG_FALLBACK_BYTES) {
             byte[] jpeg = encodeJpeg(normalized, 0.86f);
-            if (jpeg.length < encoded.length) {
+            if (jpeg.length < encoded.length * 3L / 4) {
                 encoded = jpeg;
                 mime = "image/jpeg";
                 ext = "jpg";

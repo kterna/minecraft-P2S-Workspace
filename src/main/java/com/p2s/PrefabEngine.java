@@ -616,8 +616,30 @@ public final class PrefabEngine {
         prefab.meta.tags = tags;
         prefab.meta.size = new int[]{sx, sy, sz};
         prefab.meta.anchor = new int[]{sx / 2, 0, sz / 2};
-        // front_facing is author-declared; extraction cannot infer it, so it is omitted from the header.
+        if (args != null && args.has("anchor") && args.get("anchor").isJsonArray()) {
+            JsonArray anchor = args.getAsJsonArray("anchor");
+            if (anchor.size() != 3) {
+                return error("extract_prefab", "anchor must be [x, y, z] relative to the box minimum corner");
+            }
+            int ax = anchor.get(0).getAsInt();
+            int ay = anchor.get(1).getAsInt();
+            int az = anchor.get(2).getAsInt();
+            if (ax < 0 || ay < 0 || az < 0 || ax >= sx || ay >= sy || az >= sz) {
+                return error("extract_prefab", "anchor [" + ax + ", " + ay + ", " + az + "] lies outside the "
+                        + sx + "x" + sy + "x" + sz + " box; use coordinates relative to its minimum corner");
+            }
+            prefab.meta.anchor = new int[]{ax, ay, az};
+        }
+        // front_facing cannot be inferred from the world; it is written only when the caller declares it.
         prefab.meta.frontFacing = "";
+        String facing = args != null && args.has("front_facing") && !args.get("front_facing").isJsonNull()
+                ? args.get("front_facing").getAsString().trim().toLowerCase(java.util.Locale.ROOT) : "";
+        if (!facing.isEmpty()) {
+            if (!facing.equals("north") && !facing.equals("south") && !facing.equals("east") && !facing.equals("west")) {
+                return error("extract_prefab", "front_facing must be north, south, east or west");
+            }
+            prefab.meta.frontFacing = facing;
+        }
         prefab.meta.description = description;
         prefab.palette = semanticPalette;
         prefab.parts = rewrittenParts;
@@ -643,8 +665,12 @@ public final class PrefabEngine {
         if (!P2SBackport.isBlank(idRes.note)) {
             out.addProperty("id_note", idRes.note);
         }
-        out.addProperty("front_facing_note",
-                "front_facing is not inferred from the world; declare it in the [prefab] header if the module has a front side.");
+        if (prefab.meta.frontFacing.isEmpty()) {
+            out.addProperty("front_facing_note",
+                    "front_facing was not given and is not inferred; pass front_facing if the module has a front side.");
+        } else {
+            out.addProperty("front_facing", prefab.meta.frontFacing);
+        }
         return out;
     }
 

@@ -406,7 +406,9 @@ public final class ScriptSandbox {
             return state.result(false, stop.getMessage(), started, options);
         } catch (JavaScriptException ex) {
             return state.result(false, describeJsError(ex), started, options);
-        } catch (EcmaError | EvaluatorException ex) {
+        } catch (EvaluatorException ex) {
+            return state.result(false, describeSyntaxError(ex, source), started, options);
+        } catch (EcmaError ex) {
             return state.result(false, ex.details() + location(ex), started, options);
         } catch (RhinoException ex) {
             return state.result(false, ex.getMessage(), started, options);
@@ -478,6 +480,45 @@ public final class ScriptSandbox {
     }
 
     /** " (line N)" for the agent's script, " (skills/.../parts.js line N)" when the error is inside a library. */
+    private static final String SCRIPT_WRAP_OPEN = "(function(){ ";
+
+    /**
+     * Compile errors carry Rhino's bare (often localized) message and only a line number, and generated
+     * scripts are usually one long line, so add the column, the code around it, and a hint for the
+     * ES2015+ syntax Rhino rejects.
+     */
+    static String describeSyntaxError(EvaluatorException ex, String source) {
+        StringBuilder sb = new StringBuilder(ex.details());
+        int line = ex.lineNumber();
+        int column = ex.columnNumber();
+        String lineSource = ex.lineSource();
+        boolean userScript = ex.sourceName() == null || ex.sourceName().isEmpty() || "script".equals(ex.sourceName());
+        if (userScript && line == 1 && lineSource != null && lineSource.startsWith(SCRIPT_WRAP_OPEN)) {
+            lineSource = lineSource.substring(SCRIPT_WRAP_OPEN.length());
+            column = Math.max(0, column - SCRIPT_WRAP_OPEN.length());
+        }
+        sb.append(userScript ? " (line " + line : " (" + ex.sourceName() + " line " + line);
+        if (column > 0) {
+            sb.append(", column ").append(column);
+        }
+        sb.append(')');
+        if (lineSource != null && !lineSource.trim().isEmpty()) {
+            int at = Math.max(0, Math.min(lineSource.length(), column - 1));
+            int from = Math.max(0, at - 60);
+            int to = Math.min(lineSource.length(), at + 20);
+            sb.append("\nnear: ").append(from > 0 ? "…" : "").append(lineSource, from, at).append(" <-- HERE ")
+                    .append(lineSource, at, to).append(to < lineSource.length() ? "…" : "");
+        }
+        String text = source == null ? "" : source;
+        if (java.util.regex.Pattern.compile("\\.\\.\\.\\s*[A-Za-z_$][\\w$]*\\s*\\)\\s*=>").matcher(text).find()) {
+            sb.append("\nhint: Rhino does not accept ...rest parameters on arrow functions; write function (...args) { } instead.");
+        } else if (java.util.regex.Pattern.compile(
+                "(?<!function\\s)(?<![\\w$])(?!function\\b)[A-Za-z_$][\\w$]*\\s*\\(([^()]*,)?\\s*\\.\\.\\.").matcher(text).find()) {
+            sb.append("\nhint: Rhino does not accept f(...args) spread calls; use f.apply(null, args) or pass the array.");
+        }
+        return sb.toString();
+    }
+
     private static String location(RhinoException ex) {
         String source = ex.sourceName();
         if (source == null || source.isEmpty() || "script".equals(source)) {
@@ -845,6 +886,13 @@ public final class ScriptSandbox {
                 throw new StopSignal(abortedReason(toolSignal));
             }
             JsonObject payload = result.content();
+            java.util.List<String> ignored = com.p2s.agent.core.ToolArguments.unknownKeys(tool, args);
+            if (!ignored.isEmpty()) {
+                com.p2s.agent.core.ToolArguments.annotate(payload, ignored);
+                synchronized (console) {
+                    console.add("[warning] " + name + " ignored unknown argument(s): " + String.join(", ", ignored));
+                }
+            }
             if (result.isError()) {
                 String message = payload.has("error") ? payload.get("error").getAsString() : "failed";
                 record(name, false, message, started);
