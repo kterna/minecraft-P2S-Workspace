@@ -225,6 +225,24 @@ public final class ToolCatalogV2 {
                         + "  \"replace_existing\":{\"type\":\"boolean\",\"description\":\"Allow an explicit part_name to replace the existing part of that name. Default false.\"},\n"
                         + "  \"priority\":{\"type\":\"integer\",\"description\":\"Optional part priority (default 20).\"}},\n"
                         + " \"required\":[\"id\",\"target_path\",\"at\"],\"additionalProperties\":false}");
+        add(tools, "list_structures", true, com.p2s.P2SBackport.setOf(),
+                "List structure files that import_structure can read: schematics the player put in config/p2s_schematics/ (.litematic, .schem, .nbt; ids like files:houses/cottage.litematic) and the vanilla structure templates shipped in the running game (ids like vanilla:village/plains/houses/plains_small_house_1, also ancient_city, trail_ruins, bastion, igloo, shipwreck ...). Use these as reference material for harvesting detailed components.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"source\":{\"type\":\"string\",\"enum\":[\"all\",\"files\",\"vanilla\"],\"description\":\"Which source to list. Default all.\"},\n"
+                        + "  \"query\":{\"type\":\"string\",\"description\":\"Case-insensitive substring filter on the id, e.g. village/taiga or house.\"},\n"
+                        + "  \"limit\":{\"type\":\"integer\",\"description\":\"Max entries (default 200, max 2000).\"}},\n"
+                        + " \"additionalProperties\":false}");
+        add(tools, "import_structure", true, com.p2s.P2SBackport.setOf(Effect.PROJECT_STATE),
+                "Read a structure file (an id from list_structures) and either describe it (info_only) or write it as a workspace TOML file, which applies it to the world like any workspace file, so you can capture_build_view it and extract_prefab the well-made details. Palette keys are named after the blocks; one [[part]] per Y layer. Blocks this Minecraft version does not know are skipped and reported; entities (item frames, armor stands, paintings) and block-entity contents (chest items, sign text) are not imported. Pick an empty area first (inspect_world); a large source can be cropped with from/to.",
+                "{\"type\":\"object\",\"properties\":{\n"
+                        + "  \"id\":{\"type\":\"string\",\"description\":\"Structure id from list_structures (files:... or vanilla:...).\"},\n"
+                        + "  \"info_only\":{\"type\":\"boolean\",\"description\":\"Only report size, block counts, entities and unknown blocks; write nothing. Default false.\"},\n"
+                        + "  \"target_path\":{\"type\":\"string\",\"description\":\"Workspace TOML path to create, e.g. workspace/ref-taiga-house.toml. Required unless info_only.\"},\n"
+                        + "  \"at\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Workspace-relative [x, y, z] of the imported box's minimum corner. Default [0, 0, 0].\"},\n"
+                        + "  \"from\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional structure-local [x, y, z] crop start (inclusive).\"},\n"
+                        + "  \"to\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"description\":\"Optional structure-local [x, y, z] crop end (inclusive).\"},\n"
+                        + "  \"replace\":{\"type\":\"boolean\",\"description\":\"Overwrite target_path if it exists. Default false.\"}},\n"
+                        + " \"required\":[\"id\"],\"additionalProperties\":false}");
         tools.put("search_block_ids", ToolCatalog.find("search_block_ids"));
         add(tools, "describe_block_state", true, com.p2s.P2SBackport.setOf(),
                 "Inspect exact BlockState properties, allowed values, defaults, and parse validity for one or more blocks in the running Minecraft version. Always query before guessing unfamiliar blockstate properties (e.g. wall connections, stair half/shape, door hinge, log axis, waterlogged). Supports single 'block' or array 'blocks'.",

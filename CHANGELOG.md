@@ -36,6 +36,7 @@
 - **方案表确认（`confirm_variants`）**：批量建多栋建筑前，Agent 发出可编辑的方案表（标题、1～8 列、1～30 行、可选说明），回合暂停；玩家可就地改单元格（Enter 确认、Tab 跳下一格、Esc 取消）、删行、写补充说明后「确认开工」或「取消」，Agent 收到确认后的 Markdown 表（注明保留和改动的行数）并只建这些行。方案表随会话保存，重开游戏后仍可确认；经典聊天界面的选项弹窗同样可用。
 - **参考图对比卡（`report_comparison`）**：照参考图建造时，Agent 在 `capture_build_view` 后报告最要紧的 1～3 处差异；聊天中并排显示参考图与实景截图并编号列出差异，点击图片放大。用户粘贴的图片现在会把图片 id 附给模型，`generate_reference_image` 的图生图也能直接引用。
 - **脚本构件库 `parts.*`**：每次 `script` 运行前加载 `component-library/subdocs/parts.js` 及玩家/Agent 自建的 `parts-*.js`，提供 `gableRoof`、`hipRoof`、`window`、`door`、`wallWithOpenings`、`stairs`、`chimney`、`floor`、`pillars` 等返回动作数组的函数。加载失败的文件只跳过并在输出中警告；构件内部报错会标出所在文件和行号。旧安装的 `component-library/SKILL.md` 自动升级为含 `parts.*` 说明的新版。
+- **参考建筑导入（`list_structures` / `import_structure`）**：读取 `config/p2s_schematics/` 里的 `.litematic`、`.schem`（Sponge v1–v3）、`.nbt`，以及游戏自带的原版结构模板（`vanilla:village/...`、古城、试炼遗迹等，兼容 1.21 前后两种模板字段）。可只看信息，也可导入成工作区文件：每层一个部件，同种方块合并成方框；当前版本没有的方块会跳过并列出，缺的属性会自动去掉。导入后 Agent 可以挑出做工好的细节，用 `extract_prefab` 存成组件。新增技能子文档 `component-library/subdocs/harvest-from-structures.md` 说明收割流程：先 `info_only` 查看，近景拍照，用 `confirm_variants` 请玩家挑选后再提取，并注明来源。解析器是纯 Java 实现，不依赖各版本的 NBT API。
 - **请求体积**：自检截图超过 160 KB 且 JPEG 能省下四分之一以上时改存 JPEG；历史图片在按条数（20 条）兜底之外再按体积分桶（每桶 2 MB，只发送最近两桶），截图多的长会话不再每轮重传 4～5 MB。
 - **`extract_prefab` 支持 `front_facing` 与 `anchor`**：之前传入的正面朝向会被静默丢弃、锚点固定为底面中心；现在都会写进预制件头部，锚点超出范围会报错。
 - **未声明的工具参数会被指出**：工具调用（含脚本内 `tools.*`）带了 schema 里没有的参数时，结果附带 `ignored_arguments`，脚本控制台也会给出警告，不再静默忽略。

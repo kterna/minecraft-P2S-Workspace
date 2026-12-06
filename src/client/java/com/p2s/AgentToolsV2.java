@@ -195,6 +195,8 @@ final class AgentToolsV2 {
                 .register("read_prefab", call -> readPrefab(args(call)))
                 .register("extract_prefab", call -> extractPrefab(host, args(call)))
                 .register("place_prefab", call -> placePrefab(host, args(call)))
+                .register("list_structures", call -> listStructures(args(call)))
+                .register("import_structure", call -> importStructure(host, args(call)))
                 .register("capture_world", call -> host.server("capture_world", args(call)))
                 .register("verify_capture_equivalence", call -> host.server("verify_capture_equivalence", args(call)))
                 .register("commit_capture_refactor", call -> host.server("commit_capture_refactor", args(call)))
@@ -1325,6 +1327,159 @@ final class AgentToolsV2 {
         if (transformed.has("bounds_max")) payload.add("bounds_max", transformed.get("bounds_max"));
         if (transformed.has("warnings")) payload.add("warnings", transformed.get("warnings"));
         return payload;
+    }
+
+    private static JsonObject listStructures(JsonObject args) {
+        String source = str(args, "source");
+        if (P2SBackport.isBlank(source)) source = "all";
+        String query = str(args, "query").toLowerCase(java.util.Locale.ROOT);
+        int limit = Math.max(1, Math.min(2000, integer(args, "limit", 200)));
+        List<String> ids = new ArrayList<>();
+        JsonObject payload = ok("list_structures");
+        if (!"vanilla".equals(source)) {
+            try {
+                ids.addAll(StructureSources.listFiles());
+            } catch (java.io.IOException ex) {
+                payload.addProperty("files_error", ex.getMessage());
+            }
+        }
+        if (!"files".equals(source)) {
+            ids.addAll(StructureSources.listVanilla());
+        }
+        JsonArray out = new JsonArray();
+        int matched = 0;
+        for (String id : ids) {
+            if (!query.isEmpty() && !id.toLowerCase(java.util.Locale.ROOT).contains(query)) continue;
+            matched++;
+            if (out.size() < limit) out.add(id);
+        }
+        payload.add("structures", out);
+        payload.addProperty("matched", matched);
+        payload.addProperty("files_dir", StructureSources.filesRoot().toString());
+        if (matched > out.size()) {
+            payload.addProperty("note", (matched - out.size()) + " more match; narrow query or raise limit.");
+        }
+        return payload;
+    }
+
+    private static int[] triple(JsonObject args, String key) {
+        if (!args.has(key) || !args.get(key).isJsonArray() || args.getAsJsonArray(key).size() != 3) {
+            return null;
+        }
+        JsonArray a = args.getAsJsonArray(key);
+        return new int[]{a.get(0).getAsInt(), a.get(1).getAsInt(), a.get(2).getAsInt()};
+    }
+
+    private static JsonObject importStructure(Host host, JsonObject args) throws VfsException {
+        com.p2s.structure.StructureFile file;
+        try {
+            file = StructureSources.load(str(args, "id"));
+        } catch (java.io.IOException | RuntimeException ex) {
+            return error("import_structure", ex.getMessage());
+        }
+        int[] from = triple(args, "from");
+        int[] to = triple(args, "to");
+        int[] at = triple(args, "at");
+        java.util.Map<String, String> cache = new java.util.HashMap<>();
+        com.p2s.structure.StructureImport.Result converted = com.p2s.structure.StructureImport.convert(
+                file, from, to, at, "layer",
+                state -> {
+                    String resolved = cache.computeIfAbsent(state, s -> {
+                        String r = StructureSources.resolveState(s);
+                        return r == null ? "" : r;
+                    });
+                    return resolved.isEmpty() ? null : resolved;
+                });
+
+        JsonObject payload = ok("import_structure");
+        payload.addProperty("id", str(args, "id"));
+        payload.addProperty("format", file.format);
+        payload.add("source_size", vec(file.sizeX, file.sizeY, file.sizeZ));
+        payload.add("imported_size", vec(converted.size[0], converted.size[1], converted.size[2]));
+        payload.addProperty("imported_blocks", converted.importedBlocks);
+        payload.addProperty("action_count", converted.actionCount);
+        if (!P2SBackport.isBlank(file.name)) payload.addProperty("name", file.name);
+        if (!P2SBackport.isBlank(file.author)) payload.addProperty("author", file.author);
+        if (file.entityCount > 0) {
+            payload.addProperty("entities_not_imported", file.entityCount);
+        }
+        if (file.blockEntityCount > 0) {
+            payload.addProperty("block_entity_contents_not_imported", file.blockEntityCount);
+        }
+        if (!converted.skipped.isEmpty()) {
+            JsonObject skipped = new JsonObject();
+            for (java.util.Map.Entry<String, Integer> e : converted.skipped.entrySet()) {
+                skipped.addProperty(e.getKey(), e.getValue());
+            }
+            payload.add("unknown_blocks_skipped", skipped);
+        }
+        if (!converted.adjusted.isEmpty()) {
+            payload.addProperty("states_adjusted", converted.adjusted.size());
+        }
+        JsonArray notes = new JsonArray();
+        for (String note : file.notes) notes.add(note);
+        if (notes.size() > 0) payload.add("notes", notes);
+
+        // Most used blocks, for a quick read of the material palette.
+        java.util.Map<String, Integer> byBlock = new java.util.HashMap<>();
+        for (int y = 0; y < file.sizeY; y++) {
+            for (int z = 0; z < file.sizeZ; z++) {
+                for (int x = 0; x < file.sizeX; x++) {
+                    int idx = file.cells[file.index(x, y, z)];
+                    if (idx == 0) continue;
+                    String state = file.palette.get(idx);
+                    int bracket = state.indexOf('[');
+                    String base = bracket < 0 ? state : state.substring(0, bracket);
+                    byBlock.merge(base, 1, Integer::sum);
+                }
+            }
+        }
+        List<java.util.Map.Entry<String, Integer>> top = new ArrayList<>(byBlock.entrySet());
+        top.sort((a, b) -> b.getValue() - a.getValue());
+        JsonObject blocks = new JsonObject();
+        for (int i = 0; i < Math.min(30, top.size()); i++) {
+            blocks.addProperty(top.get(i).getKey(), top.get(i).getValue());
+        }
+        payload.add("top_blocks", blocks);
+        payload.addProperty("distinct_blocks", byBlock.size());
+
+        if (bool(args, "info_only")) {
+            payload.addProperty("note", "Nothing written. Call again with target_path (and optionally at/from/to) to import.");
+            return payload;
+        }
+        if (converted.document == null) {
+            return error("import_structure", "Nothing to import: the selected box holds no blocks this version knows");
+        }
+        if (converted.actionCount > com.p2s.structure.StructureImport.MAX_ACTIONS) {
+            return error("import_structure", "The import needs " + converted.actionCount + " actions (max "
+                    + com.p2s.structure.StructureImport.MAX_ACTIONS + " per file); crop it with from/to");
+        }
+        String rawTarget = str(args, "target_path");
+        if (P2SBackport.isBlank(rawTarget)) {
+            return error("import_structure", "target_path is required unless info_only=true");
+        }
+        String wsPath = rawTarget.trim().replace('\\', '/');
+        while (wsPath.startsWith("/")) wsPath = wsPath.substring(1);
+        if (!wsPath.startsWith(VfsPaths.WORKSPACE + "/")) {
+            wsPath = VfsPaths.WORKSPACE + "/" + wsPath;
+        }
+        if (!wsPath.endsWith(".toml")) {
+            wsPath = wsPath + ".toml";
+        }
+        wsPath = VfsPaths.normalize(wsPath, false);
+        ClientVirtualFs fs = fs(host);
+        if (fs.exists(wsPath) && !bool(args, "replace")) {
+            return error("import_structure", wsPath + " already exists; pass replace=true or choose another target_path");
+        }
+        String leaf = wsPath.substring(wsPath.lastIndexOf('/') + 1);
+        converted.document.workspace.name = leaf.endsWith(".toml") ? leaf.substring(0, leaf.length() - 5) : leaf;
+        converted.document.workspace.type = "generated";
+        fs.write(wsPath, WorkspaceTomlCodec.write(converted.document));
+        JsonObject result = applied("import_structure", fs, wsPath);
+        for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : payload.entrySet()) {
+            if (!result.has(e.getKey())) result.add(e.getKey(), e.getValue());
+        }
+        return result;
     }
 
     static JsonObject ok(String tool) {

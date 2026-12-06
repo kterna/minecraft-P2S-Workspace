@@ -65,6 +65,7 @@
 - 圆环、环形结构 → skills/component-library/subdocs/geometry-torus.md
 - 曲线、弧线、拱的离散 → skills/component-library/subdocs/curve-bezier.md
 - 植被、碎石、小装饰的随机散布 → skills/component-library/subdocs/scatter-patterns.md
+- 从下载的存档或原版结构里挑选、提取精致组件（import_structure） → skills/component-library/subdocs/harvest-from-structures.md
 
 ## 室内
 - 布置室内与家具的通用做法 → skills/interior-furniture/SKILL.md

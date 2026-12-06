@@ -69,6 +69,7 @@ P2S Workspace 是一个在 Minecraft 内用对话建造和编辑结构的 Fabric
 - **持久记忆**：分「全局记忆」和「项目记忆」两组，每组显示容量进度。每条记忆显示全文、来源（Agent、我、自动提取）和更新时间，可以直接编辑内容、标签，或在全局和项目之间移动。记忆只放你的偏好和项目事实，建造规则放进 Skills。启用时，每组最近更新的条目（默认全局 16 条、项目 24 条，上限 64）会注入 Agent 提示词；写满后淘汰最久未更新的条目，并告诉你和 Agent 淘汰了哪条。聊天中输入 `/remember <内容>` 可快速添加。
 - **Agent 维护知识**：开启持久记忆时，主 Agent 可以用 `memory_upsert` / `memory_remove` 维护记忆，用 `skill_upsert_subdoc` 把纠错经验写进 Skill 子文档并登记到索引。`skill_upsert_subdoc` 不受持久记忆开关影响。内置子文档只能追加、不能整篇替换；子 Agent 和脚本只能读取。
 - **预制件库**：内置窗、门、屋架、路灯等模块，Agent 可用 `list_prefabs` / `read_prefab` 查找，用 `place_prefab` 放进工作区文件（支持旋转、镜像、`palette_override` 换材质；同一预制件多次放置会自动生成不重名的部件，覆盖已有部件需显式传 `replace_existing`）。`extract_prefab` 可把项目或选区内的现成建筑提取为预制件，保留完整方块状态，可同时声明正面朝向 `front_facing` 和放置锚点 `anchor`；已有 id 需传 `overwrite` 才会覆盖，内置预制件不会被 Agent 覆盖。删除内置预制件只是隐藏，可在知识库中恢复。
+- **参考建筑导入**：把下载的 `.litematic`（Litematica）、`.schem`（WorldEdit / Sponge v1–v3）、`.nbt`（原版结构）放进 `config/p2s_schematics/`，Agent 可用 `list_structures` 查看，用 `import_structure` 先看信息（尺寸、主要材料、实体数、当前版本没有的方块），再导入为工作区文件放进世界，之后挑出做得好的细节用 `extract_prefab` 存成预制件。游戏自带的原版结构模板（村庄房屋、古城、试炼遗迹、堡垒遗迹等）也能直接导入（`vanilla:` 前缀），从玩家自己的游戏里读取。实体（展示框、盔甲架、画）和箱子物品、告示牌文字不会导入；旧版数字 ID 的 MCEdit `.schematic` 不支持。下载的作品请留意原作者的许可，只存入本地库。
 - **组件分类与预览**：「组件」按库中已有分类分组，也可以按名称、分类和标签搜索；编辑组件 TOML 中 `[prefab]` 下的 `category` 即可更改分类。选中组件即可旋转查看预览图（使用原版方块贴图，楼梯、台阶、玻璃板、栅栏、墙、门、活板门、植物等按实际形状绘制），再切换到 TOML 查看源码；TOML 有错时预览区会显示具体错误。内置组件的名称、描述和分类标题跟随游戏语言（中文 / 英文）；你改过名字的内置组件和自定义组件显示 TOML 里的 `name`。
 
 ### 6. 会话恢复与检查点
@@ -134,6 +135,7 @@ Google Gemini、Vertex、Bedrock 等连接的地址、鉴权和各协议支持�
 - `config/p2s_images_v1/`
 - `config/p2s_skills/`（含 `hidden_defaults.json`：被隐藏的内置 Skill）
 - `config/p2s_prefabs/`（含 `hidden_defaults.json`：被隐藏的内置预制件）
+- `config/p2s_schematics/`（放入下载的 `.litematic` / `.schem` / `.nbt` 供 `import_structure` 读取，不会被修改）
 - `config/p2s_storage/`
 
 ## 常见问题

@@ -43,6 +43,9 @@ ws.save('workspace/house.toml', doc);
 - 不要在脚本里把局部变量命名为 `parts`，否则会遮住构件库。
 - 想改某个构件的默认做法：玩家可以直接编辑 `subdocs/parts.js`；Agent 不能改内置脚本，应写 `subdocs/parts-<名字>.js`（`skill_upsert_subdoc`），它在 `parts.js` 之后加载，可新增构件或重新定义同名函数。加载失败的文件会被跳过，并在脚本输出里给出警告。
 
+## 从参考建筑收割组件
+玩家想要精致、细节多的组件，或对现有组件库不满意时，不要凭空堆。先用 `list_structures` / `import_structure` 导入玩家下载的存档或原版结构模板，近看后用 `confirm_variants` 请玩家挑选，再用 `extract_prefab`（带 `front_facing`、`anchor`）提取。完整流程见 `subdocs/harvest-from-structures.md`。
+
 ## 子文档索引
 - `subdocs/box-modes.md`：实心、空壳、四面墙。
 - `subdocs/plane-modes.md`：平面与轮廓面。
@@ -65,6 +68,7 @@ ws.save('workspace/house.toml', doc);
 - `subdocs/hanging-decor.md`：悬挂装饰模板（单点/环形）。
 - `subdocs/roof-poly.md`：多边形/圆锥/穹顶屋顶（`[[part]]` + `geo.cone` / `geo.dome`）。
 - `subdocs/parts.js`：脚本参数化构件库（见上文 `parts.*`）。
+- `subdocs/harvest-from-structures.md`：从存档和原版结构里挑选、提取精致组件。
 
 ## 约束
 - 动作仅使用 `box` / `plane` / `line` / `points`（禁止 `fill` / `frame` / `set`）。
