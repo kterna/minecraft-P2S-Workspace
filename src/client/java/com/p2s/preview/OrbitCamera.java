@@ -36,9 +36,7 @@ public final class OrbitCamera {
 
     public static final double PREVIEW_FOV_DEG = 46.0;
     static final double MIN_DISTANCE = 4.0;
-    /** Baseline zoom-out ceiling; scales dynamically for larger structures so whole builds stay frameable. */
-    static final double DEFAULT_MAX_DISTANCE = 512.0;
-    static final double HARD_MAX_DISTANCE = 1024.0;
+    static final double HARD_MAX_DISTANCE = 4096.0;
 
     private static final float[] ISO_CORNER_YAWS = {135f, -135f, -45f, 45f};
     private static final float[] CARDINAL_YAWS = {180f, 90f, 0f, -90f};
@@ -116,13 +114,64 @@ public final class OrbitCamera {
         preset = Preset.CUSTOM;
     }
 
-    public static void zoom(double wheel) {
-        if (active && wheel != 0) {
-            double steps = Math.max(0.25, Math.min(3.0, Math.abs(wheel)));
-            double factor = wheel > 0 ? Math.pow(0.88, steps) : Math.pow(1.0 / 0.88, steps);
-            distance = Mth.clamp(distance * factor, MIN_DISTANCE, maxZoomDistance());
-            customZoom = true;
+    /**
+     * Middle-drag: slides the orbit center in the view plane so the scene follows the cursor.
+     * {@code viewportPx} is the preview viewport height in the same units as dx/dy.
+     */
+    public static void pan(double dx, double dy, double viewportPx) {
+        if (!active || viewportPx <= 1) {
+            return;
         }
+        // Camera axes from yaw/pitch (Minecraft convention: yaw 0 looks toward +z, pitch > 0 looks down).
+        double yawRad = Math.toRadians(yaw);
+        double pitchRad = Math.toRadians(pitch);
+        double rightX = -Math.cos(yawRad);
+        double rightZ = -Math.sin(yawRad);
+        double upX = -Math.sin(yawRad) * Math.sin(pitchRad);
+        double upY = Math.cos(pitchRad);
+        double upZ = Math.cos(yawRad) * Math.sin(pitchRad);
+        // World units per pixel at the orbit center (perspective, preview FOV).
+        double perPixel = 2.0 * Math.max(distance, MIN_DISTANCE) * Math.tan(Math.toRadians(PREVIEW_FOV_DEG * 0.5)) / viewportPx;
+        double moveRight = -dx * perPixel;
+        double moveUp = dy * perPixel;
+        center = center.add(rightX * moveRight + upX * moveUp, upY * moveUp, rightZ * moveRight + upZ * moveUp);
+        preset = Preset.CUSTOM;
+    }
+
+    /** Closest the orbit pivot gets before the wheel starts moving the pivot itself forward. */
+    static final double DOLLY_PIVOT_DISTANCE = 6.0;
+
+    /**
+     * Wheel: moves the camera forward/back along the view direction. Far away it shortens the orbit distance; close
+     * in, the orbit center travels with the camera, so the camera can fly into and through a build without a limit.
+     */
+    public static void zoom(double wheel) {
+        if (!active || wheel == 0) {
+            return;
+        }
+        double steps = Math.max(0.25, Math.min(3.0, Math.abs(wheel)));
+        double step = Math.max(1.0, distance * 0.14) * steps;
+        if (wheel > 0) {
+            double shrink = Math.min(step, Math.max(0, distance - DOLLY_PIVOT_DISTANCE));
+            distance -= shrink;
+            moveCenterForward(step - shrink);
+        } else {
+            distance = Math.min(HARD_MAX_DISTANCE, distance + step);
+        }
+        customZoom = true;
+        preset = Preset.CUSTOM;
+    }
+
+    private static void moveCenterForward(double amount) {
+        if (amount <= 0) {
+            return;
+        }
+        double yawRad = Math.toRadians(yaw);
+        double pitchRad = Math.toRadians(pitch);
+        double fx = -Math.sin(yawRad) * Math.cos(pitchRad);
+        double fy = -Math.sin(pitchRad);
+        double fz = Math.cos(yawRad) * Math.cos(pitchRad);
+        center = center.add(fx * amount, fy * amount, fz * amount);
     }
 
     /** Immutable snapshot of OrbitCamera state so temporary capture poses restore seamlessly. */
@@ -412,14 +461,6 @@ public final class OrbitCamera {
         customZoom = false;
         active = true;
         dragging = false;
-    }
-
-    static double maxZoomDistance() {
-        if (activeTargetBox == null) {
-            return DEFAULT_MAX_DISTANCE;
-        }
-        double fit = computeRawFitDistance(activeTargetBox, yaw, pitch);
-        return Mth.clamp(Math.max(DEFAULT_MAX_DISTANCE, fit * 2.0), DEFAULT_MAX_DISTANCE, HARD_MAX_DISTANCE);
     }
 
     private static double fitDistance(AABB box, float yawDeg, float pitchDeg) {

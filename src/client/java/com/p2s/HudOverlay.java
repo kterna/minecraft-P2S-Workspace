@@ -12,10 +12,17 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.core.BlockPos;
 
 /**
- * Compact top-right floating Studio status capsule shown during live gameplay whenever Studio
- * is closed and a P2S project, active run, pending review, or selection tool is in use.
+ * Compact top-right Studio status capsule shown during live gameplay while Studio is closed. It stays only while
+ * something needs the player (agent running, choice waiting, changes pending, selection wand held); otherwise it
+ * appears briefly when the status changes (e.g. a run finished) and fades out.
  */
 public final class HudOverlay {
+    /** How long a status change stays visible when nothing needs the player. */
+    private static final long LINGER_MS = 6000L;
+    private static final long FADE_MS = 1000L;
+    private static String lastStatus = "";
+    private static long statusChangedAtMs;
+
     private HudOverlay() {
     }
 
@@ -34,9 +41,30 @@ public final class HudOverlay {
             int pendingCount = ClientSessionState.getPendingWorkspacePaths().size();
             boolean holdingWand = ClientSelectionManager.isSelectionToolHeld(client.player);
             if (!hasProject && !ClientSessionState.isActive() && !running && pendingCount == 0 && !holdingWand) {
+                lastStatus = "";
                 return;
             }
-            renderCapsule(gfx, client, hasProject, running, pendingCount, holdingWand);
+            boolean choice = ClientSessionState.hasPendingChoice();
+            String status = running + "|" + choice + "|" + pendingCount + "|" + hasProject + "|" + ClientSessionState.getProjectName();
+            long now = System.currentTimeMillis();
+            if (!status.equals(lastStatus)) {
+                lastStatus = status;
+                statusChangedAtMs = now;
+            }
+            int alpha = 255;
+            if (!running && !choice && pendingCount == 0 && !holdingWand) {
+                long age = now - statusChangedAtMs;
+                if (age >= LINGER_MS) {
+                    return;
+                }
+                if (age > LINGER_MS - FADE_MS) {
+                    alpha = (int) (255 * (LINGER_MS - age) / FADE_MS);
+                }
+            }
+            if (alpha < 8) {
+                return;
+            }
+            renderCapsule(gfx, client, hasProject, running, pendingCount, holdingWand, alpha);
         });
     }
 
@@ -46,7 +74,8 @@ public final class HudOverlay {
             boolean hasProject,
             boolean running,
             int pendingCount,
-            boolean holdingWand
+            boolean holdingWand,
+            int alpha
     ) {
         Font font = client.font;
         int screenW = P2SGfx.guiScaledWidth(client);
@@ -100,24 +129,33 @@ public final class HudOverlay {
         int x = Math.max(8, screenW - boxW - 10);
         int y = 10;
 
-        int bg = WbUi.withAlpha(WbUi.c("panel"), 226);
-        int line = WbUi.c("line");
+        int bg = WbUi.withAlpha(WbUi.c("panel"), 226 * alpha / 255);
+        int line = fade(WbUi.c("line"), alpha);
         WbUi.box(gfx, x, y, boxW, boxH, bg, line);
-        WbUi.rect(gfx, x, y + 1, 2, boxH - 2, WbUi.c(accentField));
+        WbUi.rect(gfx, x, y + 1, 2, boxH - 2, fade(WbUi.c(accentField), alpha));
 
         // Row 1
         WbIcons.draw(gfx, running ? WbIcons.Icon.CLOCK : (pendingCount > 0 ? WbIcons.Icon.REVIEW : WbIcons.Icon.PROJECTS),
-                x + 7, y + 5, WbUi.c(accentField));
-        gfx.drawString(font, statusLabel, x + 20, y + 6, WbUi.c("text"), false);
+                x + 7, y + 5, fade(WbUi.c(accentField), alpha));
+        gfx.drawString(font, statusLabel, x + 20, y + 6, fade(WbUi.c("text"), alpha), false);
         if (!pendingBadge.isEmpty()) {
             int pw = font.width(pendingBadge) + 8;
-            WbUi.box(gfx, x + boxW - pw - 6, y + 4, pw, 12, WbUi.c("inset"), WbUi.c("warning"));
-            gfx.drawString(font, pendingBadge, x + boxW - pw - 2, y + 6, WbUi.c("warning"), false);
+            WbUi.box(gfx, x + boxW - pw - 6, y + 4, pw, 12, fade(WbUi.c("inset"), alpha), fade(WbUi.c("warning"), alpha));
+            gfx.drawString(font, pendingBadge, x + boxW - pw - 2, y + 6, fade(WbUi.c("warning"), alpha), false);
         }
 
         // Row 2
         int keyW = font.width(hotkeyHint);
-        gfx.drawString(font, WbUi.clip(font, subLeft, Math.max(20, boxW - keyW - 18)), x + 8, y + 20, WbUi.c("muted"), false);
-        gfx.drawString(font, hotkeyHint, x + boxW - keyW - 6, y + 20, WbUi.c("accent"), false);
+        gfx.drawString(font, WbUi.clip(font, subLeft, Math.max(20, boxW - keyW - 18)), x + 8, y + 20, fade(WbUi.c("muted"), alpha), false);
+        gfx.drawString(font, hotkeyHint, x + boxW - keyW - 6, y + 20, fade(WbUi.c("accent"), alpha), false);
+    }
+
+    /** Scales a color's alpha; text with alpha below ~4 is drawn opaque by vanilla, so callers skip tiny alphas. */
+    private static int fade(int argb, int alpha) {
+        if (alpha >= 255) {
+            return argb;
+        }
+        int a = (argb >>> 24) * alpha / 255;
+        return (Math.max(5, a) << 24) | (argb & 0xFFFFFF);
     }
 }

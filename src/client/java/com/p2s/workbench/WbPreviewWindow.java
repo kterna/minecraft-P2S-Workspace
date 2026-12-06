@@ -327,14 +327,8 @@ public final class WbPreviewWindow {
         if (!isInViewport(mx, my)) {
             return false;
         }
-        if (button == P2SInputCompat.MOUSE_MIDDLE) {
-            dragging = false;
-            if (!OrbitCamera.focusDefaultRegion()) {
-                OrbitCamera.stop();
-            }
-            return true;
-        }
-        if (button == P2SInputCompat.MOUSE_LEFT || button == P2SInputCompat.MOUSE_RIGHT) {
+        if (button == P2SInputCompat.MOUSE_LEFT || button == P2SInputCompat.MOUSE_RIGHT
+                || button == P2SInputCompat.MOUSE_MIDDLE) {
             dragging = true;
             OrbitCamera.beginDrag();
             return true;
@@ -348,6 +342,10 @@ public final class WbPreviewWindow {
         }
         if (button == P2SInputCompat.MOUSE_LEFT || button == P2SInputCompat.MOUSE_RIGHT) {
             OrbitCamera.drag(dx, dy);
+            return true;
+        }
+        if (button == P2SInputCompat.MOUSE_MIDDLE) {
+            OrbitCamera.pan(dx, dy, Math.max(1, vy2 - vy1));
             return true;
         }
         return false;

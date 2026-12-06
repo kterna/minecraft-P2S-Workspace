@@ -192,6 +192,17 @@ public final class WbKnowledgeView {
     private int prefabPreviewRotation;
     private int[] prefabPreviewPixels;
     private String prefabPreviewError;
+    /** Textured previews take tens of milliseconds for big prefabs, so they render off the client thread. */
+    private static final java.util.concurrent.ExecutorService PREFAB_PREVIEW_EXECUTOR =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "P2S prefab preview");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final java.util.concurrent.atomic.AtomicInteger prefabPreviewGeneration = new java.util.concurrent.atomic.AtomicInteger();
+    /** Finished render waiting to be picked up on the client thread: {generation, pixels or null, error or null}. */
+    private volatile Object[] prefabPreviewResult;
+    private boolean prefabPreviewPending;
     private boolean prefabSourceVisible;
     private String selectedPrefabId = "";
     private String prefabBaseText = "";
@@ -2487,17 +2498,36 @@ public final class WbKnowledgeView {
         String source = prefabBodyEditor.getText();
         if (!source.equals(prefabPreviewSource)) {
             prefabPreviewSource = source;
+            final int generation = prefabPreviewGeneration.incrementAndGet();
+            final int rotation = prefabPreviewRotation;
+            prefabPreviewPending = true;
+            PREFAB_PREVIEW_EXECUTOR.execute(() -> {
+                if (generation != prefabPreviewGeneration.get()) {
+                    return;
+                }
+                int[] pixels = null;
+                String error = null;
+                try {
+                    pixels = PrefabPreview.render(source, rotation);
+                } catch (RuntimeException ex) {
+                    error = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
+                }
+                prefabPreviewResult = new Object[]{generation, pixels, error};
+            });
+        }
+        Object[] result = prefabPreviewResult;
+        if (result != null && (Integer) result[0] == prefabPreviewGeneration.get()) {
+            prefabPreviewResult = null;
+            prefabPreviewPending = false;
             P2SGfx.releaseImage(PREFAB_PREVIEW_TEXTURE);
-            prefabPreviewError = null;
-            try {
-                prefabPreviewPixels = PrefabPreview.render(source, prefabPreviewRotation);
-            } catch (RuntimeException ex) {
-                prefabPreviewPixels = null;
-                prefabPreviewError = ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage();
-            }
+            prefabPreviewPixels = (int[]) result[1];
+            prefabPreviewError = (String) result[2];
         }
         int side = Math.min(h, w) - 4;
-        if (prefabPreviewPixels != null && side > 0) {
+        if (prefabPreviewPending && prefabPreviewPixels == null && h >= 18) {
+            String label = P2SI18n.tr("screen.p2s.wb.knowledge.prefab_preview_rendering").getString();
+            gfx.drawString(font, WbUi.clip(font, label, w - 12), x + 6, y + 6, WbUi.c("muted"), false);
+        } else if (prefabPreviewPixels != null && side > 0) {
             gfx.drawImage(PREFAB_PREVIEW_TEXTURE, prefabPreviewPixels, PrefabPreview.EDGE, PrefabPreview.EDGE,
                     x + (w - side) / 2, y + (h - side) / 2, side, side);
         } else if (h >= 18) {

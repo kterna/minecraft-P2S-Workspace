@@ -22,27 +22,47 @@ class OrbitCameraTest {
         assertTrue(OrbitCamera.active());
         double initialDist = OrbitCamera.distance();
         assertTrue(initialDist > 128.0, "Expected auto-fit distance > 128 for 80x40x80 build, got " + initialDist);
-        assertTrue(OrbitCamera.maxZoomDistance() >= initialDist * 1.9);
 
         OrbitCamera.zoom(-1.0);
         assertTrue(OrbitCamera.distance() > initialDist, "Scroll out should pull camera further back");
 
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < 200; i++) {
             OrbitCamera.zoom(-1.0);
         }
-        assertEquals(OrbitCamera.maxZoomDistance(), OrbitCamera.distance(), 1e-6);
+        assertEquals(OrbitCamera.HARD_MAX_DISTANCE, OrbitCamera.distance(), 1e-6);
     }
 
     @Test
-    void scrollInAndOutAreSymmetricWithinBounds() {
+    void scrollInFliesForwardPastThePivotWithoutALimit() {
         OrbitCamera.updateViewportMetrics(0.28, 0.65, 16.0 / 9.0, OrbitCamera.PREVIEW_FOV_DEG);
         OrbitCamera.focusRegion(new AABB(0, 64, 0, 32, 84, 32));
         double start = OrbitCamera.distance();
+        net.minecraft.world.phys.Vec3 before = OrbitCamera.position();
 
         OrbitCamera.zoom(1.0);
         assertTrue(OrbitCamera.distance() < start);
-        OrbitCamera.zoom(-1.0);
-        assertEquals(start, OrbitCamera.distance(), 1e-6);
+        for (int i = 0; i < 200; i++) {
+            OrbitCamera.zoom(1.0);
+        }
+        // The orbit pivot stays a few blocks ahead while the camera keeps moving forward.
+        assertEquals(OrbitCamera.DOLLY_PIVOT_DISTANCE, OrbitCamera.distance(), 1e-6);
+        net.minecraft.world.phys.Vec3 after = OrbitCamera.position();
+        double travelled = Math.sqrt(Math.pow(after.x - before.x, 2) + Math.pow(after.y - before.y, 2)
+                + Math.pow(after.z - before.z, 2));
+        assertTrue(travelled > start + 100, "camera should fly well past the old pivot, moved " + travelled);
+    }
+
+    @Test
+    void middleDragPansTheCenterSideways() {
+        OrbitCamera.updateViewportMetrics(0.28, 0.65, 16.0 / 9.0, OrbitCamera.PREVIEW_FOV_DEG);
+        OrbitCamera.focusRegion(new AABB(0, 64, 0, 32, 84, 32));
+        net.minecraft.world.phys.Vec3 before = OrbitCamera.position();
+        float pitch = OrbitCamera.pitch();
+        OrbitCamera.pan(100, 0, 200);
+        net.minecraft.world.phys.Vec3 after = OrbitCamera.position();
+        assertEquals(before.y, after.y, 1e-6, "horizontal drag keeps the height");
+        assertTrue(Math.abs(after.x - before.x) + Math.abs(after.z - before.z) > 1.0);
+        assertEquals(pitch, OrbitCamera.pitch(), 1e-6, "pan must not rotate");
     }
 
     @Test
